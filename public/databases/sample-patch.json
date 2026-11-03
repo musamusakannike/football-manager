@@ -1,0 +1,39 @@
+{
+  "manifest": {
+    "schemaVersion": 1,
+    "id": "patch-sample-2026",
+    "name": "Sample Community Patch",
+    "version": "1.0.1",
+    "author": "Community Modder",
+    "description": "Renames Manchester Reds to Manchester United FC, renames 2 players with authentic names, sets usesRealNames to true, and removes 1 player.",
+    "createdAt": "2026-11-03T01:00:00.000Z",
+    "mode": "patch",
+    "targetDatabaseId": "default-parody-2026",
+    "usesRealNames": true,
+    "requires": []
+  },
+  "clubs": [
+    {
+      "id": "c_MUN",
+      "name": "Manchester United FC"
+    }
+  ],
+  "players": [
+    {
+      "id": "p_mun_4",
+      "firstName": "Marcus",
+      "lastName": "Rashford",
+      "displayName": "Marcus Rashford"
+    },
+    {
+      "id": "p_mci_4",
+      "firstName": "Erling",
+      "lastName": "Haaland",
+      "displayName": "Erling Haaland"
+    }
+  ],
+  "remove": {
+    "players": ["p_liv_4"]
+  }
+}
+

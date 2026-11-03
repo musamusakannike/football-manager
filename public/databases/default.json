@@ -1,0 +1,361 @@
+{
+  "manifest": {
+    "schemaVersion": 1,
+    "id": "default-parody-2026",
+    "name": "Default Parody Football League 2026",
+    "version": "1.0.0",
+    "author": "Antigravity Team",
+    "description": "Fictional parody database for testing and baseline play.",
+    "createdAt": "2026-11-03T00:00:00.000Z",
+    "mode": "replace",
+    "usesRealNames": false,
+    "requires": ["core"]
+  },
+  "nations": [
+    {
+      "id": "n_ENG",
+      "name": "Ingland",
+      "code": "ENG",
+      "confederation": "UEFA"
+    },
+    {
+      "id": "n_ESP",
+      "name": "Hispania",
+      "code": "ESP",
+      "confederation": "UEFA"
+    }
+  ],
+  "leagues": [
+    {
+      "id": "l_PRM",
+      "name": "Premier Division",
+      "nationId": "n_ENG",
+      "tier": 1,
+      "reputation": 88
+    }
+  ],
+  "clubs": [
+    {
+      "id": "c_MUN",
+      "name": "Manchester Reds",
+      "shortName": "MUN",
+      "nationId": "n_ENG",
+      "leagueId": "l_PRM",
+      "city": "Manchester",
+      "stadium": {
+        "name": "Old Traffic",
+        "capacity": 74000
+      },
+      "reputation": 85,
+      "colors": {
+        "primary": "#DA291C",
+        "secondary": "#FBE122"
+      }
+    },
+    {
+      "id": "c_MCI",
+      "name": "Manchester Sky Blues",
+      "shortName": "MCI",
+      "nationId": "n_ENG",
+      "leagueId": "l_PRM",
+      "city": "Manchester",
+      "stadium": {
+        "name": "Etihad Way",
+        "capacity": 53000
+      },
+      "reputation": 90,
+      "colors": {
+        "primary": "#6CABDD",
+        "secondary": "#1C2C5B"
+      }
+    },
+    {
+      "id": "c_ARS",
+      "name": "North London Cannons",
+      "shortName": "ARS",
+      "nationId": "n_ENG",
+      "leagueId": "l_PRM",
+      "city": "London",
+      "stadium": {
+        "name": "Ashburton Dome",
+        "capacity": 60704
+      },
+      "reputation": 86,
+      "colors": {
+        "primary": "#EF0107",
+        "secondary": "#FFFFFF"
+      }
+    },
+    {
+      "id": "c_LIV",
+      "name": "Merseyside Reds",
+      "shortName": "LIV",
+      "nationId": "n_ENG",
+      "leagueId": "l_PRM",
+      "city": "Liverpool",
+      "stadium": {
+        "name": "Anfield Road Ground",
+        "capacity": 61276
+      },
+      "reputation": 89,
+      "colors": {
+        "primary": "#C8102E",
+        "secondary": "#00B2A9"
+      }
+    }
+  ],
+  "players": [
+    {
+      "id": "p_mun_1",
+      "firstName": "David",
+      "lastName": "De Geezer",
+      "displayName": "David De Geezer",
+      "dateOfBirth": "1990-11-07",
+      "nationId": "n_ESP",
+      "clubId": "c_MUN",
+      "positions": {
+        "primary": "GK",
+        "secondary": []
+      },
+      "preferredFoot": "right",
+      "contract": {
+        "expiresYear": 2027,
+        "weeklyWageEur": 180000
+      },
+      "attributes": {
+        "pace": 60,
+        "acceleration": 65,
+        "stamina": 70,
+        "strength": 68,
+        "passing": 72,
+        "vision": 65,
+        "dribbling": 40,
+        "shooting": 20,
+        "finishing": 15,
+        "tackling": 30,
+        "marking": 25,
+        "positioning": 88,
+        "heading": 40,
+        "composure": 85,
+        "decisions": 80,
+        "goalkeeping": 91
+      },
+      "potential": 90
+    },
+    {
+      "id": "p_mun_2",
+      "firstName": "Harry",
+      "lastName": "McGuire",
+      "dateOfBirth": "1993-03-05",
+      "nationId": "n_ENG",
+      "clubId": "c_MUN",
+      "positions": {
+        "primary": "CB",
+        "secondary": []
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_mun_3",
+      "firstName": "Bruno",
+      "lastName": "Fernandz",
+      "dateOfBirth": "1994-09-08",
+      "nationId": "n_ENG",
+      "clubId": "c_MUN",
+      "positions": {
+        "primary": "CM",
+        "secondary": ["AM"]
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_mun_4",
+      "firstName": "Marcus",
+      "lastName": "Rashforde",
+      "dateOfBirth": "1997-10-31",
+      "nationId": "n_ENG",
+      "clubId": "c_MUN",
+      "positions": {
+        "primary": "LW",
+        "secondary": ["ST"]
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_mci_1",
+      "firstName": "Edersn",
+      "lastName": "Santana",
+      "dateOfBirth": "1993-08-17",
+      "nationId": "n_ENG",
+      "clubId": "c_MCI",
+      "positions": {
+        "primary": "GK",
+        "secondary": []
+      },
+      "preferredFoot": "left"
+    },
+    {
+      "id": "p_mci_2",
+      "firstName": "Ruben",
+      "lastName": "Diasi",
+      "dateOfBirth": "1997-05-14",
+      "nationId": "n_ENG",
+      "clubId": "c_MCI",
+      "positions": {
+        "primary": "CB",
+        "secondary": []
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_mci_3",
+      "firstName": "Kevin",
+      "lastName": "De Brain",
+      "dateOfBirth": "1991-06-28",
+      "nationId": "n_ENG",
+      "clubId": "c_MCI",
+      "positions": {
+        "primary": "CM",
+        "secondary": ["AM"]
+      },
+      "preferredFoot": "right",
+      "attributes": {
+        "pace": 76,
+        "acceleration": 74,
+        "stamina": 82,
+        "strength": 75,
+        "passing": 95,
+        "vision": 96,
+        "dribbling": 86,
+        "shooting": 85,
+        "finishing": 82,
+        "tackling": 64,
+        "marking": 60,
+        "positioning": 88,
+        "heading": 58,
+        "composure": 92,
+        "decisions": 94,
+        "goalkeeping": 15
+      },
+      "potential": 95
+    },
+    {
+      "id": "p_mci_4",
+      "firstName": "Erling",
+      "lastName": "Holland",
+      "dateOfBirth": "2000-07-21",
+      "nationId": "n_ENG",
+      "clubId": "c_MCI",
+      "positions": {
+        "primary": "ST",
+        "secondary": ["CF"]
+      },
+      "preferredFoot": "left"
+    },
+    {
+      "id": "p_ars_1",
+      "firstName": "David",
+      "lastName": "Rayah",
+      "dateOfBirth": "1995-09-15",
+      "nationId": "n_ESP",
+      "clubId": "c_ARS",
+      "positions": {
+        "primary": "GK",
+        "secondary": []
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_ars_2",
+      "firstName": "William",
+      "lastName": "Salibaa",
+      "dateOfBirth": "2001-03-24",
+      "nationId": "n_ENG",
+      "clubId": "c_ARS",
+      "positions": {
+        "primary": "CB",
+        "secondary": []
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_ars_3",
+      "firstName": "Martin",
+      "lastName": "Odegaardian",
+      "dateOfBirth": "1998-12-17",
+      "nationId": "n_ENG",
+      "clubId": "c_ARS",
+      "positions": {
+        "primary": "AM",
+        "secondary": ["CM"]
+      },
+      "preferredFoot": "left"
+    },
+    {
+      "id": "p_ars_4",
+      "firstName": "Bukayo",
+      "lastName": "Sakah",
+      "dateOfBirth": "2001-09-05",
+      "nationId": "n_ENG",
+      "clubId": "c_ARS",
+      "positions": {
+        "primary": "RW",
+        "secondary": ["RM"]
+      },
+      "preferredFoot": "left"
+    },
+    {
+      "id": "p_liv_1",
+      "firstName": "Alissn",
+      "lastName": "Becker",
+      "dateOfBirth": "1992-10-02",
+      "nationId": "n_ENG",
+      "clubId": "c_LIV",
+      "positions": {
+        "primary": "GK",
+        "secondary": []
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_liv_2",
+      "firstName": "Virgil",
+      "lastName": "Van Dyk",
+      "dateOfBirth": "1991-07-08",
+      "nationId": "n_ENG",
+      "clubId": "c_LIV",
+      "positions": {
+        "primary": "CB",
+        "secondary": []
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_liv_3",
+      "firstName": "Alexis",
+      "lastName": "Mac Alister",
+      "dateOfBirth": "1998-12-24",
+      "nationId": "n_ESP",
+      "clubId": "c_LIV",
+      "positions": {
+        "primary": "CM",
+        "secondary": ["DM"]
+      },
+      "preferredFoot": "right"
+    },
+    {
+      "id": "p_liv_4",
+      "firstName": "Mohamed",
+      "lastName": "Salahh",
+      "dateOfBirth": "1992-06-15",
+      "nationId": "n_ENG",
+      "clubId": "c_LIV",
+      "positions": {
+        "primary": "RW",
+        "secondary": ["RM"]
+      },
+      "preferredFoot": "left"
+    }
+  ]
+}
+
