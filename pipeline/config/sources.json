@@ -1,0 +1,14 @@
+{
+  "transfermarkt": {
+    "baseUrl": "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/",
+    "tables": [
+      "competitions",
+      "clubs",
+      "players",
+      "player_valuations",
+      "countries",
+      "national_teams"
+    ]
+  }
+}
+

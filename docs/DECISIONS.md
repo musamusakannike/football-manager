@@ -57,3 +57,56 @@ Running log of foundational architectural and design decisions for the Football 
 - **Decision:** Zod schemas use `.passthrough()`, and top-level unrecognized collections are preserved in `extraCollections`. `exportDatabase()` serializes these back into the output file.
 - **Consequences:** Older or future game tools can roundtrip database files created by newer engine builds or custom plugins without stripping data.
 
+---
+
+## ADR 6: Offline Pipeline in TypeScript Executed with tsx
+
+- **Date:** 2026-11-03
+- **Status:** Accepted
+- **Context:** The pipeline processes raw data, performs calculations, and compiles game databases. It requires strong typing aligned with the game schemas while remaining strictly separate from the client runtime.
+- **Decision:** The data pipeline is implemented in pure TypeScript under `pipeline/` and executed directly via `tsx` scripts without an intermediate build step. It never imports from or executes within the game client runtime.
+- **Consequences:** Developers can run pipeline commands without compilation lag while reusing TypeScript definitions and staying isolated from Next.js runtime code.
+
+---
+
+## ADR 7: Raw Data Privacy and Strict Gitignoring
+
+- **Date:** 2026-11-03
+- **Status:** Accepted
+- **Context:** Raw football data snapshots (e.g. from Transfermarkt or scrapers) and intermediate extraction reports contain private or third-party datasets that must not bloat the repository or be distributed.
+- **Decision:** `pipeline/data-raw/` and `pipeline/output/` are strictly gitignored and excluded from version control and production distribution bundles.
+- **Consequences:** Prevents accidental leakage or redistribution of raw copyrighted/third-party data in git history or client bundles.
+
+---
+
+## ADR 8: Source-Derived Record IDs for Community Patch Compatibility
+
+- **Date:** 2026-11-03
+- **Status:** Accepted
+- **Context:** The game ships with fictional parody names, but community creators will want to author real-name patch files targeting clubs, leagues, and players.
+- **Decision:** Shipped record IDs will be deterministically derived from source dataset IDs using prefixed formats:
+  - Players: `p_<playerId>` (e.g. `p_10`)
+  - Clubs: `c_<clubId>` (e.g. `c_398`)
+  - Leagues: `l_<competitionId>` (e.g. `l_GB1`)
+- **Consequences:** Community patch authors can build automated scripts mapping Transfermarkt entities directly to the game's IDs without manual lookup tables.
+
+---
+
+## ADR 9: Human-in-the-Loop AI Review Export Workflow
+
+- **Date:** 2026-11-03
+- **Status:** Accepted
+- **Context:** Direct online AI generation during pipeline runs is non-deterministic, introduces API costs, and risks silent hallucination of football data.
+- **Decision:** AI name and flavor generation operates via an explicit export-review-import workflow: the pipeline exports a structured review file, which is manually inspected, tuned, and approved before final database compilation.
+- **Consequences:** Guarantees full editorial oversight and reproducible offline builds without live API dependencies.
+
+---
+
+## ADR 10: Zero Native-Binary Dependencies
+
+- **Date:** 2026-11-03
+- **Status:** Accepted
+- **Context:** Native binary dependencies (such as DuckDB, SQLite native bindings, or compiled C++ addons) complicate cross-platform execution (macOS ARM/x86, Linux, Windows), create build hurdles, and fail in restricted environments.
+- **Decision:** The pipeline exclusively uses pure JavaScript/TypeScript packages (`tsx`, `csv-parse`) and Node built-in modules (`node:zlib`, `node:fs`, `node:stream`).
+- **Consequences:** The pipeline installs and runs seamlessly across developer environments with zero platform-specific compilation steps.
+
