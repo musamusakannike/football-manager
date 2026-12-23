@@ -9,7 +9,10 @@
     "lint": "eslint",
     "test": "vitest run",
     "pipeline:download": "tsx pipeline/src/cli/download.ts",
-    "pipeline:discover": "tsx pipeline/src/cli/discover.ts"
+    "pipeline:discover": "tsx pipeline/src/cli/discover.ts",
+    "pipeline:convert": "tsx pipeline/src/cli/convert.ts",
+    "pipeline:pseudonymize": "tsx pipeline/src/cli/pseudonymize.ts",
+    "pipeline:build": "tsx pipeline/src/cli/build.ts"
   },
   "dependencies": {
     "next": "16.4.4",

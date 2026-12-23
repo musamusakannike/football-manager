@@ -40,6 +40,24 @@ flowchart LR
   ```
   Generates `schema-snapshot.md`, `competitions.json`, `discovery-report.md`, and `data-quality.md` in `pipeline/output/`.
 
+* **Convert selected leagues & estimate ratings**:
+  ```bash
+  pnpm pipeline:convert
+  ```
+  Filters active-season clubs and players for `selectedCompetitionIds` in `pipeline/config/leagues.config.json`, estimates 16 core attributes and potential, and writes `pipeline/output/converted.json`.
+
+* **Pseudonymize & export review file (ADR 9)**:
+  ```bash
+  pnpm pipeline:pseudonymize
+  ```
+  Generates deterministic parody names for leagues, clubs, stadiums, and players, and writes `pipeline/output/pseudonym-review.json` for AI polish and human spot-checking.
+
+* **Validate & build shipped database**:
+  ```bash
+  pnpm pipeline:build
+  ```
+  Applies any `approved*` overrides from `pipeline/output/pseudonym-review.json`, validates via engine Zod schemas and integrity checks, and outputs `public/databases/default.json`.
+
 ---
 
 ## 3. Directory Structure

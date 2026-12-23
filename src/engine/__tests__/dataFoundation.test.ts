@@ -27,8 +27,8 @@ class MemorySource implements DatabaseSource {
   }
 }
 
-const defaultJsonPath = path.resolve(__dirname, "../../../public/databases/default.json");
-const samplePatchPath = path.resolve(__dirname, "../../../public/databases/sample-patch.json");
+const defaultJsonPath = path.resolve(__dirname, "./fixtures/sample-default.json");
+const samplePatchPath = path.resolve(__dirname, "./fixtures/sample-patch.json");
 
 const defaultJsonText = fs.readFileSync(defaultJsonPath, "utf-8");
 const samplePatchText = fs.readFileSync(samplePatchPath, "utf-8");
@@ -449,5 +449,28 @@ describe("Football Manager Engine - Data Foundation", () => {
       expect(reloadedPlayer?.clubId).toBe(player.clubId);
     }
   });
+
+  // 14. Shipped compiled default.json passes full validation & integrity
+  it("loads and validates the compiled shipped public/databases/default.json", async () => {
+    const shippedPath = path.resolve(__dirname, "../../../public/databases/default.json");
+    const shippedText = fs.readFileSync(shippedPath, "utf-8");
+    const shippedSource = new MemorySource("Shipped Default", [
+      { name: "default.json", text: shippedText },
+    ]);
+
+    const db = await loadDatabases([shippedSource]);
+    expect(db.manifests[0].usesRealNames).toBe(false);
+    expect(db.leagues.size).toBe(10);
+    expect(db.clubs.size).toBeGreaterThanOrEqual(190);
+    expect(db.players.size).toBeGreaterThanOrEqual(6000);
+
+    // Every player has estimated attributes and potential
+    for (const player of db.players.values()) {
+      expect(player.attributes).toBeDefined();
+      expect(player.potential).toBeGreaterThanOrEqual(1);
+      expect(player.potential).toBeLessThanOrEqual(100);
+    }
+  });
 });
+
 

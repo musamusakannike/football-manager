@@ -1,4 +1,14 @@
 {
-  "selectedCompetitionIds": []
+  "selectedCompetitionIds": [
+    "GB1",
+    "ES1",
+    "IT1",
+    "L1",
+    "FR1",
+    "PO1",
+    "NL1",
+    "TR1",
+    "MLS1",
+    "SA1"
+  ]
 }
-

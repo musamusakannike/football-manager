@@ -6,7 +6,6 @@ import type {
   RawCompetitionRow,
   RawClubRow,
   RawPlayerRow,
-  RawPlayerValuationRow,
   RawCountryRow,
   RawNationalTeamRow,
 } from "./types.js";
