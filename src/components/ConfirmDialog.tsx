@@ -36,36 +36,31 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
     >
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <h2
-          id="confirm-dialog-title"
-          className="text-base font-semibold text-slate-900 dark:text-white"
-        >
+      <div className="w-full max-w-sm border border-[var(--border-strong)] bg-[var(--surface)] p-5 shadow-2xl">
+        <h2 id="confirm-dialog-title" className="text-base font-black">
           {title}
         </h2>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          {message}
-        </p>
+        <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">{message}</p>
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold hover:border-[var(--accent)]"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-lg px-3.5 py-2 text-sm font-semibold text-white ${
+            className={`min-h-[44px] px-4 text-xs font-extrabold uppercase ${
               destructive
-                ? "bg-rose-600 hover:bg-rose-700"
-                : "bg-emerald-600 hover:bg-emerald-700"
+                ? "bg-rose-600 text-white hover:bg-rose-700"
+                : "bg-[var(--accent)] text-[var(--accent-contrast)] hover:brightness-110"
             }`}
           >
             {confirmLabel}

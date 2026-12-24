@@ -16,6 +16,8 @@ import {
   type Position,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { ClubCrest, ClubKit } from "./assets/ProceduralAssets";
+import { Panel, SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 type EditorEntityTab = "leagues" | "clubs" | "players";
@@ -93,7 +95,6 @@ export function DatabaseEditorScreen() {
     const text = await file.text();
     e.target.value = "";
 
-    // Load layered over workingDb so both replace-mode and patch-mode files work seamlessly (ADR 2 & 4)
     const baseSource = {
       label: "Current Editor DB",
       readText: async () => [{ name: "current.json", text: JSON.stringify(workingDb) }],
@@ -162,64 +163,54 @@ export function DatabaseEditorScreen() {
 
   const handleApply = async () => {
     const res = await applyCustomDatabase(workingDb);
-    if (!res.ok) {
-      setImportError(res.error ?? "Validation failed.");
-    } else {
-      setShowDbEditor(false);
-    }
+    if (!res.ok) setImportError(res.error ?? "Validation failed.");
+    else setShowDbEditor(false);
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <div className="h-1 w-full bg-[var(--accent)]" />
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setShowDbEditor(false)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
             >
               ← Back
             </button>
             <div>
-              <h1 className="text-sm font-bold">Database Editor</h1>
-              <p className="text-[11px] text-slate-500">
-                {workingDb.leagues.length} leagues · {workingDb.clubs.length} clubs ·{" "}
-                {workingDb.players.length.toLocaleString()} players
+              <h1 className="text-sm font-extrabold uppercase tracking-wider">Database Editor</h1>
+              <p className="font-mono text-[10px] text-[var(--muted)]">
+                {workingDb.leagues.length}L · {workingDb.clubs.length}C ·{" "}
+                {workingDb.players.length.toLocaleString()}P
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                validation?.ok
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                  : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+              className={`px-2.5 py-1 font-mono text-[10px] font-bold uppercase ${
+                validation?.ok ? "bg-[var(--accent)]/20 text-[var(--accent)]" : "bg-rose-500/20 text-rose-400"
               }`}
             >
-              {validation?.ok ? "Schema Valid" : `${validation?.errors.length ?? 0} Error(s)`}
+              {validation?.ok ? "VALID" : `${validation?.errors.length ?? 0} ERR`}
             </span>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,.txt"
-              onChange={handleImportFile}
-              className="hidden"
-            />
+            <input ref={fileInputRef} type="file" accept=".json,.txt" onChange={handleImportFile} className="hidden" />
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold"
             >
-              Import DB / Patch
+              Import
             </button>
             <button
               type="button"
               disabled={!validation?.ok}
               onClick={() => downloadJson(workingDb, "touchline-database.json")}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold disabled:opacity-40"
             >
               Export Full
             </button>
@@ -232,14 +223,14 @@ export function DatabaseEditorScreen() {
                   "touchline-patch.json",
                 )
               }
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold disabled:opacity-40"
             >
               Export Patch
             </button>
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="rounded-lg border border-rose-300 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400"
+              className="min-h-[40px] border border-rose-500/50 px-2.5 text-xs font-bold text-rose-400"
             >
               Reset
             </button>
@@ -247,24 +238,24 @@ export function DatabaseEditorScreen() {
               type="button"
               disabled={!validation?.ok}
               onClick={handleApply}
-              className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+              className="min-h-[40px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)] disabled:opacity-40"
             >
-              Apply for New Careers
+              Apply
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">
+      <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-4">
         {importError && (
-          <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+          <div className="border-l-2 border-rose-500 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-400">
             {importError}
           </div>
         )}
 
         {validation && !validation.ok && (
-          <div className="rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-            <p className="font-bold">Fix validation issues before applying or exporting:</p>
+          <div className="border-l-2 border-rose-500 bg-rose-500/10 p-3.5 text-xs text-rose-400">
+            <p className="font-bold">Validation issues detected:</p>
             <ul className="mt-1 list-disc pl-4">
               {validation.errors.slice(0, 6).map((err, i) => (
                 <li key={i}>
@@ -275,27 +266,20 @@ export function DatabaseEditorScreen() {
           </div>
         )}
 
-        {/* Entity Switcher & Search */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          <div className="flex gap-1.5">
-            {(["leagues", "clubs", "players"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setEntityTab(tab);
-                  setSearch("");
-                }}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold capitalize ${
-                  entityTab === tab
-                    ? "bg-emerald-600 text-white"
-                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedTabs
+            ariaLabel="Database entity tabs"
+            value={entityTab}
+            onChange={(t) => {
+              setEntityTab(t);
+              setSearch("");
+            }}
+            items={[
+              { id: "leagues", label: "Leagues" },
+              { id: "clubs", label: "Clubs" },
+              { id: "players", label: "Players" },
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -303,13 +287,13 @@ export function DatabaseEditorScreen() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Search ${entityTab}...`}
-              className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              className="min-h-[44px] w-48 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs"
             />
             {entityTab === "players" && (
               <button
                 type="button"
                 onClick={handleCreatePlayer}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
               >
                 + New Player
               </button>
@@ -317,47 +301,51 @@ export function DatabaseEditorScreen() {
           </div>
         </div>
 
-        {/* Leagues Editor */}
+        {/* Leagues */}
         {entityTab === "leagues" && (
           <div className="grid gap-4 md:grid-cols-12">
-            <ul className="max-h-[460px] space-y-1.5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/70 md:col-span-5">
-              {filteredLeagues.map((l) => (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLeagueId(l.id)}
-                    className={`w-full rounded-xl px-3 py-2 text-left text-xs ${
-                      activeLeague?.id === l.id
-                        ? "bg-emerald-600 text-white font-bold"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    <p>{l.name}</p>
-                    <p className="text-[10px] opacity-75">
-                      {l.id} · Tier {l.tier} · Rep {l.reputation}
-                    </p>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <Panel className="max-h-[480px] overflow-y-auto md:col-span-5">
+              <ul className="divide-y divide-[var(--border)]">
+                {filteredLeagues.map((l) => (
+                  <li key={l.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLeagueId(l.id)}
+                      className={`min-h-[48px] w-full px-3.5 py-2 text-left text-xs ${
+                        activeLeague?.id === l.id
+                          ? "bg-[var(--accent)]/15 font-bold text-[var(--accent)]"
+                          : "hover:bg-[var(--surface-hover)]"
+                      }`}
+                    >
+                      <p>{l.name}</p>
+                      <p className="font-mono text-[10px] text-[var(--muted)]">
+                        {l.id} · Tier {l.tier} · Rep {l.reputation}
+                      </p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
 
             {activeLeague && (
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs dark:border-slate-800 dark:bg-slate-900/70 md:col-span-7">
-                <h2 className="text-sm font-bold">Edit League ({activeLeague.id})</h2>
+              <Panel className="space-y-3 p-4 text-xs md:col-span-7">
+                <h2 className="font-mono text-xs font-extrabold uppercase text-[var(--accent)]">
+                  Edit League ({activeLeague.id})
+                </h2>
                 <div>
-                  <label className="block font-semibold text-slate-500">League Name</label>
+                  <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">League Name</label>
                   <input
                     type="text"
                     value={activeLeague.name}
                     onChange={(e) =>
                       setWorkingDb(updateLeagueInDb(workingDb, activeLeague.id, { name: e.target.value }))
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-500">Tier</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Tier</label>
                     <input
                       type="number"
                       min={1}
@@ -370,11 +358,11 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Reputation (1–100)</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Reputation</label>
                     <input
                       type="number"
                       min={1}
@@ -387,61 +375,87 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                 </div>
-              </div>
+              </Panel>
             )}
           </div>
         )}
 
-        {/* Clubs Editor */}
+        {/* Clubs */}
         {entityTab === "clubs" && (
           <div className="grid gap-4 md:grid-cols-12">
-            <ul className="max-h-[480px] space-y-1.5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/70 md:col-span-5">
-              {filteredClubs.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedClubId(c.id)}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs ${
-                      activeClub?.id === c.id
-                        ? "bg-emerald-600 text-white font-bold"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    <span
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold"
-                      style={{ backgroundColor: c.colors.primary, color: c.colors.secondary }}
+            <Panel className="max-h-[480px] overflow-y-auto md:col-span-5">
+              <ul className="divide-y divide-[var(--border)]">
+                {filteredClubs.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedClubId(c.id)}
+                      className={`flex min-h-[48px] w-full items-center gap-2.5 px-3 py-2 text-left text-xs ${
+                        activeClub?.id === c.id
+                          ? "bg-[var(--accent)]/15 font-bold text-[var(--accent)]"
+                          : "hover:bg-[var(--surface-hover)]"
+                      }`}
                     >
-                      {c.shortName}
-                    </span>
-                    <span className="truncate">
-                      {c.name} <span className="opacity-70">({c.reputation})</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                      <ClubCrest
+                        clubId={c.id}
+                        shortName={c.shortName}
+                        primary={c.colors.primary}
+                        secondary={c.colors.secondary}
+                        reputation={c.reputation}
+                        size={26}
+                      />
+                      <span className="truncate">
+                        {c.name} <span className="font-mono text-[var(--muted)]">({c.reputation})</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
 
             {activeClub && (
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs dark:border-slate-800 dark:bg-slate-900/70 md:col-span-7">
-                <h2 className="text-sm font-bold">Edit Club ({activeClub.id})</h2>
+              <Panel className="space-y-3 p-4 text-xs md:col-span-7">
+                <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+                  <div className="flex items-center gap-3">
+                    <ClubCrest
+                      clubId={activeClub.id}
+                      shortName={activeClub.shortName}
+                      primary={activeClub.colors.primary}
+                      secondary={activeClub.colors.secondary}
+                      reputation={activeClub.reputation}
+                      size={44}
+                    />
+                    <div>
+                      <h2 className="font-mono text-xs font-extrabold uppercase text-[var(--accent)]">
+                        Edit Club ({activeClub.id})
+                      </h2>
+                      <p className="text-[11px] text-[var(--muted)]">Crest and kits update live as you edit colors.</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <ClubKit clubId={activeClub.id} primary={activeClub.colors.primary} secondary={activeClub.colors.secondary} variant="home" size={38} />
+                    <ClubKit clubId={activeClub.id} primary={activeClub.colors.primary} secondary={activeClub.colors.secondary} variant="away" size={38} />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-3 gap-3">
                   <div className="col-span-2">
-                    <label className="block font-semibold text-slate-500">Club Name</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Club Name</label>
                     <input
                       type="text"
                       value={activeClub.name}
                       onChange={(e) =>
                         setWorkingDb(updateClubInDb(workingDb, activeClub.id, { name: e.target.value }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Short Name</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Short</label>
                     <input
                       type="text"
                       maxLength={4}
@@ -453,14 +467,14 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm uppercase"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-500">Stadium Name</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Stadium Name</label>
                     <input
                       type="text"
                       value={activeClub.stadium.name}
@@ -471,11 +485,11 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Capacity</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Capacity</label>
                     <input
                       type="number"
                       min={500}
@@ -491,14 +505,14 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-500">Reputation</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Reputation</label>
                     <input
                       type="number"
                       min={1}
@@ -511,11 +525,11 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Primary Color</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Primary</label>
                     <input
                       type="color"
                       value={activeClub.colors.primary}
@@ -526,11 +540,11 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-slate-300 dark:border-slate-700"
+                      className="mt-1 h-11 w-full cursor-pointer border border-[var(--border)] bg-[var(--surface-2)]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Secondary Color</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Secondary</label>
                     <input
                       type="color"
                       value={activeClub.colors.secondary}
@@ -541,49 +555,51 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-slate-300 dark:border-slate-700"
+                      className="mt-1 h-11 w-full cursor-pointer border border-[var(--border)] bg-[var(--surface-2)]"
                     />
                   </div>
                 </div>
-              </div>
+              </Panel>
             )}
           </div>
         )}
 
-        {/* Players Editor */}
+        {/* Players */}
         {entityTab === "players" && (
           <div className="grid gap-4 md:grid-cols-12">
-            <ul className="max-h-[480px] space-y-1.5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/70 md:col-span-5">
-              {filteredPlayers.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPlayerId(p.id)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs ${
-                      activePlayer?.id === p.id
-                        ? "bg-emerald-600 text-white font-bold"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    <span className="truncate">
-                      {p.firstName} {p.lastName}
-                    </span>
-                    <span className="ml-2 shrink-0 font-mono text-[11px] opacity-80">
-                      {p.positions.primary} · {p.clubId ? clubsById.get(p.clubId)?.shortName : "FA"}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <Panel className="max-h-[480px] overflow-y-auto md:col-span-5">
+              <ul className="divide-y divide-[var(--border)]">
+                {filteredPlayers.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlayerId(p.id)}
+                      className={`flex min-h-[46px] w-full items-center justify-between px-3 py-2 text-left text-xs ${
+                        activePlayer?.id === p.id
+                          ? "bg-[var(--accent)]/15 font-bold text-[var(--accent)]"
+                          : "hover:bg-[var(--surface-hover)]"
+                      }`}
+                    >
+                      <span className="truncate">{p.firstName} {p.lastName}</span>
+                      <span className="ml-2 shrink-0 font-mono text-[10px] text-[var(--muted)]">
+                        {p.positions.primary} · {p.clubId ? clubsById.get(p.clubId)?.shortName : "FA"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
 
             {activePlayer && (
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs dark:border-slate-800 dark:bg-slate-900/70 md:col-span-7">
+              <Panel className="space-y-3 p-4 text-xs md:col-span-7">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold">Edit Player ({activePlayer.id})</h2>
+                  <h2 className="font-mono text-xs font-extrabold uppercase text-[var(--accent)]">
+                    Edit Player ({activePlayer.id})
+                  </h2>
                   <button
                     type="button"
                     onClick={() => setConfirmDeletePlayerId(activePlayer.id)}
-                    className="rounded-lg border border-rose-300 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400"
+                    className="min-h-[38px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400"
                   >
                     Delete Player
                   </button>
@@ -591,59 +607,50 @@ export function DatabaseEditorScreen() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-500">First Name</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">First Name</label>
                     <input
                       type="text"
                       value={activePlayer.firstName}
                       onChange={(e) =>
-                        setWorkingDb(
-                          updatePlayerInDb(workingDb, activePlayer.id, { firstName: e.target.value }),
-                        )
+                        setWorkingDb(updatePlayerInDb(workingDb, activePlayer.id, { firstName: e.target.value }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Last Name</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Last Name</label>
                     <input
                       type="text"
                       value={activePlayer.lastName}
                       onChange={(e) =>
-                        setWorkingDb(
-                          updatePlayerInDb(workingDb, activePlayer.id, { lastName: e.target.value }),
-                        )
+                        setWorkingDb(updatePlayerInDb(workingDb, activePlayer.id, { lastName: e.target.value }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-500">Position</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Position</label>
                     <select
                       value={activePlayer.positions.primary}
                       onChange={(e) =>
                         setWorkingDb(
                           updatePlayerInDb(workingDb, activePlayer.id, {
-                            positions: {
-                              ...activePlayer.positions,
-                              primary: e.target.value as Position,
-                            },
+                            positions: { ...activePlayer.positions, primary: e.target.value as Position },
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-sm"
                     >
                       {POSITIONS.map((pos) => (
-                        <option key={pos} value={pos}>
-                          {pos}
-                        </option>
+                        <option key={pos} value={pos}>{pos}</option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Potential</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Potential</label>
                     <input
                       type="number"
                       min={1}
@@ -656,11 +663,11 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-500">Market Value (€)</label>
+                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Value (€)</label>
                     <input
                       type="number"
                       min={0}
@@ -673,23 +680,21 @@ export function DatabaseEditorScreen() {
                           }),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-500">Club</label>
+                  <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Club</label>
                   <select
                     value={activePlayer.clubId ?? ""}
                     onChange={(e) =>
                       setWorkingDb(
-                        updatePlayerInDb(workingDb, activePlayer.id, {
-                          clubId: e.target.value || null,
-                        }),
+                        updatePlayerInDb(workingDb, activePlayer.id, { clubId: e.target.value || null }),
                       )
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                   >
                     <option value="">Free Agent</option>
                     {workingDb.clubs.map((c) => (
@@ -699,7 +704,7 @@ export function DatabaseEditorScreen() {
                     ))}
                   </select>
                 </div>
-              </div>
+              </Panel>
             )}
           </div>
         )}

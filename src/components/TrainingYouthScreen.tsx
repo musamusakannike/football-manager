@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import {
-  getAgeOnDate,
-  type TrainingFocus,
-  type TrainingIntensity,
-} from "@/engine";
+import { getAgeOnDate, type TrainingFocus, type TrainingIntensity } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { PlayerAvatar } from "./assets/ProceduralAssets";
+import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TermHint } from "./TermHint";
 
@@ -19,145 +17,147 @@ const FOCUS_OPTIONS: ReadonlyArray<{ id: TrainingFocus; label: string; desc: str
 ];
 
 const INTENSITY_OPTIONS: ReadonlyArray<{ id: TrainingIntensity; label: string; desc: string }> = [
-  { id: "light", label: "Light", desc: "No fitness drain, modest growth" },
+  { id: "light", label: "Light", desc: "Zero fitness cost, steady growth" },
   { id: "medium", label: "Medium", desc: "Balanced growth & mild fatigue" },
-  { id: "high", label: "High", desc: "Fastest growth, higher fatigue on Mondays" },
+  { id: "high", label: "High", desc: "Fastest growth, higher Monday fatigue" },
 ];
 
 export function TrainingYouthScreen() {
   const career = useGameStore((s) => s.career);
   const setTrainingPlanAction = useGameStore((s) => s.setTrainingPlanAction);
   const promoteYouthAction = useGameStore((s) => s.promoteYouthAction);
-
   const [promoteId, setPromoteId] = useState<string | null>(null);
 
   if (!career) return null;
   const ops = career.clubOps;
+  const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
   const coach = ops.staff.find((s) => s.role === "coach");
   const youthCoach = ops.staff.find((s) => s.role === "youth_coach");
 
   return (
-    <div className="space-y-5">
-      {/* Weekly Training Plan */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-4">
+      <Panel>
+        <SectionBar
+          eyebrow="Monday Development Cycle"
+          title="Weekly Training Plan"
+          subtitle={`Training Ground Lv.${ops.facilities.training}/5 · Coach Rating: ${coach?.rating ?? "None"}`}
+        />
+
+        <div className="space-y-4 p-4 text-xs">
           <div>
-            <h2 className="text-base font-bold">Weekly Training Plan</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Training runs every Monday. Training Ground Lv.{ops.facilities.training} · Coach Rating:{" "}
-              <strong>{coach?.rating ?? "None"}</strong>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              Training Focus
             </p>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Focus</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {FOCUS_OPTIONS.map((opt) => {
-              const active = ops.trainingFocus === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setTrainingPlanAction(opt.id, ops.trainingIntensity)}
-                  className={`rounded-xl border p-3 text-left transition ${
-                    active
-                      ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40"
-                      : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
-                  }`}
-                >
-                  <p className="text-xs font-bold">{opt.label}</p>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{opt.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Intensity</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            {INTENSITY_OPTIONS.map((opt) => {
-              const active = ops.trainingIntensity === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setTrainingPlanAction(ops.trainingFocus, opt.id)}
-                  className={`rounded-xl border p-3 text-left transition ${
-                    active
-                      ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40"
-                      : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
-                  }`}
-                >
-                  <p className="text-xs font-bold">{opt.label}</p>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{opt.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Youth Academy */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold">Youth Academy Prospects ({ops.youthProspects.length})</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Academy Lv.{ops.facilities.academy} · Youth Coach Rating:{" "}
-              <strong>{youthCoach?.rating ?? "None"}</strong>. Promote prospects onto €2K/wk senior contracts.
-            </p>
-          </div>
-        </div>
-
-        {ops.youthProspects.length === 0 ? (
-          <p className="mt-4 text-xs text-slate-500">
-            All current academy prospects have been promoted. New prospects arrive at season rollover.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {ops.youthProspects.map((prospect) => {
-              const age = getAgeOnDate(prospect.dateOfBirth, career.currentDate);
-              return (
-                <div
-                  key={prospect.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="rounded bg-emerald-600/15 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                        {prospect.position}
-                      </span>
-                      <span className="text-xs text-slate-500">
-                        Age {age} · {prospect.preferredFoot} foot
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm font-bold">
-                      {prospect.firstName} {prospect.lastName}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                      <TermHint termKey="OVR" />: <strong>{prospect.estimatedOvr}</strong> ·{" "}
-                      <TermHint termKey="POT" />:{" "}
-                      <strong className="text-emerald-600 dark:text-emerald-400">
-                        {prospect.potential}
-                      </strong>
-                    </p>
-                  </div>
-
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {FOCUS_OPTIONS.map((opt) => {
+                const active = ops.trainingFocus === opt.id;
+                return (
                   <button
+                    key={opt.id}
                     type="button"
-                    onClick={() => setPromoteId(prospect.id)}
-                    className="mt-3 w-full rounded-lg bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    onClick={() => setTrainingPlanAction(opt.id, ops.trainingIntensity)}
+                    className={`min-h-[60px] border p-3 text-left transition ${
+                      active
+                        ? "border-[var(--accent)] bg-[var(--accent)]/12"
+                        : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)]"
+                    }`}
                   >
-                    Promote to First Team
+                    <p className="font-bold">{opt.label}</p>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">{opt.desc}</p>
                   </button>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        )}
-      </section>
+
+          <div>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              Session Intensity
+            </p>
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+              {INTENSITY_OPTIONS.map((opt) => {
+                const active = ops.trainingIntensity === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTrainingPlanAction(ops.trainingFocus, opt.id)}
+                    className={`min-h-[56px] border p-3 text-left transition ${
+                      active
+                        ? "border-[var(--accent)] bg-[var(--accent)]/12"
+                        : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)]"
+                    }`}
+                  >
+                    <p className="font-bold">{opt.label}</p>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">{opt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <SectionBar
+          eyebrow="Academy Intake"
+          title={`Youth Prospects (${ops.youthProspects.length})`}
+          subtitle={`Academy Lv.${ops.facilities.academy}/5 · Youth Coach Rating: ${youthCoach?.rating ?? "None"}`}
+        />
+        <div className="p-4">
+          {ops.youthProspects.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">
+              All current academy prospects have been promoted. Fresh prospects arrive at season rollover.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {ops.youthProspects.map((prospect) => {
+                const age = getAgeOnDate(prospect.dateOfBirth, career.currentDate);
+                return (
+                  <div
+                    key={prospect.id}
+                    className="flex flex-col justify-between border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-xs"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <PlayerAvatar
+                        playerId={prospect.id}
+                        primary={userClub?.colors.primary}
+                        secondary={userClub?.colors.secondary}
+                        size={42}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="bg-[var(--accent)] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[var(--accent-contrast)]">
+                            {prospect.position}
+                          </span>
+                          <span className="font-mono text-[10px] text-[var(--muted)]">
+                            AGE {age} · {prospect.preferredFoot}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-sm font-bold">
+                          {prospect.firstName} {prospect.lastName}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[var(--muted)]">
+                          <TermHint termKey="OVR" /> <strong className="text-[var(--foreground)]">{prospect.estimatedOvr}</strong> ·{" "}
+                          <TermHint termKey="POT" /> <strong className="text-[var(--accent)]">{prospect.potential}</strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setPromoteId(prospect.id)}
+                      className="mt-3 min-h-[44px] w-full bg-[var(--accent)] px-3 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
+                    >
+                      Promote (€2K/wk)
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </Panel>
 
       <ConfirmDialog
         open={Boolean(promoteId)}

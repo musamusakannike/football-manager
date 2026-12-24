@@ -1,19 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  calculatePlayerOverall,
-  getAgeOnDate,
-  type CoreAttributeKey,
-} from "@/engine";
+import { calculatePlayerOverall, getAgeOnDate, type CoreAttributeKey } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { ClubCrest, PlayerAvatar } from "./assets/ProceduralAssets";
+import { HairlineMeter } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TermHint } from "./TermHint";
 
-const ATTRIBUTE_GROUPS: ReadonlyArray<{
-  title: string;
-  keys: readonly CoreAttributeKey[];
-}> = [
+const ATTRIBUTE_GROUPS: ReadonlyArray<{ title: string; keys: readonly CoreAttributeKey[] }> = [
   { title: "Physical", keys: ["pace", "acceleration", "stamina", "strength"] },
   { title: "Technical", keys: ["passing", "dribbling", "shooting", "finishing", "heading"] },
   { title: "Defending & GK", keys: ["tackling", "marking", "goalkeeping"] },
@@ -70,144 +65,126 @@ export function PlayerProfileModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`${player.firstName} ${player.lastName} profile`}
       onClick={() => setSelectedPlayerId(null)}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)] p-4 sm:p-5"
+        style={{ borderTopWidth: "3px", borderTopColor: club?.colors.primary ?? "var(--accent)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white">
-                {player.positions.primary}
-              </span>
-              {player.positions.secondary.map((pos) => (
-                <span
-                  key={pos}
-                  className="rounded-md bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                >
-                  {pos}
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <PlayerAvatar
+              playerId={player.id}
+              primary={club?.colors.primary ?? "#00E5A0"}
+              secondary={club?.colors.secondary ?? "#FFFFFF"}
+              size={60}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="bg-[var(--accent)] px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[var(--accent-contrast)]">
+                  {player.positions.primary}
                 </span>
-              ))}
+                {player.positions.secondary.map((pos) => (
+                  <span
+                    key={pos}
+                    className="border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                  >
+                    {pos}
+                  </span>
+                ))}
+                {(pState?.injuryDays ?? 0) > 0 && (
+                  <span className="bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400">
+                    INJURED ({pState?.injuryDays}d)
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1 truncate text-lg font-black tracking-tight sm:text-xl">
+                {player.displayName ?? `${player.firstName} ${player.lastName}`}
+              </h2>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
+                {club && (
+                  <ClubCrest
+                    clubId={club.id}
+                    shortName={club.shortName}
+                    primary={club.colors.primary}
+                    secondary={club.colors.secondary}
+                    reputation={club.reputation}
+                    size={16}
+                  />
+                )}
+                <span>{club?.name ?? "Free Agent"}</span>
+                <span>· {nation?.name ?? player.nationId} · Age {age} · {player.preferredFoot} foot</span>
+                {player.heightCm && <span>· {player.heightCm} cm</span>}
+              </div>
             </div>
-            <h2 className="mt-1.5 text-xl font-bold">
-              {player.displayName ?? `${player.firstName} ${player.lastName}`}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {club?.name ?? "Free Agent"} · {nation?.name ?? player.nationId} · Age {age} ·{" "}
-              {player.preferredFoot} foot
-              {player.heightCm ? ` · ${player.heightCm} cm` : ""}
-            </p>
           </div>
+
           <button
             type="button"
             onClick={() => setSelectedPlayerId(null)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="min-h-[44px] shrink-0 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
           >
             Close
           </button>
         </div>
 
-        {/* Summary Strip */}
-        <div className="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-          <div className="rounded-xl bg-slate-100 p-2.5 text-center dark:bg-slate-800/80">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              <TermHint termKey="OVR" />
-            </p>
-            <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">{ovr}</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 p-2.5 text-center dark:bg-slate-800/80">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              <TermHint termKey="POT" />
-            </p>
-            <p className="text-lg font-extrabold">{player.potential ?? "—"}</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 p-2.5 text-center dark:bg-slate-800/80">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              <TermHint termKey="Fitness" />
-            </p>
-            <p className="text-lg font-extrabold">{Math.round(pState?.fitness ?? 100)}%</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 p-2.5 text-center dark:bg-slate-800/80">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              <TermHint termKey="Morale" />
-            </p>
-            <p className="text-lg font-extrabold">{pState?.morale ?? 70}</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 p-2.5 text-center dark:bg-slate-800/80">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Value</p>
-            <p className="text-sm font-bold leading-7">{formatMoney(player.marketValueEur)}</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 p-2.5 text-center dark:bg-slate-800/80">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              <TermHint termKey="Wage" />
-            </p>
-            <p className="text-sm font-bold leading-7">
-              {player.contract ? `${formatMoney(player.contract.weeklyWageEur)}/w` : "—"}
-            </p>
-          </div>
+        {/* Telemetry Strip */}
+        <div className="mt-4 grid grid-cols-3 gap-px border border-[var(--border)] bg-[var(--border)] text-center sm:grid-cols-6">
+          {[
+            { label: <TermHint termKey="OVR" />, val: ovr, accent: true },
+            { label: <TermHint termKey="POT" />, val: player.potential ?? "—" },
+            { label: <TermHint termKey="Fitness" />, val: `${Math.round(pState?.fitness ?? 100)}%` },
+            { label: <TermHint termKey="Morale" />, val: pState?.morale ?? 70 },
+            { label: "Value", val: formatMoney(player.marketValueEur) },
+            { label: <TermHint termKey="Wage" />, val: player.contract ? `${formatMoney(player.contract.weeklyWageEur)}/w` : "—" },
+          ].map((m, idx) => (
+            <div key={idx} className="bg-[var(--surface-2)] px-2 py-2.5">
+              <p className="font-mono text-[10px] uppercase text-[var(--muted)]">{m.label}</p>
+              <p className={`mt-0.5 font-mono text-sm font-black tabular-nums ${m.accent ? "text-[var(--accent)]" : ""}`}>
+                {m.val}
+              </p>
+            </div>
+          ))}
         </div>
 
         {/* Season Stats */}
         {pState && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-800">
-            <span className="font-semibold text-slate-500 dark:text-slate-400">
-              Season {career.season} Stats
-            </span>
-            <div className="flex flex-wrap gap-3 font-medium">
-              <span>Apps: <strong>{pState.seasonStats.appearances}</strong></span>
-              <span>Goals: <strong>{pState.seasonStats.goals}</strong></span>
-              <span>Assists: <strong>{pState.seasonStats.assists}</strong></span>
-              <span>Avg Rating: <strong>{avgRating}</strong></span>
-              {player.contract && (
-                <span>Contract: <strong>{player.contract.expiresYear}</strong></span>
-              )}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 font-mono text-[11px]">
+            <span className="uppercase text-[var(--muted)]">S{career.season} Stats</span>
+            <div className="flex flex-wrap gap-3">
+              <span>APPS <strong>{pState.seasonStats.appearances}</strong></span>
+              <span>G <strong>{pState.seasonStats.goals}</strong></span>
+              <span>A <strong>{pState.seasonStats.assists}</strong></span>
+              <span>AVG <strong>{avgRating}</strong></span>
+              {player.contract && <span>EXP <strong>{player.contract.expiresYear}</strong></span>}
             </div>
           </div>
         )}
 
         {/* 16 Core Attributes */}
         {player.attributes && (
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {ATTRIBUTE_GROUPS.map((group) => (
-              <div
-                key={group.title}
-                className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
-              >
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div key={group.title} className="border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
                   {group.title}
                 </h3>
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2 space-y-2">
                   {group.keys.map((key) => {
                     const val = player.attributes?.[key] ?? 0;
-                    const barColor =
-                      val >= 80
-                        ? "bg-emerald-500"
-                        : val >= 65
-                          ? "bg-sky-500"
-                          : val >= 50
-                            ? "bg-amber-500"
-                            : "bg-slate-400";
                     return (
-                      <div key={key} className="space-y-0.5">
+                      <div key={key} className="space-y-1">
                         <div className="flex justify-between text-xs">
-                          <span className="capitalize text-slate-600 dark:text-slate-300">
-                            {key}
-                          </span>
-                          <span className="font-mono font-bold">{val}</span>
+                          <span className="capitalize text-[var(--muted)]">{key}</span>
+                          <span className="font-mono font-bold tabular-nums">{val}</span>
                         </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                          <div
-                            className={`h-full rounded-full ${barColor}`}
-                            style={{ width: `${Math.min(100, val)}%` }}
-                          />
-                        </div>
+                        <HairlineMeter value={val} tone={val >= 78 ? "accent" : val >= 58 ? "warning" : "danger"} />
                       </div>
                     );
                   })}
@@ -217,12 +194,12 @@ export function PlayerProfileModal() {
           </div>
         )}
 
-        {/* Contract / Transfer Actions */}
-        <div className="mt-5 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+        {/* Contract / Scouting Actions */}
+        <div className="mt-4 border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-xs">
           {isOwnPlayer ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
                   Contract Management
                 </span>
                 <div className="flex gap-2">
@@ -233,44 +210,42 @@ export function PlayerProfileModal() {
                       setRenewYears(3);
                       setShowRenew((v) => !v);
                     }}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                    className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
                   >
                     {showRenew ? "Hide Renewal" : "Renew Contract"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmRelease(true)}
-                    className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                    className="min-h-[44px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
                   >
-                    Release Player
+                    Release
                   </button>
                 </div>
               </div>
 
               {showRenew && (
-                <div className="flex flex-wrap items-end gap-2 pt-1 text-xs">
+                <div className="flex flex-wrap items-end gap-2 border-t border-[var(--border)] pt-3">
                   <div>
-                    <label className="block text-[11px] text-slate-500">New Weekly Wage (€)</label>
+                    <label className="block font-mono text-[10px] text-[var(--muted)]">Weekly Wage (€)</label>
                     <input
                       type="number"
                       min={1000}
                       step={1000}
                       value={renewWage}
                       onChange={(e) => setRenewWage(Math.max(1000, Number(e.target.value)))}
-                      className="mt-1 w-32 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-32 border border-[var(--border)] bg-[var(--surface)] px-2.5 font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500">Years</label>
+                    <label className="block font-mono text-[10px] text-[var(--muted)]">Years</label>
                     <select
                       value={renewYears}
                       onChange={(e) => setRenewYears(Number(e.target.value))}
-                      className="mt-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] border border-[var(--border)] bg-[var(--surface)] px-2.5"
                     >
                       {[1, 2, 3, 4, 5].map((y) => (
-                        <option key={y} value={y}>
-                          {y} yr{y > 1 ? "s" : ""}
-                        </option>
+                        <option key={y} value={y}>{y} yr{y > 1 ? "s" : ""}</option>
                       ))}
                     </select>
                   </div>
@@ -280,42 +255,44 @@ export function PlayerProfileModal() {
                       const res = renewContractAction(player.id, renewWage, renewYears);
                       if (res.ok) setShowRenew(false);
                     }}
-                    className="rounded-lg bg-slate-900 px-3.5 py-1.5 font-bold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    className="min-h-[44px] bg-[var(--accent)] px-4 font-extrabold text-[var(--accent-contrast)]"
                   >
-                    Offer Contract
+                    Offer Deal
                   </button>
                 </div>
               )}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                <p className="font-bold uppercase tracking-wide text-slate-500">Scouting</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                  Scouting Dossier
+                </p>
                 {scoutReport ? (
-                  <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                    Est. OVR {scoutReport.estimatedOvrMin}–{scoutReport.estimatedOvrMax} · POT{" "}
+                  <p className="mt-1 text-[var(--foreground)]">
+                    OVR {scoutReport.estimatedOvrMin}–{scoutReport.estimatedOvrMax} · POT{" "}
                     {scoutReport.estimatedPotMin}–{scoutReport.estimatedPotMax} ·{" "}
-                    <strong className="uppercase">{scoutReport.recommendation}</strong> —{" "}
+                    <strong className="uppercase text-[var(--accent)]">{scoutReport.recommendation}</strong> —{" "}
                     {scoutReport.summary}
                   </p>
                 ) : (
-                  <p className="mt-0.5 text-slate-500">No scout report yet.</p>
+                  <p className="mt-1 text-[var(--muted)]">No scout report filed yet.</p>
                 )}
               </div>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => scoutPlayerAction(player.id)}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                  className="min-h-[44px] border border-[var(--border)] bg-[var(--surface)] px-3 font-bold hover:border-[var(--accent)]"
                 >
                   {scoutReport ? "Re-Scout" : "Scout"}
                 </button>
                 <button
                   type="button"
                   onClick={() => toggleShortlistAction(player.id)}
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                  className="min-h-[44px] bg-[var(--accent)] px-3.5 font-extrabold text-[var(--accent-contrast)]"
                 >
-                  {isShortlisted ? "Remove from Shortlist" : "Add to Shortlist"}
+                  {isShortlisted ? "Remove Watch" : "Shortlist"}
                 </button>
               </div>
             </div>

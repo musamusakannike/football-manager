@@ -1,7 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { useGameStore, type MainTab } from "@/store/gameStore";
+import { ClubCrest } from "./assets/ProceduralAssets";
+import {
+  HelpIcon,
+  HomeIcon,
+  MoonIcon,
+  ShieldIcon,
+  SoundOffIcon,
+  SoundOnIcon,
+  SquadIcon,
+  SunIcon,
+  TransfersIcon,
+  TrophyIcon,
+} from "./ui/Icons";
+import { SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { StartScreen } from "./StartScreen";
 import { HomeScreen } from "./HomeScreen";
 import { SquadScreen } from "./SquadScreen";
@@ -20,12 +34,12 @@ import { DatabaseEditorScreen } from "./DatabaseEditorScreen";
 import { HelpScreen } from "./HelpScreen";
 import { ScreenTipBanner } from "./ScreenTipBanner";
 
-const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string }> = [
-  { id: "home", label: "Home" },
-  { id: "squad", label: "Squad" },
-  { id: "transfers", label: "Transfers" },
-  { id: "league", label: "League" },
-  { id: "club", label: "Club" },
+const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string; Icon: typeof HomeIcon }> = [
+  { id: "home", label: "Hub", Icon: HomeIcon },
+  { id: "squad", label: "Squad", Icon: SquadIcon },
+  { id: "transfers", label: "Market", Icon: TransfersIcon },
+  { id: "league", label: "League", Icon: TrophyIcon },
+  { id: "club", label: "Club", Icon: ShieldIcon },
 ];
 
 export function AppShell() {
@@ -46,6 +60,8 @@ export function AppShell() {
   const setShowHelp = useGameStore((s) => s.setShowHelp);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
+  const soundEnabled = useGameStore((s) => s.soundEnabled);
+  const toggleSound = useGameStore((s) => s.toggleSound);
   const toast = useGameStore((s) => s.toast);
   const setToast = useGameStore((s) => s.setToast);
 
@@ -67,33 +83,27 @@ export function AppShell() {
 
   if (isLoadingDb) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6 text-slate-700 dark:bg-[#090d16] dark:text-slate-200">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent" />
-        <p className="mt-4 text-sm font-medium">Loading football world database...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-[var(--foreground)]">
+        <div className="h-9 w-9 animate-spin border-2 border-[var(--accent)] border-t-transparent" />
+        <p className="mt-4 font-mono text-xs uppercase tracking-widest text-[var(--muted)]">
+          Initializing Touchline World Database...
+        </p>
       </div>
     );
   }
 
   if (dbError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6 text-center dark:bg-[#090d16]">
-        <p className="text-base font-bold text-rose-600">Failed to load database</p>
-        <p className="mt-2 max-w-md text-xs text-slate-500">{dbError}</p>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-center">
+        <p className="text-base font-extrabold text-rose-500">Database Initialization Failed</p>
+        <p className="mt-2 max-w-md text-xs text-[var(--muted)]">{dbError}</p>
       </div>
     );
   }
 
-  if (showDbEditor) {
-    return <DatabaseEditorScreen />;
-  }
-
-  if (showHelp) {
-    return <HelpScreen />;
-  }
-
-  if (!career) {
-    return <StartScreen />;
-  }
+  if (showDbEditor) return <DatabaseEditorScreen />;
+  if (showHelp) return <HelpScreen />;
+  if (!career) return <StartScreen />;
 
   const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
   const inLiveMatch = Boolean(career.liveMatch);
@@ -109,84 +119,110 @@ export function AppShell() {
             ? `league_${leagueSubTab}`
             : `club_${clubSubTab}`;
 
+  const clubVars = {
+    "--club-primary": userClub?.colors.primary ?? "#00E5A0",
+    "--club-secondary": userClub?.colors.secondary ?? "#FFFFFF",
+  } as CSSProperties;
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 text-slate-900 dark:bg-[#090d16] dark:text-slate-100 md:pb-8">
+    <div
+      style={clubVars}
+      className="min-h-screen bg-[var(--background)] pb-20 text-[var(--foreground)] md:pb-8"
+    >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-xs focus:font-extrabold focus:text-[var(--accent-contrast)]"
       >
         Skip to main content
       </a>
 
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+      {/* Club color identity top rail */}
+      <div className="h-1 w-full" style={{ backgroundColor: userClub?.colors.primary ?? "#00E5A0" }} />
+
+      {/* Broadcast Control Room Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             {userClub && (
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold shadow-xs"
-                style={{
-                  backgroundColor: userClub.colors.primary,
-                  color: userClub.colors.secondary,
-                }}
-              >
-                {userClub.shortName}
-              </span>
+              <ClubCrest
+                clubId={userClub.id}
+                shortName={userClub.shortName}
+                primary={userClub.colors.primary}
+                secondary={userClub.colors.secondary}
+                reputation={userClub.reputation}
+                size={34}
+              />
             )}
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight">{userClub?.name}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {career.currentDate}
+              <p className="truncate text-sm font-extrabold tracking-tight leading-tight">
+                {userClub?.name}
+              </p>
+              <p className="font-mono text-[11px] text-[var(--muted)] tabular-nums">
+                {career.currentDate} · S{career.season}/{String(career.season + 1).slice(-2)}
               </p>
             </div>
           </div>
 
-          {/* Desktop Nav (5 items max) */}
+          {/* Desktop Primary Navigation */}
           {!inLiveMatch && (
-            <nav aria-label="Main navigation" className="hidden items-center gap-1 md:flex">
-              {NAV_ITEMS.map((item) => {
-                const active = activeTab === item.id;
+            <nav aria-label="Main navigation" className="hidden items-center md:flex">
+              {NAV_ITEMS.map(({ id, label, Icon }) => {
+                const active = activeTab === id;
                 return (
                   <button
-                    key={item.id}
+                    key={id}
                     type="button"
                     aria-current={active ? "page" : undefined}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    onClick={() => setActiveTab(id)}
+                    className={`flex min-h-[44px] items-center gap-1.5 border-b-2 px-3.5 text-xs font-bold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                       active
-                        ? "bg-emerald-600 text-white"
-                        : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                        ? "border-[var(--accent)] text-[var(--accent)]"
+                        : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
                     }`}
                   >
-                    {item.label}
+                    <Icon size={14} />
+                    <span>{label}</span>
                   </button>
                 );
               })}
             </nav>
           )}
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* Utility Controls */}
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={soundEnabled ? "Mute matchday audio" : "Enable matchday audio"}
+              title={soundEnabled ? "Audio On" : "Audio Off"}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              {soundEnabled ? <SoundOnIcon size={15} /> : <SoundOffIcon size={15} />}
+            </button>
             <button
               type="button"
               onClick={() => setShowHelp(true)}
               aria-label="Open Help and Glossary"
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              title="Help & Glossary"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
-              Help
+              <HelpIcon size={15} />
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={theme === "dark" ? "Light Theme" : "Dark Theme"}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
-              {theme === "dark" ? "Light" : "Dark"}
+              {theme === "dark" ? <SunIcon size={15} /> : <MoonIcon size={15} />}
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main id="main-content" className="mx-auto max-w-6xl space-y-4 px-4 py-5">
+      <main id="main-content" className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-4 animate-broadcast-in">
         {inLiveMatch ? (
           <LiveMatchScreen />
         ) : (
@@ -195,28 +231,16 @@ export function AppShell() {
             {activeTab === "home" && <HomeScreen />}
             {activeTab === "squad" && (
               <div className="space-y-4">
-                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
-                  {(
-                    [
-                      { id: "roster", label: "Squad Roster" },
-                      { id: "tactics", label: "Tactics & Lineup" },
-                      { id: "training", label: "Training & Youth" },
-                    ] as const
-                  ).map((sub) => (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => setSquadSubTab(sub.id)}
-                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                        squadSubTab === sub.id
-                          ? "bg-emerald-600 text-white"
-                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                      }`}
-                    >
-                      {sub.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedTabs
+                  ariaLabel="Squad sections"
+                  value={squadSubTab}
+                  onChange={setSquadSubTab}
+                  items={[
+                    { id: "roster", label: "Roster" },
+                    { id: "tactics", label: "Tactics Board" },
+                    { id: "training", label: "Training & Youth" },
+                  ]}
+                />
                 {squadSubTab === "roster" && <SquadScreen />}
                 {squadSubTab === "tactics" && <TacticsScreen />}
                 {squadSubTab === "training" && <TrainingYouthScreen />}
@@ -225,55 +249,31 @@ export function AppShell() {
             {activeTab === "transfers" && <TransfersScreen />}
             {activeTab === "league" && (
               <div className="space-y-4">
-                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
-                  {(
-                    [
-                      { id: "table", label: "Standings & Fixtures" },
-                      { id: "cups", label: "Cups" },
-                    ] as const
-                  ).map((sub) => (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => setLeagueSubTab(sub.id)}
-                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                        leagueSubTab === sub.id
-                          ? "bg-emerald-600 text-white"
-                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                      }`}
-                    >
-                      {sub.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedTabs
+                  ariaLabel="Competition sections"
+                  value={leagueSubTab}
+                  onChange={setLeagueSubTab}
+                  items={[
+                    { id: "table", label: "Standings & Schedule" },
+                    { id: "cups", label: "Knockout Cups" },
+                  ]}
+                />
                 {leagueSubTab === "table" ? <LeagueScreen /> : <CupsScreen />}
               </div>
             )}
             {activeTab === "club" && (
               <div className="space-y-4">
-                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
-                  {(
-                    [
-                      { id: "finances", label: "Finances & Facilities" },
-                      { id: "staff", label: "Staff" },
-                      { id: "board", label: "Board & History" },
-                      { id: "saves", label: "Saves & Settings" },
-                    ] as const
-                  ).map((sub) => (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => setClubSubTab(sub.id)}
-                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                        clubSubTab === sub.id
-                          ? "bg-emerald-600 text-white"
-                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                      }`}
-                    >
-                      {sub.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedTabs
+                  ariaLabel="Club operations sections"
+                  value={clubSubTab}
+                  onChange={setClubSubTab}
+                  items={[
+                    { id: "finances", label: "Finances" },
+                    { id: "staff", label: "Staff" },
+                    { id: "board", label: "Board & History" },
+                    { id: "saves", label: "Saves" },
+                  ]}
+                />
                 {clubSubTab === "finances" && <FinancesScreen />}
                 {clubSubTab === "staff" && <StaffScreen />}
                 {clubSubTab === "board" && <BoardHistoryScreen />}
@@ -284,28 +284,29 @@ export function AppShell() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation (5 items max) */}
+      {/* Mobile Bottom Navigation (44px+ touch targets) */}
       {!inLiveMatch && (
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] md:hidden"
         >
           <div className="grid grid-cols-5">
-            {NAV_ITEMS.map((item) => {
-              const active = activeTab === item.id;
+            {NAV_ITEMS.map(({ id, label, Icon }) => {
+              const active = activeTab === id;
               return (
                 <button
-                  key={item.id}
+                  key={id}
                   type="button"
                   aria-current={active ? "page" : undefined}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`py-3 text-center text-xs font-semibold transition ${
+                  onClick={() => setActiveTab(id)}
+                  className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 border-t-2 text-[10px] font-bold uppercase tracking-wider transition ${
                     active
-                      ? "border-t-2 border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                      : "text-slate-500 dark:text-slate-400"
+                      ? "border-[var(--accent)] text-[var(--accent)]"
+                      : "border-transparent text-[var(--muted)]"
                   }`}
                 >
-                  {item.label}
+                  <Icon size={16} />
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -313,15 +314,13 @@ export function AppShell() {
         </nav>
       )}
 
-      {/* Player Profile Modal */}
       <PlayerProfileModal />
 
-      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-4 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-emerald-600 md:bottom-5"
+          className="fixed bottom-20 right-3 z-50 border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--foreground)] shadow-lg ring-1 ring-[var(--border)] md:bottom-5 md:right-5"
         >
           {toast}
         </div>

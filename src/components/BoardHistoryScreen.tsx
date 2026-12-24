@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { isSeasonComplete } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { NewsIllustration, TrophyGraphic } from "./assets/ProceduralAssets";
+import { HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 type NewsFilter = "all" | "match" | "transfer" | "board" | "finance" | "youth";
@@ -21,182 +23,161 @@ export function BoardHistoryScreen() {
   const board = career.competitions.board;
   const seasonDone = isSeasonComplete(career);
   const filteredNews =
-    newsFilter === "all"
-      ? career.news
-      : career.news.filter((n) => n.category === newsFilter);
-
-  const confidenceColor =
-    board.confidence >= 70
-      ? "bg-emerald-500"
-      : board.confidence >= 45
-        ? "bg-amber-500"
-        : "bg-rose-500";
+    newsFilter === "all" ? career.news : career.news.filter((n) => n.category === newsFilter);
 
   return (
-    <div className="space-y-5">
-      {/* Board Confidence & Season Rollover */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold">Board Confidence & Expectations</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Season {career.season}/{career.season + 1} Objective:{" "}
-              <strong className="text-slate-800 dark:text-slate-100">
-                {board.expectationLabel}
-              </strong>
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-2xl font-extrabold">{board.confidence}%</p>
-            <p className="text-[11px] text-slate-500">Board Support</p>
-          </div>
-        </div>
+    <div className="space-y-4">
+      {/* Board Confidence */}
+      <Panel>
+        <SectionBar
+          eyebrow="Executive Board"
+          title="Board Confidence & Objective"
+          subtitle={`Season ${career.season}/${career.season + 1}: ${board.expectationLabel}`}
+          right={
+            <span className="font-mono text-2xl font-black text-[var(--accent)] tabular-nums">
+              {board.confidence}%
+            </span>
+          }
+        />
+        <div className="space-y-3 p-4">
+          <HairlineMeter value={board.confidence} tone="auto" />
 
-        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-          <div
-            className={`h-full rounded-full transition-all ${confidenceColor}`}
-            style={{ width: `${board.confidence}%` }}
-          />
+          {seasonDone && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--accent)]/50 bg-[var(--accent)]/10 p-3.5 text-xs">
+              <p className="font-semibold">
+                Season {career.season}/{career.season + 1} complete! Archive trophies, return loans, and launch next season.
+              </p>
+              <button
+                type="button"
+                onClick={() => setConfirmRollover(true)}
+                className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+              >
+                Start Season {career.season + 1}/{career.season + 2}
+              </button>
+            </div>
+          )}
         </div>
-
-        {seasonDone && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3.5 dark:bg-emerald-950/30">
-            <p className="text-xs font-medium text-emerald-900 dark:text-emerald-200">
-              Season {career.season}/{career.season + 1} is complete! Archive your stats, return loans, and start the new season.
-            </p>
-            <button
-              type="button"
-              onClick={() => setConfirmRollover(true)}
-              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-            >
-              Start Season {career.season + 1}/{career.season + 2}
-            </button>
-          </div>
-        )}
-      </section>
+      </Panel>
 
       {/* Job Offers */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-          Manager Job Offers ({board.jobOffers.length})
-        </h3>
-        {board.jobOffers.length === 0 ? (
-          <p className="mt-3 text-xs text-slate-500">
-            No external job offers yet. Maintain strong board confidence (78%+) to attract approaches from other clubs.
-          </p>
-        ) : (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {board.jobOffers.map((offer) => (
-              <div
-                key={offer.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
-              >
-                <div>
-                  <p className="text-sm font-bold">{offer.clubName}</p>
-                  <p className="text-xs text-slate-500">
-                    {offer.leagueName} · Rep {offer.reputation} · Budget €
-                    {(offer.transferBudgetEur / 1_000_000).toFixed(1)}M
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setConfirmJobId(offer.id)}
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+      <Panel>
+        <SectionBar eyebrow="Approaches" title={`Manager Job Offers (${board.jobOffers.length})`} />
+        <div className="p-4 text-xs">
+          {board.jobOffers.length === 0 ? (
+            <p className="text-[var(--muted)]">
+              Maintain strong board confidence (78%+) to attract approaches from rival clubs.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {board.jobOffers.map((offer) => (
+                <div
+                  key={offer.id}
+                  className="flex items-center justify-between gap-3 border border-[var(--border)] bg-[var(--surface-2)] p-3.5"
                 >
-                  Accept Job
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Career History & Trophies */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-          Career History & Trophies ({board.history.length} completed season
-          {board.history.length === 1 ? "" : "s"})
-        </h3>
-        {board.history.length === 0 ? (
-          <p className="mt-3 text-xs text-slate-500">
-            Completed seasons, league finishes, and trophies won will be recorded here after season rollover.
-          </p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[520px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 dark:border-slate-800">
-                  <th className="py-2 pr-3">Season</th>
-                  <th className="py-2 pr-3">Club</th>
-                  <th className="py-2 pr-3">League</th>
-                  <th className="py-2 pr-3 text-center">Finish</th>
-                  <th className="py-2 pr-3 text-center">Pts</th>
-                  <th className="py-2">Trophies</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {board.history.map((h) => (
-                  <tr key={`${h.season}-${h.userClubId}`}>
-                    <td className="py-2.5 pr-3 font-mono font-bold">
-                      {h.season}/{h.season + 1}
-                    </td>
-                    <td className="py-2.5 pr-3 font-semibold">{h.userClubName}</td>
-                    <td className="py-2.5 pr-3 text-slate-500">{h.leagueName}</td>
-                    <td className="py-2.5 pr-3 text-center font-bold">#{h.leaguePosition}</td>
-                    <td className="py-2.5 pr-3 text-center font-mono">{h.points}</td>
-                    <td className="py-2.5">
-                      {h.trophiesWon.length > 0 ? (
-                        <span className="font-semibold text-amber-600 dark:text-amber-400">
-                          {h.trophiesWon.join(", ")}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Filterable News & Inbox Archive */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-            News Archive ({filteredNews.length})
-          </h3>
-          <div className="flex flex-wrap gap-1">
-            {(["all", "match", "transfer", "board", "finance", "youth"] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setNewsFilter(cat)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold capitalize ${
-                  newsFilter === cat
-                    ? "bg-emerald-600 text-white"
-                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
+                  <div>
+                    <p className="text-sm font-bold">{offer.clubName}</p>
+                    <p className="font-mono text-[11px] text-[var(--muted)]">
+                      {offer.leagueName} · REP {offer.reputation} · €
+                      {(offer.transferBudgetEur / 1_000_000).toFixed(1)}M
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmJobId(offer.id)}
+                    className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+                  >
+                    Accept
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
+      </Panel>
 
-        <ul className="mt-3 max-h-80 divide-y divide-slate-100 overflow-y-auto pr-1 text-xs dark:divide-slate-800">
+      {/* Career History & Trophy Cabinet */}
+      <Panel>
+        <SectionBar
+          eyebrow="Trophy Cabinet"
+          title={`Career History (${board.history.length} season${board.history.length === 1 ? "" : "s"})`}
+        />
+        <div className="p-4 text-xs">
+          {board.history.length === 0 ? (
+            <p className="text-[var(--muted)]">
+              Completed seasons, league finishes, and silverware appear here after season rollover.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+              {board.history.map((h) => (
+                <li
+                  key={`${h.season}-${h.userClubId}`}
+                  className="flex flex-wrap items-center justify-between gap-2 p-3"
+                >
+                  <div>
+                    <p className="font-bold">
+                      <span className="mr-2 font-mono text-[var(--accent)]">
+                        {h.season}/{h.season + 1}
+                      </span>
+                      {h.userClubName}
+                    </p>
+                    <p className="font-mono text-[11px] text-[var(--muted)]">
+                      {h.leagueName} · Finish #{h.leaguePosition} · {h.points} pts
+                    </p>
+                  </div>
+                  {h.trophiesWon.length > 0 ? (
+                    <div className="flex items-center gap-1.5 text-amber-400">
+                      <TrophyGraphic kind="league" size={24} />
+                      <span className="font-bold">{h.trophiesWon.join(", ")}</span>
+                    </div>
+                  ) : (
+                    <span className="font-mono text-[var(--muted)]">—</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Panel>
+
+      {/* Filterable News Archive */}
+      <Panel>
+        <SectionBar
+          eyebrow="Press Wire"
+          title={`News Archive (${filteredNews.length})`}
+          right={
+            <div className="flex flex-wrap gap-1">
+              {(["all", "match", "transfer", "board", "finance", "youth"] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setNewsFilter(cat)}
+                  className={`min-h-[36px] px-2.5 font-mono text-[10px] font-bold uppercase ${
+                    newsFilter === cat
+                      ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                      : "bg-[var(--surface-2)] text-[var(--muted)]"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          }
+        />
+        <ul className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto px-4 text-xs">
           {filteredNews.map((item) => (
-            <li key={item.id} className="py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold">{item.headline}</p>
-                <span className="shrink-0 text-[11px] text-slate-400">{item.date}</span>
+            <li key={item.id} className="flex items-start gap-3 py-3">
+              <NewsIllustration category={item.category} size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold">{item.headline}</p>
+                  <span className="shrink-0 font-mono text-[10px] text-[var(--muted)]">{item.date}</span>
+                </div>
+                <p className="mt-0.5 text-[var(--muted)]">{item.body}</p>
               </div>
-              <p className="mt-0.5 text-slate-600 dark:text-slate-300">{item.body}</p>
             </li>
           ))}
         </ul>
-      </section>
+      </Panel>
 
       <ConfirmDialog
         open={Boolean(confirmJobId)}

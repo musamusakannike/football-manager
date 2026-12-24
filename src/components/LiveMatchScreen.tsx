@@ -11,6 +11,7 @@ import {
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { playMatchSound } from "@/ui/sound";
+import { ClubCrest, StadiumBackdrop } from "./assets/ProceduralAssets";
 import { MomentumGraph } from "./match/MomentumGraph";
 import { Pitch2D, type PitchOverlayBanner } from "./match/Pitch2D";
 import { ShotMap } from "./match/ShotMap";
@@ -316,68 +317,84 @@ export function LiveMatchScreen() {
   if (isPreMatch && preMatchReport) {
     return (
       <div className="space-y-4">
-        {/* Broadcast Matchday Header */}
-        <section className="border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 text-[11px] font-mono uppercase tracking-wider text-[var(--muted)]">
-            <span>
-              {match.environment.stadiumName} · {match.environment.attendance.toLocaleString()} /{" "}
-              {match.environment.capacity.toLocaleString()}
-            </span>
-            <span>
-              {match.environment.weather} {match.environment.temperatureC}°C · Ref: {match.environment.refereeName} (
-              {match.environment.refereeStrictness >= 1.12
-                ? "Strict"
-                : match.environment.refereeStrictness <= 0.9
-                  ? "Lenient"
-                  : "Balanced"}
-              )
-            </span>
-          </div>
+        {/* Broadcast Matchday Header with Weather-Reactive Stadium */}
+        <section className="border border-[var(--border)] bg-[var(--surface)]">
+          <StadiumBackdrop
+            stadiumName={match.environment.stadiumName}
+            capacity={match.environment.capacity}
+            primary={homeColor}
+            weather={match.environment.weather}
+          />
+          <div className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 text-[11px] font-mono uppercase tracking-wider text-[var(--muted)]">
+              <span>
+                {match.environment.stadiumName} · {match.environment.attendance.toLocaleString()} /{" "}
+                {match.environment.capacity.toLocaleString()}
+              </span>
+              <span>
+                {match.environment.weather} {match.environment.temperatureC}°C · Ref: {match.environment.refereeName} (
+                {match.environment.refereeStrictness >= 1.12
+                  ? "Strict"
+                  : match.environment.refereeStrictness <= 0.9
+                    ? "Lenient"
+                    : "Balanced"}
+                )
+              </span>
+            </div>
 
-          <div className="mt-4 grid grid-cols-3 items-center gap-2 text-center">
-            <div>
-              <span
-                className="mx-auto mb-1.5 block h-1.5 w-16"
-                style={{ backgroundColor: homeColor }}
-              />
-              <p className="text-base font-extrabold tracking-tight sm:text-xl">{match.home.clubName}</p>
-              <p className="font-mono text-xs text-[var(--muted)]">
-                {match.home.tactics.formation} {userSide === "home" ? "· YOU" : ""}
-              </p>
+            <div className="mt-4 grid grid-cols-3 items-center gap-2 text-center">
+              <div className="flex flex-col items-center">
+                <ClubCrest
+                  clubId={match.home.clubId}
+                  shortName={match.home.shortName ?? match.home.clubName.slice(0, 3)}
+                  primary={homeColor}
+                  secondary={match.home.colors?.secondary ?? "#FFFFFF"}
+                  reputation={match.home.reputation}
+                  size={44}
+                />
+                <p className="mt-1.5 text-sm font-extrabold tracking-tight sm:text-lg">{match.home.clubName}</p>
+                <p className="font-mono text-xs text-[var(--muted)]">
+                  {match.home.tactics.formation} {userSide === "home" ? "· YOU" : ""}
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-xs font-bold uppercase tracking-widest text-[var(--accent)]">
+                  PRE-MATCH
+                </p>
+                <p className="mt-1 font-mono text-2xl font-extrabold sm:text-4xl">VS</p>
+              </div>
+              <div className="flex flex-col items-center">
+                <ClubCrest
+                  clubId={match.away.clubId}
+                  shortName={match.away.shortName ?? match.away.clubName.slice(0, 3)}
+                  primary={awayColor}
+                  secondary={match.away.colors?.secondary ?? "#FFFFFF"}
+                  reputation={match.away.reputation}
+                  size={44}
+                />
+                <p className="mt-1.5 text-sm font-extrabold tracking-tight sm:text-lg">{match.away.clubName}</p>
+                <p className="font-mono text-xs text-[var(--muted)]">
+                  {match.away.tactics.formation} {userSide === "away" ? "· YOU" : ""}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-mono text-xs font-bold uppercase tracking-widest text-[var(--accent)]">
-                PRE-MATCH
-              </p>
-              <p className="mt-1 font-mono text-2xl font-extrabold sm:text-4xl">VS</p>
-            </div>
-            <div>
-              <span
-                className="mx-auto mb-1.5 block h-1.5 w-16"
-                style={{ backgroundColor: awayColor }}
-              />
-              <p className="text-base font-extrabold tracking-tight sm:text-xl">{match.away.clubName}</p>
-              <p className="font-mono text-xs text-[var(--muted)]">
-                {match.away.tactics.formation} {userSide === "away" ? "· YOU" : ""}
-              </p>
-            </div>
-          </div>
 
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={handleKickOff}
-              className="min-h-[46px] bg-[var(--accent)] px-7 py-2.5 text-sm font-extrabold uppercase tracking-wider text-[#081012] transition hover:brightness-110"
-            >
-              Kick Off Match
-            </button>
-            <button
-              type="button"
-              onClick={() => simMatchToEnd()}
-              className="min-h-[46px] border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:border-[var(--accent)]"
-            >
-              Quick Sim to FT
-            </button>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleKickOff}
+                className="min-h-[46px] bg-[var(--accent)] px-7 py-2.5 text-sm font-extrabold uppercase tracking-wider text-[#081012] transition hover:brightness-110"
+              >
+                Kick Off Match
+              </button>
+              <button
+                type="button"
+                onClick={() => simMatchToEnd()}
+                className="min-h-[46px] border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:border-[var(--accent)]"
+              >
+                Quick Sim to FT
+              </button>
+            </div>
           </div>
         </section>
 

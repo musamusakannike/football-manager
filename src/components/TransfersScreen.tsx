@@ -11,6 +11,7 @@ import {
   type TransferDealType,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { Panel, SectionBar, SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TermHint } from "./TermHint";
 
@@ -37,7 +38,6 @@ export function TransfersScreen() {
   const [freeAgentsOnly, setFreeAgentsOnly] = useState(false);
   const [maxFeeM, setMaxFeeM] = useState<number>(100);
 
-  // Bid drawer state
   const [bidTarget, setBidTarget] = useState<Player | null>(null);
   const [dealType, setDealType] = useState<TransferDealType>("transfer");
   const [feeInput, setFeeInput] = useState<number>(0);
@@ -45,8 +45,6 @@ export function TransfersScreen() {
   const [yearsInput, setYearsInput] = useState<number>(3);
   const [loanWageShare, setLoanWageShare] = useState<number>(70);
   const [bidFeedback, setBidFeedback] = useState<string | null>(null);
-
-  // Confirm accepting incoming offer
   const [confirmAcceptOfferId, setConfirmAcceptOfferId] = useState<string | null>(null);
 
   const clubsById = useMemo(
@@ -127,391 +125,334 @@ export function TransfersScreen() {
     }
   };
 
-  const renderPlayerRow = (player: Player) => {
-    const club = player.clubId ? clubsById.get(player.clubId) : null;
-    const age = getAgeOnDate(player.dateOfBirth, career.currentDate);
-    const report = career.transfers.scoutReportsByPlayerId[player.id];
-    const isShortlisted = career.transfers.shortlistPlayerIds.includes(player.id);
+  const renderPlayerList = (players: Player[]) => (
+    <Panel>
+      <ul className="divide-y divide-[var(--border)]">
+        {players.map((player) => {
+          const club = player.clubId ? clubsById.get(player.clubId) : null;
+          const age = getAgeOnDate(player.dateOfBirth, career.currentDate);
+          const report = career.transfers.scoutReportsByPlayerId[player.id];
+          const isShortlisted = career.transfers.shortlistPlayerIds.includes(player.id);
+          return (
+            <li
+              key={player.id}
+              className="flex flex-col justify-between gap-2.5 px-3.5 py-3 text-xs sm:flex-row sm:items-center"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
+                    {player.positions.primary}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlayerId(player.id)}
+                    className="truncate text-sm font-bold hover:text-[var(--accent)]"
+                  >
+                    {player.firstName} {player.lastName}
+                  </button>
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">
+                  {club ? club.name : "Free Agent"} · Age {age} ·{" "}
+                  {report ? (
+                    <span className="font-bold text-[var(--accent)]">
+                      OVR {report.estimatedOvrMin}–{report.estimatedOvrMax}
+                    </span>
+                  ) : (
+                    "Unscouted"
+                  )}{" "}
+                  · {player.clubId === null ? "FREE" : formatMoney(player.marketValueEur ?? 0)}
+                </p>
+              </div>
 
-    return (
-      <tr
-        key={player.id}
-        className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
-      >
-        <td className="px-3 py-2.5">
-          <button
-            type="button"
-            onClick={() => setSelectedPlayerId(player.id)}
-            className="text-left font-semibold text-slate-900 hover:text-emerald-600 dark:text-slate-100 dark:hover:text-emerald-400"
-          >
-            {player.firstName} {player.lastName}
-          </button>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {club ? club.name : "Free Agent"} · Age {age}
-          </p>
-        </td>
-        <td className="px-2 py-2.5 text-center font-mono font-bold">
-          {player.positions.primary}
-        </td>
-        <td className="px-2 py-2.5 text-center">
-          {report ? (
-            <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              {report.estimatedOvrMin}–{report.estimatedOvrMax}
-            </span>
-          ) : (
-            <span className="text-[11px] text-slate-400">Unscouted</span>
-          )}
-        </td>
-        <td className="px-2 py-2.5 text-right font-mono">
-          {player.clubId === null ? "Free" : formatMoney(player.marketValueEur ?? 0)}
-        </td>
-        <td className="px-3 py-2.5 text-right">
-          <div className="flex justify-end gap-1.5">
-            {!report && (
-              <button
-                type="button"
-                onClick={() => scoutPlayerAction(player.id)}
-                className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-              >
-                Scout
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => toggleShortlistAction(player.id)}
-              className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                isShortlisted
-                  ? "border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-300"
-                  : "border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              }`}
-            >
-              {isShortlisted ? "Listed" : "Watch"}
-            </button>
-            <button
-              type="button"
-              onClick={() => openBidModal(player)}
-              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
-            >
-              {player.clubId === null ? "Sign" : "Bid"}
-            </button>
-          </div>
-        </td>
-      </tr>
-    );
-  };
+              <div className="flex shrink-0 flex-wrap gap-1.5">
+                {!report && (
+                  <button
+                    type="button"
+                    onClick={() => scoutPlayerAction(player.id)}
+                    className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
+                  >
+                    Scout
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => toggleShortlistAction(player.id)}
+                  className={`min-h-[44px] border px-3 text-xs font-bold ${
+                    isShortlisted
+                      ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                      : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
+                  }`}
+                >
+                  {isShortlisted ? "Listed" : "Watch"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBidModal(player)}
+                  className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
+                >
+                  {player.clubId === null ? "Sign" : "Bid"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
 
   return (
     <div className="space-y-4">
-      {/* Budget & Window Banner */}
-      <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70 sm:grid-cols-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Transfer Window
+      {/* Telemetry Strip */}
+      <div className="grid gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
+        <div className="bg-[var(--surface)] p-3.5">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            <TermHint termKey="TransferWindow" label="Transfer Window" />
           </p>
-          <p className="mt-1 flex items-center gap-2 text-sm font-bold">
-            <span
-              className={`inline-block h-2.5 w-2.5 rounded-full ${
-                windowOpen ? "bg-emerald-500" : "bg-rose-500"
-              }`}
-            />
-            {windowOpen ? "Open (Summer / Winter)" : "Closed (Free Agents Only)"}
+          <p className="mt-1 flex items-center gap-2 text-sm font-extrabold">
+            <span className={`inline-block h-2.5 w-2.5 ${windowOpen ? "bg-[var(--accent)]" : "bg-rose-500"}`} />
+            {windowOpen ? "OPEN (Summer / Winter)" : "CLOSED (Free Agents Only)"}
           </p>
         </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <div className="bg-[var(--surface)] p-3.5">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
             Transfer Budget
           </p>
-          <p className="mt-1 font-mono text-lg font-extrabold text-emerald-600 dark:text-emerald-400">
+          <p className="mt-1 font-mono text-lg font-black text-[var(--accent)] tabular-nums">
             {formatMoney(budget.transferBudgetEur)}
           </p>
         </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <div className="bg-[var(--surface)] p-3.5">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
             <TermHint termKey="Wage" label="Weekly Wage Headroom" />
           </p>
-          <p className="mt-1 font-mono text-sm font-bold">
-            {formatMoney(weeklyWageFree)}/wk free{" "}
-            <span className="font-normal text-slate-400">
-              ({formatMoney(weeklyWageUsed)} / {formatMoney(budget.weeklyWageBudgetEur)})
+          <p className="mt-1 font-mono text-sm font-bold tabular-nums">
+            {formatMoney(weeklyWageFree)}/wk{" "}
+            <span className="font-normal text-[var(--muted)]">
+              ({formatMoney(weeklyWageUsed)}/{formatMoney(budget.weeklyWageBudgetEur)})
             </span>
           </p>
         </div>
-      </section>
-
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-1.5">
-        {(
-          [
-            { id: "market", label: "Player Market" },
-            { id: "shortlist", label: `Shortlist (${shortlistPlayers.length})` },
-            { id: "offers", label: `Offers (${incomingOffers.length} incoming)` },
-            { id: "history", label: `Completed (${career.transfers.completedTransfers.length})` },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSubTab(t.id)}
-            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              subTab === t.id
-                ? "bg-emerald-600 text-white"
-                : "bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
       </div>
 
-      {/* Market Tab */}
+      <SegmentedTabs
+        ariaLabel="Transfer sections"
+        value={subTab}
+        onChange={setSubTab}
+        items={[
+          { id: "market", label: "Market" },
+          { id: "shortlist", label: "Shortlist", count: shortlistPlayers.length },
+          { id: "offers", label: "Offers", count: incomingOffers.length },
+          { id: "history", label: "Completed", count: career.transfers.completedTransfers.length },
+        ]}
+      />
+
       {subTab === "market" && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search player or club..."
-              className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-            />
-            <div className="flex gap-1">
-              {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPosFilter(p)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                    posFilter === p
-                      ? "bg-emerald-600 text-white"
-                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-1.5 text-xs font-medium">
+          <Panel className="p-3.5">
+            <div className="flex flex-wrap items-center gap-2">
               <input
-                type="checkbox"
-                checked={freeAgentsOnly}
-                onChange={(e) => setFreeAgentsOnly(e.target.checked)}
-                className="rounded accent-emerald-600"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search player or club..."
+                className="min-h-[44px] flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs sm:w-48 sm:flex-none"
               />
-              Free Agents
-            </label>
-            {!freeAgentsOnly && (
-              <label className="flex items-center gap-1.5 text-xs text-slate-500">
-                Max €{maxFeeM}M
+              <div className="flex border border-[var(--border)]">
+                {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPosFilter(p)}
+                    className={`min-h-[44px] px-2.5 font-mono text-xs font-bold ${
+                      posFilter === p
+                        ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                        : "bg-[var(--surface-2)] text-[var(--muted)]"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-1.5 text-xs font-semibold">
                 <input
-                  type="range"
-                  min={1}
-                  max={200}
-                  value={maxFeeM}
-                  onChange={(e) => setMaxFeeM(Number(e.target.value))}
-                  className="w-24 accent-emerald-600"
+                  type="checkbox"
+                  checked={freeAgentsOnly}
+                  onChange={(e) => setFreeAgentsOnly(e.target.checked)}
+                  className="accent-[var(--accent)]"
                 />
+                Free Agents
               </label>
-            )}
-          </div>
+              {!freeAgentsOnly && (
+                <label className="flex items-center gap-2 font-mono text-xs text-[var(--muted)]">
+                  MAX €{maxFeeM}M
+                  <input
+                    type="range"
+                    min={1}
+                    max={200}
+                    value={maxFeeM}
+                    onChange={(e) => setMaxFeeM(Number(e.target.value))}
+                    className="w-24 accent-[var(--accent)]"
+                  />
+                </label>
+              )}
+            </div>
+          </Panel>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-            <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 dark:border-slate-800">
-                  <th className="px-3 py-3">Player</th>
-                  <th className="px-2 py-3 text-center">Pos</th>
-                  <th className="px-2 py-3 text-center">
-                    <TermHint termKey="OVR" label="Scout Est." />
-                  </th>
-                  <th className="px-2 py-3 text-right">Value</th>
-                  <th className="px-3 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {marketPlayers.map(renderPlayerRow)}
-              </tbody>
-            </table>
-          </div>
+          {renderPlayerList(marketPlayers)}
         </div>
       )}
 
-      {/* Shortlist Tab */}
-      {subTab === "shortlist" && (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          {shortlistPlayers.length === 0 ? (
-            <p className="p-6 text-center text-sm text-slate-500">
-              Your shortlist is empty. Click <strong>Watch</strong> on any player in the market to track them here.
-            </p>
-          ) : (
-            <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 dark:border-slate-800">
-                  <th className="px-3 py-3">Player</th>
-                  <th className="px-2 py-3 text-center">Pos</th>
-                  <th className="px-2 py-3 text-center">Scout Est.</th>
-                  <th className="px-2 py-3 text-right">Value</th>
-                  <th className="px-3 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {shortlistPlayers.map(renderPlayerRow)}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
+      {subTab === "shortlist" &&
+        (shortlistPlayers.length === 0 ? (
+          <Panel className="p-6 text-center text-xs text-[var(--muted)]">
+            Your shortlist is empty. Tap <strong>Watch</strong> on any player in the market.
+          </Panel>
+        ) : (
+          renderPlayerList(shortlistPlayers)
+        ))}
 
-      {/* Offers Tab */}
       {subTab === "offers" && (
-        <div className="grid gap-5 md:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Incoming Bids for Your Players ({incomingOffers.length})
-            </h3>
-            {incomingOffers.length === 0 ? (
-              <p className="mt-4 text-xs text-slate-500">
-                No pending offers from other clubs right now. AI clubs submit bids during open windows.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-2.5">
-                {incomingOffers.map((off) => {
-                  const p = playersById.get(off.playerId);
-                  const buyer = clubsById.get(off.toClubId);
-                  return (
-                    <li
-                      key={off.id}
-                      className="rounded-xl border border-emerald-500/30 bg-emerald-50/40 p-3 dark:bg-emerald-950/20"
-                    >
-                      <p className="text-sm font-bold">
-                        {p ? `${p.firstName} ${p.lastName}` : off.playerId}
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        Bid from <strong>{buyer?.name ?? off.toClubId}</strong>:{" "}
-                        <strong className="text-emerald-600 dark:text-emerald-400">
-                          {formatMoney(off.feeEur)}
-                        </strong>
-                      </p>
-                      <div className="mt-2.5 flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmAcceptOfferId(off.id)}
-                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
-                        >
-                          Accept & Sell
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => respondOfferAction(off.id, false)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Panel>
+            <SectionBar eyebrow="Incoming" title={`Bids for Your Players (${incomingOffers.length})`} />
+            <div className="p-4 text-xs">
+              {incomingOffers.length === 0 ? (
+                <p className="text-[var(--muted)]">No pending bids from AI clubs right now.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {incomingOffers.map((off) => {
+                    const p = playersById.get(off.playerId);
+                    const buyer = clubsById.get(off.toClubId);
+                    return (
+                      <li key={off.id} className="border border-[var(--accent)]/40 bg-[var(--surface-2)] p-3">
+                        <p className="text-sm font-bold">{p ? `${p.firstName} ${p.lastName}` : off.playerId}</p>
+                        <p className="mt-0.5 text-[var(--muted)]">
+                          From <strong className="text-[var(--foreground)]">{buyer?.name ?? off.toClubId}</strong>:{" "}
+                          <strong className="font-mono text-[var(--accent)]">{formatMoney(off.feeEur)}</strong>
+                        </p>
+                        <div className="mt-2.5 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAcceptOfferId(off.id)}
+                            className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
+                          >
+                            Accept & Sell
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondOfferAction(off.id, false)}
+                            className="min-h-[44px] border border-[var(--border)] px-3 text-xs font-bold"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </Panel>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Your Recent Bids ({outgoingOffers.length})
-            </h3>
-            {outgoingOffers.length === 0 ? (
-              <p className="mt-4 text-xs text-slate-500">You have not submitted any bids yet.</p>
-            ) : (
-              <ul className="mt-3 space-y-2 text-xs">
-                {outgoingOffers.slice(0, 12).map((off) => {
-                  const p = playersById.get(off.playerId);
-                  return (
-                    <li
-                      key={off.id}
-                      className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/50"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold">
-                          {p ? `${p.firstName} ${p.lastName}` : off.playerId} ({off.type})
-                        </span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            off.status === "completed"
-                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                              : "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
-                          }`}
-                        >
-                          {off.status}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        Fee: {formatMoney(off.feeEur)} · Wage: {formatMoney(off.proposedWageEur)}/wk
-                        {off.reason ? ` — ${off.reason}` : ""}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          <Panel>
+            <SectionBar eyebrow="Outgoing" title={`Your Recent Bids (${outgoingOffers.length})`} />
+            <div className="p-4 text-xs">
+              {outgoingOffers.length === 0 ? (
+                <p className="text-[var(--muted)]">No bids submitted yet.</p>
+              ) : (
+                <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+                  {outgoingOffers.slice(0, 12).map((off) => {
+                    const p = playersById.get(off.playerId);
+                    return (
+                      <li key={off.id} className="p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold">
+                            {p ? `${p.firstName} ${p.lastName}` : off.playerId} ({off.type})
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                              off.status === "completed"
+                                ? "bg-[var(--accent)]/20 text-[var(--accent)]"
+                                : "bg-rose-500/20 text-rose-400"
+                            }`}
+                          >
+                            {off.status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-[11px] text-[var(--muted)]">
+                          Fee {formatMoney(off.feeEur)} · Wage {formatMoney(off.proposedWageEur)}/wk
+                          {off.reason ? ` — ${off.reason}` : ""}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </Panel>
         </div>
       )}
 
-      {/* Completed Transfers Feed */}
       {subTab === "history" && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          {career.transfers.completedTransfers.length === 0 ? (
-            <p className="p-4 text-center text-xs text-slate-500">
-              No completed transfers yet. Advance days during an open window to see AI and club activity.
-            </p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
-              {career.transfers.completedTransfers.map((tr) => (
-                <li key={tr.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <p className="font-semibold">
-                      {tr.playerName}{" "}
-                      <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] uppercase dark:bg-slate-800">
-                        {tr.type}
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {tr.fromClubName} → <strong>{tr.toClubName}</strong> · {tr.date}
-                    </p>
-                  </div>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                    {tr.feeEur === 0 ? "Free" : formatMoney(tr.feeEur)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <Panel>
+          <SectionBar eyebrow="Transfer Wire" title="Completed Deals" />
+          <div className="p-4 text-xs">
+            {career.transfers.completedTransfers.length === 0 ? (
+              <p className="text-center text-[var(--muted)]">No completed transfers yet.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {career.transfers.completedTransfers.map((tr) => (
+                  <li key={tr.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <p className="font-bold">
+                        {tr.playerName}{" "}
+                        <span className="ml-1 border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                          {tr.type}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        {tr.fromClubName} → <strong className="text-[var(--foreground)]">{tr.toClubName}</strong> ·{" "}
+                        {tr.date}
+                      </p>
+                    </div>
+                    <span className="font-mono font-extrabold text-[var(--accent)]">
+                      {tr.feeEur === 0 ? "FREE" : formatMoney(tr.feeEur)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
       )}
 
       {/* Bid Modal */}
       {bidTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setBidTarget(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="w-full max-w-md border border-[var(--border-strong)] bg-[var(--surface)] p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-base font-bold">
-              Make Offer for {bidTarget.firstName} {bidTarget.lastName}
+            <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
+              Transfer Negotiation
+            </p>
+            <h3 className="mt-1 text-base font-black">
+              {bidTarget.firstName} {bidTarget.lastName}
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {bidTarget.positions.primary} · Est. Value{" "}
-              {bidTarget.clubId === null ? "Free Agent" : formatMoney(bidTarget.marketValueEur ?? 0)} ·
-              OVR {career.transfers.scoutReportsByPlayerId[bidTarget.id] ? calculatePlayerOverall(bidTarget) : "?"}
+            <p className="mt-0.5 font-mono text-xs text-[var(--muted)]">
+              {bidTarget.positions.primary} ·{" "}
+              {bidTarget.clubId === null ? "Free Agent" : formatMoney(bidTarget.marketValueEur ?? 0)} · OVR{" "}
+              {career.transfers.scoutReportsByPlayerId[bidTarget.id] ? calculatePlayerOverall(bidTarget) : "?"}
             </p>
 
             <div className="mt-4 space-y-3 text-xs">
               {bidTarget.clubId !== null && (
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 border border-[var(--border)]">
                   {(["transfer", "loan"] as const).map((t) => (
                     <button
                       key={t}
@@ -524,13 +465,13 @@ export function TransfersScreen() {
                             : Math.round(bidTarget.marketValueEur ?? 1_000_000),
                         );
                       }}
-                      className={`flex-1 rounded-lg py-2 font-bold capitalize ${
+                      className={`min-h-[44px] font-bold uppercase ${
                         dealType === t
-                          ? "bg-emerald-600 text-white"
-                          : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                          : "bg-[var(--surface-2)] text-[var(--muted)]"
                       }`}
                     >
-                      {t === "transfer" ? "Permanent Transfer" : "Season Loan"}
+                      {t === "transfer" ? "Permanent" : "Season Loan"}
                     </button>
                   ))}
                 </div>
@@ -538,7 +479,7 @@ export function TransfersScreen() {
 
               {bidTarget.clubId !== null && (
                 <div>
-                  <label className="block font-semibold text-slate-600 dark:text-slate-300">
+                  <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
                     {dealType === "loan" ? "Loan Fee (€)" : "Transfer Fee (€)"}
                   </label>
                   <input
@@ -547,7 +488,7 @@ export function TransfersScreen() {
                     step={100000}
                     value={feeInput}
                     onChange={(e) => setFeeInput(Math.max(0, Number(e.target.value)))}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                   />
                 </div>
               )}
@@ -555,7 +496,7 @@ export function TransfersScreen() {
               {dealType === "transfer" ? (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-600 dark:text-slate-300">
+                    <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
                       Weekly Wage (€)
                     </label>
                     <input
@@ -564,30 +505,28 @@ export function TransfersScreen() {
                       step={1000}
                       value={wageInput}
                       onChange={(e) => setWageInput(Math.max(1000, Number(e.target.value)))}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 dark:text-slate-300">
+                    <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
                       Contract Years
                     </label>
                     <select
                       value={yearsInput}
                       onChange={(e) => setYearsInput(Number(e.target.value))}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
                     >
                       {[1, 2, 3, 4, 5].map((y) => (
-                        <option key={y} value={y}>
-                          {y} year{y > 1 ? "s" : ""}
-                        </option>
+                        <option key={y} value={y}>{y} year{y > 1 ? "s" : ""}</option>
                       ))}
                     </select>
                   </div>
                 </div>
               ) : (
                 <div>
-                  <label className="block font-semibold text-slate-600 dark:text-slate-300">
-                    Wage Contribution: {loanWageShare}%
+                  <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
+                    Wage Share: {loanWageShare}%
                   </label>
                   <input
                     type="range"
@@ -596,13 +535,13 @@ export function TransfersScreen() {
                     step={10}
                     value={loanWageShare}
                     onChange={(e) => setLoanWageShare(Number(e.target.value))}
-                    className="mt-1 w-full accent-emerald-600"
+                    className="mt-2 w-full accent-[var(--accent)]"
                   />
                 </div>
               )}
 
               {bidFeedback && (
-                <p className="rounded-lg bg-rose-50 px-3 py-2 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                <p className="border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2 text-rose-400">
                   {bidFeedback}
                 </p>
               )}
@@ -611,14 +550,14 @@ export function TransfersScreen() {
                 <button
                   type="button"
                   onClick={() => setBidTarget(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 font-semibold dark:border-slate-700"
+                  className="min-h-[44px] border border-[var(--border)] px-4 font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleSubmitBid}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-700"
+                  className="min-h-[44px] bg-[var(--accent)] px-4 font-extrabold uppercase text-[var(--accent-contrast)]"
                 >
                   Submit Offer
                 </button>
@@ -631,7 +570,7 @@ export function TransfersScreen() {
       <ConfirmDialog
         open={Boolean(confirmAcceptOfferId)}
         title="Accept Transfer Bid?"
-        message="This will permanently sell the player to the bidding club and add the transfer fee to your budget."
+        message="This permanently sells the player and adds the fee to your transfer budget."
         confirmLabel="Confirm Sale"
         onConfirm={() => {
           if (confirmAcceptOfferId) respondOfferAction(confirmAcceptOfferId, true);

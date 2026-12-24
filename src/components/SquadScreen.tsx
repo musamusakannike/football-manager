@@ -1,12 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  calculatePlayerOverall,
-  getAgeOnDate,
-  getPositionGroup,
-} from "@/engine";
+import { calculatePlayerOverall, getAgeOnDate, getPositionGroup } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { PlayerAvatar } from "./assets/ProceduralAssets";
+import { Panel } from "./ui/BroadcastPrimitives";
 import { TermHint } from "./TermHint";
 
 type PosFilter = "ALL" | "GK" | "DEF" | "MID" | "FWD";
@@ -28,6 +26,8 @@ export function SquadScreen() {
   const [posFilter, setPosFilter] = useState<PosFilter>("ALL");
   const [sortBy, setSortBy] = useState<SortBy>("ovr");
   const [query, setQuery] = useState("");
+
+  const userClub = career?.database.clubs.find((c) => c.id === career.userClubId);
 
   const squadRows = useMemo(() => {
     if (!career) return [];
@@ -56,6 +56,7 @@ export function SquadScreen() {
           age,
           fitness: Math.round(ps?.fitness ?? 100),
           morale: ps?.morale ?? 70,
+          injuryDays: ps?.injuryDays ?? 0,
           goals: ps?.seasonStats.goals ?? 0,
           assists: ps?.seasonStats.assists ?? 0,
           apps: ps?.seasonStats.appearances ?? 0,
@@ -84,130 +85,178 @@ export function SquadScreen() {
 
   return (
     <div className="space-y-4">
-      {/* Controls */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5">
-          {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setPosFilter(g)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                posFilter === g
-                  ? "bg-emerald-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-              }`}
+      {/* Controls Bar */}
+      <Panel className="p-3.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap border border-[var(--border)]">
+            {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setPosFilter(g)}
+                className={`min-h-[44px] px-3 font-mono text-xs font-bold transition ${
+                  posFilter === g
+                    ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                    : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search player..."
+              className="min-h-[44px] flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs sm:w-44 sm:flex-none"
+            />
+            <select
+              aria-label="Sort squad"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-semibold"
             >
-              {g}
-            </button>
+              <option value="ovr">Sort: OVR</option>
+              <option value="value">Sort: Value</option>
+              <option value="fitness">Sort: Fitness</option>
+              <option value="age">Sort: Youngest</option>
+              <option value="goals">Sort: Goals</option>
+            </select>
+          </div>
+        </div>
+      </Panel>
+
+      {/* Mobile Readable List (< md) — Zero Horizontal Scroll */}
+      <Panel className="md:hidden">
+        <ul className="divide-y divide-[var(--border)]">
+          {squadRows.map((row) => (
+            <li key={row.player.id}>
+              <button
+                type="button"
+                onClick={() => setSelectedPlayerId(row.player.id)}
+                className="flex min-h-[60px] w-full items-center justify-between gap-2.5 px-3 py-2.5 text-left hover:bg-[var(--surface-hover)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <PlayerAvatar
+                    playerId={row.player.id}
+                    primary={userClub?.colors.primary}
+                    secondary={userClub?.colors.secondary}
+                    size={36}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold">
+                      <span
+                        className={`mr-1.5 inline-block px-1 py-0.5 font-mono text-[9px] font-extrabold ${
+                          row.roleTag === "XI"
+                            ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                            : row.roleTag === "SUB"
+                              ? "bg-[var(--surface-2)] text-[var(--foreground)]"
+                              : "text-[var(--muted)]"
+                        }`}
+                      >
+                        {row.roleTag}
+                      </span>
+                      {row.player.firstName} {row.player.lastName}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[10px] text-[var(--muted)]">
+                      {row.player.positions.primary} · Age {row.age} · Fit {row.fitness}% · G/A {row.goals}/{row.assists}
+                      {row.injuryDays > 0 && <span className="ml-1 text-rose-400">· INJ {row.injuryDays}d</span>}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right font-mono">
+                  <p className="text-sm font-black text-[var(--accent)]">{row.ovr}</p>
+                  <p className="text-[10px] text-[var(--muted)]">{formatMoney(row.player.marketValueEur)}</p>
+                </div>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
+      </Panel>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search player..."
-            className="w-40 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-          />
-          <select
-            aria-label="Sort squad"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-          >
-            <option value="ovr">Sort: OVR</option>
-            <option value="value">Sort: Value</option>
-            <option value="fitness">Sort: Fitness</option>
-            <option value="age">Sort: Youngest</option>
-            <option value="goals">Sort: Goals</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Squad Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+      {/* Desktop Data Table (md+) */}
+      <Panel className="hidden md:block">
+        <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              <th className="px-3.5 py-3">Role</th>
+            <tr className="border-b border-[var(--border)] bg-[var(--surface-2)] font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
+              <th className="px-3 py-3">Role</th>
               <th className="px-3 py-3">Player</th>
               <th className="px-2 py-3 text-center">Pos</th>
               <th className="px-2 py-3 text-center">Age</th>
-              <th className="px-2 py-3 text-center">
-                <TermHint termKey="OVR" />
-              </th>
-              <th className="px-2 py-3 text-center">
-                <TermHint termKey="POT" />
-              </th>
-              <th className="px-2 py-3 text-center">
-                <TermHint termKey="Fitness" />
-              </th>
+              <th className="px-2 py-3 text-center"><TermHint termKey="OVR" /></th>
+              <th className="px-2 py-3 text-center"><TermHint termKey="POT" /></th>
+              <th className="px-2 py-3 text-center"><TermHint termKey="Fitness" /></th>
               <th className="px-2 py-3 text-center">G / A</th>
-              <th className="px-3.5 py-3 text-right">Value</th>
+              <th className="px-3 py-3 text-right">Value</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+          <tbody className="divide-y divide-[var(--border)]">
             {squadRows.map((row) => (
               <tr
                 key={row.player.id}
                 onClick={() => setSelectedPlayerId(row.player.id)}
-                className="cursor-pointer transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                className="cursor-pointer transition hover:bg-[var(--surface-hover)]"
               >
-                <td className="px-3.5 py-2.5">
+                <td className="px-3 py-2.5">
                   <span
-                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`inline-block px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                       row.roleTag === "XI"
-                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : row.roleTag === "SUB"
-                          ? "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"
-                          : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                          ? "border border-[var(--border)] bg-[var(--surface-2)]"
+                          : "text-[var(--muted)]"
                     }`}
                   >
                     {row.roleTag}
                   </span>
                 </td>
-                <td className="px-3 py-2.5 font-semibold text-slate-900 dark:text-slate-100">
-                  {row.player.firstName} {row.player.lastName}
+                <td className="px-3 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <PlayerAvatar
+                      playerId={row.player.id}
+                      primary={userClub?.colors.primary}
+                      secondary={userClub?.colors.secondary}
+                      size={28}
+                    />
+                    <span className="font-bold">
+                      {row.player.firstName} {row.player.lastName}
+                    </span>
+                    {row.injuryDays > 0 && (
+                      <span className="bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400">
+                        INJ {row.injuryDays}d
+                      </span>
+                    )}
+                  </div>
                 </td>
-                <td className="px-2 py-2.5 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
-                  {row.player.positions.primary}
-                </td>
-                <td className="px-2 py-2.5 text-center text-slate-500">{row.age}</td>
-                <td className="px-2 py-2.5 text-center font-bold text-emerald-600 dark:text-emerald-400">
-                  {row.ovr}
-                </td>
-                <td className="px-2 py-2.5 text-center text-slate-600 dark:text-slate-300">
-                  {row.player.potential ?? "—"}
-                </td>
-                <td className="px-2 py-2.5 text-center">
+                <td className="px-2 py-2.5 text-center font-mono font-bold">{row.player.positions.primary}</td>
+                <td className="px-2 py-2.5 text-center font-mono text-[var(--muted)]">{row.age}</td>
+                <td className="px-2 py-2.5 text-center font-mono font-extrabold text-[var(--accent)]">{row.ovr}</td>
+                <td className="px-2 py-2.5 text-center font-mono">{row.player.potential ?? "—"}</td>
+                <td className="px-2 py-2.5 text-center font-mono">
                   <span
-                    className={`font-semibold ${
+                    className={
                       row.fitness >= 80
-                        ? "text-emerald-600 dark:text-emerald-400"
+                        ? "text-[var(--accent)]"
                         : row.fitness >= 60
-                          ? "text-amber-600 dark:text-amber-400"
-                          : "text-rose-600 dark:text-rose-400"
-                    }`}
+                          ? "text-amber-400"
+                          : "text-rose-400"
+                    }
                   >
                     {row.fitness}%
                   </span>
                 </td>
-                <td className="px-2 py-2.5 text-center text-slate-500">
+                <td className="px-2 py-2.5 text-center font-mono text-[var(--muted)]">
                   {row.goals} / {row.assists}
                 </td>
-                <td className="px-3.5 py-2.5 text-right font-mono text-slate-600 dark:text-slate-300">
-                  {formatMoney(row.player.marketValueEur)}
-                </td>
+                <td className="px-3 py-2.5 text-right font-mono">{formatMoney(row.player.marketValueEur)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-      <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-        Tap any player to inspect their full attributes, contract, and season stats.
-      </p>
+      </Panel>
     </div>
   );
 }

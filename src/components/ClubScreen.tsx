@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { ClubCrest, ClubKit } from "./assets/ProceduralAssets";
+import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export function ClubScreen() {
@@ -59,157 +61,165 @@ export function ClubScreen() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Club Info Card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-4">
+      {/* Club Identity */}
+      <Panel accentColor={userClub?.colors.primary}>
+        <div className="flex flex-wrap items-center justify-between gap-4 p-4">
           <div className="flex items-center gap-3.5">
             {userClub && (
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-xl text-sm font-bold shadow-sm"
-                style={{
-                  backgroundColor: userClub.colors.primary,
-                  color: userClub.colors.secondary,
-                }}
-              >
-                {userClub.shortName}
-              </div>
+              <ClubCrest
+                clubId={userClub.id}
+                shortName={userClub.shortName}
+                primary={userClub.colors.primary}
+                secondary={userClub.colors.secondary}
+                reputation={userClub.reputation}
+                size={52}
+              />
             )}
             <div>
-              <h2 className="text-lg font-bold">{userClub?.name}</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {userLeague?.name} · {userClub?.stadium.name} (
-                {userClub?.stadium.capacity.toLocaleString()} seats) · Rep {userClub?.reputation}
+              <h2 className="text-lg font-black">{userClub?.name}</h2>
+              <p className="font-mono text-[11px] text-[var(--muted)]">
+                {userLeague?.name} · {userClub?.stadium.name} ({userClub?.stadium.capacity.toLocaleString()}) · REP{" "}
+                {userClub?.reputation}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Manager: <span className="font-medium text-slate-700 dark:text-slate-200">{career.managerName}</span>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">
+                Manager: <strong className="text-[var(--foreground)]">{career.managerName}</strong>
               </p>
             </div>
           </div>
+
+          {userClub && (
+            <div className="flex items-center gap-2">
+              <ClubKit clubId={userClub.id} primary={userClub.colors.primary} secondary={userClub.colors.secondary} variant="home" size={44} />
+              <ClubKit clubId={userClub.id} primary={userClub.colors.primary} secondary={userClub.colors.secondary} variant="away" size={44} />
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setShowDbEditor(true)}
-              className="rounded-xl border border-emerald-500/40 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+              className="min-h-[44px] border border-[var(--accent)]/60 bg-[var(--accent)]/10 px-3.5 text-xs font-bold text-[var(--accent)]"
             >
               Database Editor
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3.5 text-xs font-bold"
             >
-              Switch to {theme === "dark" ? "Light" : "Dark"} Theme
+              {theme === "dark" ? "Light Theme" : "Dark Theme"}
             </button>
             <button
               type="button"
               onClick={() => setConfirmExit(true)}
-              className="rounded-xl border border-rose-300 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+              className="min-h-[44px] border border-rose-500/50 px-3.5 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
             >
-              Exit to Main Menu
+              Exit to Menu
             </button>
           </div>
         </div>
-      </section>
+      </Panel>
 
-      {/* Save / Export / Import */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h3 className="text-base font-bold">Saves & Backups (IndexedDB)</h3>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Your career auto-saves locally in IndexedDB. Save a named snapshot or export a portable JSON backup anytime.
-        </p>
+      {/* Saves & Backups */}
+      <Panel>
+        <SectionBar
+          eyebrow="Save Management"
+          title="Saves & Portable Backups (v2 Schema)"
+          subtitle="Careers and in-progress matches auto-save in IndexedDB. Old v1 saves migrate automatically."
+        />
+        <div className="space-y-4 p-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder={`${userClub?.name ?? "Career"} — ${career.currentDate}`}
+              className="min-h-[44px] flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
+            />
+            <button
+              type="button"
+              onClick={handleSaveNew}
+              className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+            >
+              Save Now
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold"
+            >
+              Export JSON
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.txt"
+              onChange={handleImport}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold"
+            >
+              Import JSON
+            </button>
+          </div>
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <input
-            type="text"
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-            placeholder={`${userClub?.name ?? "Career"} — ${career.currentDate}`}
-            className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-          />
-          <button
-            type="button"
-            onClick={handleSaveNew}
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            Save Now
-          </button>
-          <button
-            type="button"
-            onClick={handleExport}
-            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-          >
-            Export JSON
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.txt"
-            onChange={handleImport}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-          >
-            Import JSON
-          </button>
+          {importError && (
+            <p className="border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+              {importError}
+            </p>
+          )}
+
+          {saveSlots.length > 0 && (
+            <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+              {saveSlots.map((slot) => (
+                <li
+                  key={slot.slotId}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">
+                      {slot.saveName}
+                      {slot.slotId === activeSlotId && (
+                        <span className="ml-2 bg-[var(--accent)]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
+                          ACTIVE
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-mono text-[11px] text-[var(--muted)]">
+                      {slot.clubName} · {slot.currentDate} · v{slot.saveSchemaVersion}
+                    </p>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => loadCareer(slot.slotId)}
+                      className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
+                    >
+                      Load
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(slot.slotId)}
+                      className="min-h-[44px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-
-        {importError && (
-          <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-            {importError}
-          </p>
-        )}
-
-        {saveSlots.length > 0 && (
-          <ul className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-            {saveSlots.map((slot) => (
-              <li
-                key={slot.slotId}
-                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {slot.saveName}
-                    {slot.slotId === activeSlotId && (
-                      <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                        Active
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {slot.clubName} · {slot.currentDate} · v{slot.saveSchemaVersion}
-                  </p>
-                </div>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => loadCareer(slot.slotId)}
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                  >
-                    Load
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(slot.slotId)}
-                    className="rounded-lg border border-rose-300 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </Panel>
 
       <ConfirmDialog
         open={confirmExit}
         title="Return to Main Menu?"
-        message="Make sure you have saved your progress before leaving this career."
+        message="Make sure your latest changes are saved before leaving this career."
         confirmLabel="Exit to Menu"
         onConfirm={() => {
           setConfirmExit(false);
@@ -221,7 +231,7 @@ export function ClubScreen() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Save Slot?"
-        message="This permanently deletes this save from browser storage."
+        message="This permanently removes this save from browser IndexedDB storage."
         confirmLabel="Delete"
         destructive
         onConfirm={() => {

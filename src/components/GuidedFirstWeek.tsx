@@ -1,6 +1,8 @@
 "use client";
 
 import { useGameStore } from "@/store/gameStore";
+import { CheckIcon } from "./ui/Icons";
+import { Panel } from "./ui/BroadcastPrimitives";
 
 export function GuidedFirstWeek() {
   const tutorialDismissed = useGameStore((s) => s.tutorialDismissed);
@@ -16,9 +18,9 @@ export function GuidedFirstWeek() {
     {
       key: "setTeam" as const,
       done: tutorialSteps.setTeam,
-      title: "1. Set Your Team",
-      desc: "Open Tactics & tap Pick Best XI or tweak your formation.",
-      actionLabel: "Go to Tactics",
+      title: "1. Set Tactics Board",
+      desc: "Drag or tap players on the 2D pitch, tap Pick Best XI, and tune pressing & line.",
+      actionLabel: "Open Tactics",
       onAction: () => {
         setSquadSubTab("tactics");
         setActiveTab("squad");
@@ -27,25 +29,25 @@ export function GuidedFirstWeek() {
     {
       key: "playMatch" as const,
       done: tutorialSteps.playMatch,
-      title: "2. Play First Match",
-      desc: "Advance to matchday, manage mentality & subs, and reach Full-Time.",
-      actionLabel: "Stay on Home",
+      title: "2. Manage Matchday",
+      desc: "Deliver a team talk, watch 2D highlights, tweak touchline tactics & subs, and face press.",
+      actionLabel: "Stay on Hub",
       onAction: () => setActiveTab("home"),
     },
     {
       key: "makeTransfer" as const,
       done: tutorialSteps.makeTransfer,
       title: "3. Scout or Bid",
-      desc: "Explore the Transfers market, scout a player, or submit an offer.",
-      actionLabel: "Go to Transfers",
+      desc: "Scout transfer targets, shortlist prospects, or submit permanent/loan bids.",
+      actionLabel: "Open Market",
       onAction: () => setActiveTab("transfers"),
     },
     {
       key: "checkFinances" as const,
       done: tutorialSteps.checkFinances,
-      title: "4. Check Finances",
-      desc: "Review your cash balance, sponsors, and facility upgrades.",
-      actionLabel: "Go to Finances",
+      title: "4. Review Finances",
+      desc: "Inspect club cash, weekly wages, sponsor deals, and facility upgrades.",
+      actionLabel: "Open Finances",
       onAction: () => {
         setClubSubTab("finances");
         setActiveTab("club");
@@ -57,27 +59,24 @@ export function GuidedFirstWeek() {
   const allDone = completedCount === items.length;
 
   return (
-    <section
-      aria-label="Guided first week checklist"
-      className="rounded-2xl border border-sky-500/30 bg-sky-50/70 p-4 shadow-xs dark:border-sky-500/30 dark:bg-sky-950/30"
-    >
+    <Panel accentColor="var(--accent)" className="p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
             Guided First Week · {completedCount}/4 Complete
           </p>
-          <p className="text-xs text-slate-600 dark:text-slate-300">
+          <p className="mt-0.5 text-xs text-[var(--muted)]">
             {allDone
-              ? "Great job! You have mastered the core manager loop. Replay anytime from Help."
-              : "Complete these four quick steps to get comfortable running your club."}
+              ? "Induction complete. Replay this checklist anytime from Help."
+              : "Complete these four manager essentials to master the control room."}
           </p>
         </div>
         <button
           type="button"
           onClick={skipTutorial}
-          className="rounded-lg border border-sky-400/50 px-3 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:text-sky-200 dark:hover:bg-sky-900/50"
+          className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
         >
-          {allDone ? "Dismiss" : "Skip Tutorial"}
+          {allDone ? "Dismiss" : "Skip Guide"}
         </button>
       </div>
 
@@ -85,24 +84,24 @@ export function GuidedFirstWeek() {
         {items.map((item) => (
           <div
             key={item.key}
-            className={`flex flex-col justify-between rounded-xl border p-3 text-xs ${
+            className={`flex flex-col justify-between border p-3 text-xs ${
               item.done
-                ? "border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/30"
-                : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/80"
+                ? "border-[var(--accent)]/60 bg-[var(--accent)]/10"
+                : "border-[var(--border)] bg-[var(--surface-2)]"
             }`}
           >
             <div>
-              <p className="font-bold">
-                {item.done ? "✓ " : ""}
-                {item.title}
+              <p className="flex items-center gap-1.5 font-bold">
+                {item.done && <CheckIcon size={13} className="text-[var(--accent)]" />}
+                <span>{item.title}</span>
               </p>
-              <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">{item.desc}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">{item.desc}</p>
             </div>
             {!item.done && (
               <button
                 type="button"
                 onClick={item.onAction}
-                className="mt-2.5 self-start rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-700"
+                className="mt-2.5 min-h-[38px] self-start bg-[var(--accent)] px-3 text-[11px] font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
               >
                 {item.actionLabel}
               </button>
@@ -110,6 +109,6 @@ export function GuidedFirstWeek() {
           </div>
         ))}
       </div>
-    </section>
+    </Panel>
   );
 }

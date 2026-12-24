@@ -2,6 +2,9 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { ClubCrest, ClubKit, StadiumBackdrop } from "./assets/ProceduralAssets";
+import { ArrowRightIcon, DatabaseIcon, HelpIcon, MoonIcon, SunIcon } from "./ui/Icons";
+import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export function StartScreen() {
@@ -32,10 +35,9 @@ export function StartScreen() {
   }, [baseDatabase, effectiveLeagueId]);
 
   const [selectedClubId, setSelectedClubId] = useState<string>("");
-  const effectiveClubId =
-    clubsInLeague.some((c) => c.id === selectedClubId)
-      ? selectedClubId
-      : (clubsInLeague[0]?.id ?? "");
+  const effectiveClubId = clubsInLeague.some((c) => c.id === selectedClubId)
+    ? selectedClubId
+    : (clubsInLeague[0]?.id ?? "");
 
   const [managerName, setManagerName] = useState("Alex Morgan");
   const [importError, setImportError] = useState<string | null>(null);
@@ -57,103 +59,174 @@ export function StartScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-sm">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <div className="h-1 w-full bg-[var(--accent)]" />
+
+      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center border border-[var(--accent)] bg-[var(--surface-2)] font-mono text-xs font-black text-[var(--accent)]">
               TM
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight">Touchline Manager</h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                10 Leagues · {baseDatabase?.clubs.size ?? 0} Clubs ·{" "}
-                {baseDatabase?.players.size.toLocaleString() ?? 0} Players
+              <h1 className="text-sm font-extrabold uppercase tracking-wider sm:text-base">
+                Touchline Football Manager
+              </h1>
+              <p className="font-mono text-[11px] text-[var(--muted)]">
+                {leagues.length} LEAGUES · {baseDatabase?.clubs.size ?? 0} CLUBS ·{" "}
+                {baseDatabase?.players.size.toLocaleString() ?? 0} PLAYERS
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowDbEditor(true)}
-              className="rounded-lg border border-emerald-500/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+              className="flex min-h-[44px] items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
             >
-              Database Editor
+              <DatabaseIcon size={14} />
+              <span className="hidden sm:inline">DB Editor</span>
             </button>
             <button
               type="button"
               onClick={() => setShowHelp(true)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Help and Glossary"
+              className="flex min-h-[44px] items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
             >
-              Help
+              <HelpIcon size={14} />
+              <span className="hidden sm:inline">Help</span>
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Toggle theme"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)]"
             >
-              {theme === "dark" ? "Light Theme" : "Dark Theme"}
+              {theme === "dark" ? <SunIcon size={15} /> : <MoonIcon size={15} />}
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-12">
-        {/* New Career Card */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-7">
-          <h2 className="text-lg font-bold">Start a New Career</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Pick your name, league, and club to take charge for the 2026/27 season.
-          </p>
+      <main className="mx-auto grid max-w-6xl gap-5 px-3 py-5 sm:px-4 lg:grid-cols-12">
+        {/* New Career Control Room */}
+        <Panel
+          className="lg:col-span-7"
+          accentColor={selectedClub?.colors.primary ?? "var(--accent)"}
+        >
+          <SectionBar
+            eyebrow="2026/27 Season"
+            title="Take Charge of a Club"
+            subtitle="Enter your name, pick a competition, and step onto the touchline."
+          />
 
-          <div className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="manager-name"
-                className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
-              >
-                Manager Name
-              </label>
-              <input
-                id="manager-name"
-                type="text"
-                value={managerName}
-                onChange={(e) => setManagerName(e.target.value)}
-                placeholder="Enter your name"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
+          <div className="space-y-4 p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="manager-name"
+                  className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]"
+                >
+                  Manager Name
+                </label>
+                <input
+                  id="manager-name"
+                  type="text"
+                  value={managerName}
+                  onChange={(e) => setManagerName(e.target.value)}
+                  placeholder="Enter your name"
+                  className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="league-select"
+                  className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]"
+                >
+                  Competition ({leagues.length})
+                </label>
+                <select
+                  id="league-select"
+                  value={effectiveLeagueId}
+                  onChange={(e) => {
+                    setSelectedLeagueId(e.target.value);
+                    setSelectedClubId("");
+                  }}
+                  className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-semibold focus:border-[var(--accent)] focus:outline-none"
+                >
+                  {leagues.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} (Rep {l.reputation})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="league-select"
-                className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
-              >
-                Competition ({leagues.length} leagues)
-              </label>
-              <select
-                id="league-select"
-                value={effectiveLeagueId}
-                onChange={(e) => {
-                  setSelectedLeagueId(e.target.value);
-                  setSelectedClubId("");
-                }}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              >
-                {leagues.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} (Rep {l.reputation})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Selected Club Broadcast Preview */}
+            {selectedClub && (
+              <div className="border border-[var(--border)] bg-[var(--surface-2)]">
+                <StadiumBackdrop
+                  stadiumName={selectedClub.stadium.name}
+                  capacity={selectedClub.stadium.capacity}
+                  primary={selectedClub.colors.primary}
+                  weather="clear"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ClubCrest
+                      clubId={selectedClub.id}
+                      shortName={selectedClub.shortName}
+                      primary={selectedClub.colors.primary}
+                      secondary={selectedClub.colors.secondary}
+                      reputation={selectedClub.reputation}
+                      size={48}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-base font-extrabold">{selectedClub.name}</p>
+                      <p className="font-mono text-[11px] text-[var(--muted)]">
+                        {selectedClub.stadium.name} ({selectedClub.stadium.capacity.toLocaleString()}) · REP{" "}
+                        {selectedClub.reputation}
+                      </p>
+                    </div>
+                  </div>
 
+                  <div className="flex items-center gap-2">
+                    <ClubKit
+                      clubId={selectedClub.id}
+                      primary={selectedClub.colors.primary}
+                      secondary={selectedClub.colors.secondary}
+                      variant="home"
+                      size={42}
+                    />
+                    <ClubKit
+                      clubId={selectedClub.id}
+                      primary={selectedClub.colors.primary}
+                      secondary={selectedClub.colors.secondary}
+                      variant="away"
+                      size={42}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => startNewCareer(managerName, selectedClub.id)}
+                      className="flex min-h-[46px] items-center gap-1.5 bg-[var(--accent)] px-5 text-xs font-extrabold uppercase tracking-wider text-[var(--accent-contrast)] transition hover:brightness-110"
+                    >
+                      <span>Start Career</span>
+                      <ArrowRightIcon size={15} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Club Selector Grid */}
             <div>
-              <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Choose Your Club ({clubsInLeague.length})
-              </span>
-              <div className="mt-2 grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                Select Club ({clubsInLeague.length})
+              </p>
+              <div className="mt-1.5 grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
                 {clubsInLeague.map((club) => {
                   const active = club.id === effectiveClubId;
                   return (
@@ -161,27 +234,24 @@ export function StartScreen() {
                       key={club.id}
                       type="button"
                       onClick={() => setSelectedClubId(club.id)}
-                      className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition ${
+                      className={`flex min-h-[52px] items-center gap-2.5 border px-2.5 py-2 text-left transition ${
                         active
-                          ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500 dark:bg-emerald-950/40"
-                          : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
+                          ? "border-[var(--accent)] bg-[var(--accent)]/10"
+                          : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)]"
                       }`}
                     >
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold shadow-xs"
-                        style={{
-                          backgroundColor: club.colors.primary,
-                          color: club.colors.secondary,
-                        }}
-                      >
-                        {club.shortName}
-                      </span>
+                      <ClubCrest
+                        clubId={club.id}
+                        shortName={club.shortName}
+                        primary={club.colors.primary}
+                        secondary={club.colors.secondary}
+                        reputation={club.reputation}
+                        size={32}
+                      />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">
-                          {club.name}
-                        </span>
-                        <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                          Rep {club.reputation} · {club.stadium.name}
+                        <span className="block truncate text-xs font-bold">{club.name}</span>
+                        <span className="block truncate font-mono text-[10px] text-[var(--muted)]">
+                          REP {club.reputation} · {club.stadium.name}
                         </span>
                       </span>
                     </button>
@@ -189,107 +259,86 @@ export function StartScreen() {
                 })}
               </div>
             </div>
+          </div>
+        </Panel>
 
-            {selectedClub && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-100 px-4 py-3 dark:bg-slate-800/70">
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Selected Club</p>
-                  <p className="text-sm font-bold">{selectedClub.name}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {selectedClub.stadium.name} ({selectedClub.stadium.capacity.toLocaleString()} seats)
-                  </p>
-                </div>
+        {/* Saved Careers */}
+        <Panel className="lg:col-span-5">
+          <SectionBar
+            eyebrow="IndexedDB Storage"
+            title="Saved Careers"
+            right={
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,.txt"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
                 <button
                   type="button"
-                  onClick={() => startNewCareer(managerName, selectedClub.id)}
-                  className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.99]"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
                 >
-                  Start Career
+                  Import JSON
                 </button>
-              </div>
+              </>
+            }
+          />
+
+          <div className="p-4">
+            {importError && (
+              <p className="mb-3 border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+                {importError}
+              </p>
             )}
-          </div>
-        </section>
 
-        {/* Saved Careers & Import */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">Saved Careers</h2>
-            <div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,.txt"
-                onChange={handleImportFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                Import Save
-              </button>
-            </div>
-          </div>
-
-          {importError && (
-            <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-              {importError}
-            </p>
-          )}
-
-          {saveSlots.length === 0 ? (
-            <div className="mt-6 rounded-xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
-              <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                No saved careers yet
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Start a new career on the left or import an exported save file.
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-2.5">
-              {saveSlots.map((slot) => (
-                <li
-                  key={slot.slotId}
-                  className="rounded-xl border border-slate-200 p-3 dark:border-slate-800"
-                >
-                  <div className="flex items-start justify-between gap-2">
+            {saveSlots.length === 0 ? (
+              <div className="border border-dashed border-[var(--border)] p-6 text-center">
+                <p className="text-sm font-bold">No saved careers yet</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Start a new career on the left or import an exported v1/v2 save file.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+                {saveSlots.map((slot) => (
+                  <li key={slot.slotId} className="flex flex-wrap items-center justify-between gap-2 p-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{slot.saveName}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {slot.clubName} · {slot.currentDate} · Season {slot.season}
+                      <p className="truncate text-sm font-bold">{slot.saveName}</p>
+                      <p className="font-mono text-[11px] text-[var(--muted)]">
+                        {slot.clubName} · {slot.currentDate} · S{slot.season}
                       </p>
                     </div>
                     <div className="flex shrink-0 gap-1.5">
                       <button
                         type="button"
                         onClick={() => loadCareer(slot.slotId)}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
                       >
                         Load
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(slot.slotId)}
-                        className="rounded-lg border border-rose-300 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                        className="min-h-[44px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
                       >
                         Delete
                       </button>
                     </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
       </main>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Saved Career?"
-        message="This permanently removes the save from your browser's IndexedDB storage. Export it first if you want a backup."
+        message="This permanently removes the save from browser IndexedDB storage. Export it first if you want a backup."
         confirmLabel="Delete Save"
         destructive
         onConfirm={() => {

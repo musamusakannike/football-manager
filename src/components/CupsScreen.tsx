@@ -2,6 +2,8 @@
 
 import { useMemo } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { ClubCrest, TrophyGraphic } from "./assets/ProceduralAssets";
+import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 
 export function CupsScreen() {
   const career = useGameStore((s) => s.career);
@@ -15,44 +17,44 @@ export function CupsScreen() {
   const cups = career.competitions.cups;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {cups.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/70">
+        <Panel className="p-6 text-center text-sm text-[var(--muted)]">
           No cup competitions scheduled this season.
-        </div>
+        </Panel>
       ) : (
         cups.map((cup) => {
           const rounds = Array.from(new Set(cup.ties.map((t) => t.round))).sort((a, b) => b - a);
           const champion = cup.championClubId ? clubsById.get(cup.championClubId) : undefined;
 
           return (
-            <section
-              key={cup.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="rounded bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                    {cup.kind === "continental" ? "Continental" : "Domestic Cup"}
+            <Panel key={cup.id} accentColor={cup.kind === "continental" ? "#F59E0B" : "var(--accent)"}>
+              <SectionBar
+                eyebrow={cup.kind === "continental" ? "Continental Knockout" : "Domestic Knockout"}
+                title={
+                  <span className="flex items-center gap-2">
+                    <TrophyGraphic kind={cup.kind} size={28} />
+                    <span>{cup.name}</span>
                   </span>
-                  <h2 className="mt-1 text-base font-bold">{cup.name}</h2>
-                </div>
-                {champion ? (
-                  <span className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                    Champion: {champion.name}
-                  </span>
-                ) : (
-                  <span className="text-xs text-slate-500">Round {cup.currentRound} active</span>
-                )}
-              </div>
+                }
+                right={
+                  champion ? (
+                    <span className="border border-amber-500/50 bg-amber-500/15 px-3 py-1 font-mono text-xs font-bold text-amber-400">
+                      CHAMPION: {champion.name}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs text-[var(--muted)]">ROUND {cup.currentRound} ACTIVE</span>
+                  )
+                }
+              />
 
-              <div className="mt-4 space-y-4">
+              <div className="space-y-4 p-4">
                 {rounds.map((roundNum) => {
                   const ties = cup.ties.filter((t) => t.round === roundNum);
                   const roundName = ties[0]?.roundName ?? `Round ${roundNum}`;
                   return (
                     <div key={roundNum}>
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                      <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
                         {roundName} · {ties[0]?.date}
                       </h3>
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -67,31 +69,55 @@ export function CupsScreen() {
                           return (
                             <div
                               key={tie.id}
-                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                              className={`flex items-center justify-between gap-2 border px-3 py-2.5 text-xs ${
                                 involvesUser
-                                  ? "border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-950/25"
-                                  : "border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/50"
+                                  ? "border-[var(--accent)] bg-[var(--accent)]/10"
+                                  : "border-[var(--border)] bg-[var(--surface-2)]"
                               }`}
                             >
-                              <span
-                                className={`truncate ${
-                                  tie.winnerClubId === tie.homeClubId ? "font-extrabold" : "font-medium"
-                                }`}
-                              >
-                                {home?.name ?? tie.homeClubId}
-                              </span>
-                              <span className="shrink-0 rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] font-bold dark:bg-slate-800">
+                              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                {home && (
+                                  <ClubCrest
+                                    clubId={home.id}
+                                    shortName={home.shortName}
+                                    primary={home.colors.primary}
+                                    secondary={home.colors.secondary}
+                                    reputation={home.reputation}
+                                    size={20}
+                                  />
+                                )}
+                                <span
+                                  className={`truncate ${
+                                    tie.winnerClubId === tie.homeClubId ? "font-extrabold" : "font-medium"
+                                  }`}
+                                >
+                                  {home?.name ?? tie.homeClubId}
+                                </span>
+                              </div>
+                              <span className="shrink-0 border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] font-bold">
                                 {res
                                   ? `${res.homeGoals}–${res.awayGoals}${tie.decidedByPenalties ? " (P)" : ""}`
-                                  : "vs"}
+                                  : "VS"}
                               </span>
-                              <span
-                                className={`truncate text-right ${
-                                  tie.winnerClubId === tie.awayClubId ? "font-extrabold" : "font-medium"
-                                }`}
-                              >
-                                {away?.name ?? tie.awayClubId}
-                              </span>
+                              <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right">
+                                <span
+                                  className={`truncate ${
+                                    tie.winnerClubId === tie.awayClubId ? "font-extrabold" : "font-medium"
+                                  }`}
+                                >
+                                  {away?.name ?? tie.awayClubId}
+                                </span>
+                                {away && (
+                                  <ClubCrest
+                                    clubId={away.id}
+                                    shortName={away.shortName}
+                                    primary={away.colors.primary}
+                                    secondary={away.colors.secondary}
+                                    reputation={away.reputation}
+                                    size={20}
+                                  />
+                                )}
+                              </div>
                             </div>
                           );
                         })}
@@ -100,7 +126,7 @@ export function CupsScreen() {
                   );
                 })}
               </div>
-            </section>
+            </Panel>
           );
         })
       )}

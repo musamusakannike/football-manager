@@ -1,12 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import {
-  getClubWeeklyWageTotal,
-  getFacilityUpgradeCost,
-  type FacilityKey,
-} from "@/engine";
+import { getClubWeeklyWageTotal, getFacilityUpgradeCost, type FacilityKey } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 function formatMoney(eur: number): string {
@@ -27,7 +24,6 @@ export function FinancesScreen() {
   const career = useGameStore((s) => s.career);
   const upgradeFacilityAction = useGameStore((s) => s.upgradeFacilityAction);
   const signSponsorAction = useGameStore((s) => s.signSponsorAction);
-
   const [upgradeTarget, setUpgradeTarget] = useState<FacilityKey | null>(null);
 
   if (!career) return null;
@@ -38,43 +34,47 @@ export function FinancesScreen() {
   const netWeekly = sponsorWeekly - playerWages - staffWages;
 
   return (
-    <div className="space-y-5">
-      {/* Cash & Weekly Projection */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          <p className="text-xs text-slate-500">Club Cash Balance</p>
+    <div className="space-y-4">
+      {/* Financial Telemetry Strip */}
+      <div className="grid gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
+        <div className="bg-[var(--surface)] p-4">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            Club Cash Balance
+          </p>
           <p
-            className={`mt-1 font-mono text-2xl font-extrabold ${
-              ops.cashBalanceEur >= 0
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-rose-600 dark:text-rose-400"
+            className={`mt-1 font-mono text-2xl font-black tabular-nums ${
+              ops.cashBalanceEur >= 0 ? "text-[var(--accent)]" : "text-rose-400"
             }`}
           >
             {formatMoney(ops.cashBalanceEur)}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          <p className="text-xs text-slate-500">Weekly Sponsor Income</p>
-          <p className="mt-1 font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400">
+        <div className="bg-[var(--surface)] p-4">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            Weekly Sponsor Income
+          </p>
+          <p className="mt-1 font-mono text-xl font-extrabold text-[var(--accent)] tabular-nums">
             +{formatMoney(sponsorWeekly)}/wk
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          <p className="text-xs text-slate-500">Weekly Wages (Players + Staff)</p>
-          <p className="mt-1 font-mono text-xl font-bold text-rose-600 dark:text-rose-400">
+        <div className="bg-[var(--surface)] p-4">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            Weekly Wage Bill
+          </p>
+          <p className="mt-1 font-mono text-xl font-extrabold text-rose-400 tabular-nums">
             -{formatMoney(playerWages + staffWages)}/wk
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            Weekly net (excl. matchdays): {netWeekly >= 0 ? "+" : ""}
+          <p className="mt-0.5 font-mono text-[10px] text-[var(--muted)]">
+            Net (excl. gate): {netWeekly >= 0 ? "+" : ""}
             {formatMoney(netWeekly)}/wk
           </p>
         </div>
       </div>
 
-      {/* Facilities */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h3 className="text-base font-bold">Club Facilities</h3>
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
+      {/* Club Infrastructure */}
+      <Panel>
+        <SectionBar eyebrow="Infrastructure" title="Club Facilities" />
+        <div className="grid gap-3 p-4 md:grid-cols-3">
           {FACILITY_INFO.map((fac) => {
             const level = ops.facilities[fac.key];
             const cost = getFacilityUpgradeCost(fac.key, level);
@@ -82,23 +82,26 @@ export function FinancesScreen() {
             return (
               <div
                 key={fac.key}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 p-4 dark:border-slate-800"
+                className="flex flex-col justify-between border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-xs"
               >
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-bold">{fac.title}</p>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                      Lv. {level}/5
+                    <span className="font-mono text-xs font-extrabold text-[var(--accent)]">
+                      LV {level}/5
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">{fac.effect}</p>
+                  <div className="mt-2">
+                    <HairlineMeter value={level} max={5} />
+                  </div>
+                  <p className="mt-2 text-[var(--muted)]">{fac.effect}</p>
                 </div>
 
                 <button
                   type="button"
                   disabled={maxed || ops.cashBalanceEur < cost}
                   onClick={() => setUpgradeTarget(fac.key)}
-                  className="mt-4 w-full rounded-lg bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+                  className="mt-4 min-h-[44px] w-full bg-[var(--accent)] px-3 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110 disabled:opacity-40"
                 >
                   {maxed ? "Max Level" : `Upgrade (${formatMoney(cost)})`}
                 </button>
@@ -106,109 +109,99 @@ export function FinancesScreen() {
             );
           })}
         </div>
-      </section>
+      </Panel>
 
-      {/* Sponsors */}
-      <section className="grid gap-5 md:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-            Active Sponsors ({ops.sponsors.length}/3)
-          </h3>
-          <ul className="mt-3 space-y-2 text-xs">
+      {/* Commercial Sponsors */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel>
+          <SectionBar eyebrow="Commercial" title={`Active Sponsors (${ops.sponsors.length}/3)`} />
+          <ul className="divide-y divide-[var(--border)] p-4 text-xs">
             {ops.sponsors.map((sp) => (
-              <li
-                key={sp.id}
-                className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 dark:bg-slate-950/60"
-              >
+              <li key={sp.id} className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div>
                   <p className="font-bold">{sp.name}</p>
-                  <p className="text-[11px] text-slate-500 capitalize">
-                    {sp.tier} partner · Expires {sp.expiresSeason}
+                  <p className="font-mono text-[10px] uppercase text-[var(--muted)]">
+                    {sp.tier} partner · Exp {sp.expiresSeason}
                   </p>
                 </div>
-                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="font-mono font-extrabold text-[var(--accent)]">
                   {formatMoney(sp.annualValueEur)}/yr
                 </span>
               </li>
             ))}
           </ul>
-        </div>
+        </Panel>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-            Available Sponsor Offers
-          </h3>
-          {ops.availableSponsorOffers.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-500">No new sponsor offers available right now.</p>
+        <Panel>
+          <SectionBar eyebrow="Offers" title="Available Sponsor Deals" />
+          <div className="p-4 text-xs">
+            {ops.availableSponsorOffers.length === 0 ? (
+              <p className="text-[var(--muted)]">No new sponsor offers available right now.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+                {ops.availableSponsorOffers.map((sp) => (
+                  <li key={sp.id} className="flex items-center justify-between gap-2 p-3">
+                    <div>
+                      <p className="font-bold">{sp.name}</p>
+                      <p className="font-mono text-[10px] text-[var(--muted)]">
+                        {formatMoney(sp.annualValueEur)}/yr · Until {sp.expiresSeason}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={ops.sponsors.length >= 3}
+                      onClick={() => signSponsorAction(sp.id)}
+                      className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)] disabled:opacity-40"
+                    >
+                      Sign
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      {/* Ledger */}
+      <Panel>
+        <SectionBar eyebrow="Accounting" title="Recent Transactions" />
+        <div className="p-4 text-xs">
+          {ops.ledger.length === 0 ? (
+            <p className="text-[var(--muted)]">
+              Weekly wages, sponsor payments, and home matchday gate receipts will appear here.
+            </p>
           ) : (
-            <ul className="mt-3 space-y-2 text-xs">
-              {ops.availableSponsorOffers.map((sp) => (
-                <li
-                  key={sp.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 dark:border-slate-800"
-                >
-                  <div>
-                    <p className="font-bold">{sp.name}</p>
-                    <p className="text-[11px] text-slate-500">
-                      {formatMoney(sp.annualValueEur)}/yr · Until {sp.expiresSeason}
+            <ul className="divide-y divide-[var(--border)]">
+              {ops.ledger.slice(0, 15).map((tx) => (
+                <li key={tx.id} className="flex items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{tx.description}</p>
+                    <p className="font-mono text-[10px] uppercase text-[var(--muted)]">
+                      {tx.date} · {tx.category}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={ops.sponsors.length >= 3}
-                    onClick={() => signSponsorAction(sp.id)}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+                  <span
+                    className={`shrink-0 font-mono font-extrabold tabular-nums ${
+                      tx.type === "income" ? "text-[var(--accent)]" : "text-rose-400"
+                    }`}
                   >
-                    Sign
-                  </button>
+                    {tx.type === "income" ? "+" : "-"}
+                    {formatMoney(tx.amountEur)}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </div>
-      </section>
-
-      {/* Financial Ledger */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-          Recent Transactions
-        </h3>
-        {ops.ledger.length === 0 ? (
-          <p className="mt-3 text-xs text-slate-500">
-            No transactions logged yet. Weekly wages, sponsors, and matchday gate receipts appear here.
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-slate-100 text-xs dark:divide-slate-800">
-            {ops.ledger.slice(0, 15).map((tx) => (
-              <li key={tx.id} className="flex items-center justify-between gap-2 py-2">
-                <div>
-                  <p className="font-medium">{tx.description}</p>
-                  <p className="text-[11px] text-slate-400">
-                    {tx.date} · {tx.category}
-                  </p>
-                </div>
-                <span
-                  className={`font-mono font-bold ${
-                    tx.type === "income"
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
-                  }`}
-                >
-                  {tx.type === "income" ? "+" : "-"}
-                  {formatMoney(tx.amountEur)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </Panel>
 
       <ConfirmDialog
         open={Boolean(upgradeTarget)}
         title="Upgrade Club Facility?"
         message={
           upgradeTarget
-            ? `Spend ${formatMoney(getFacilityUpgradeCost(upgradeTarget, ops.facilities[upgradeTarget]))} from club cash to upgrade ${upgradeTarget} to Level ${ops.facilities[upgradeTarget] + 1}?`
+            ? `Spend ${formatMoney(getFacilityUpgradeCost(upgradeTarget, ops.facilities[upgradeTarget]))} to upgrade ${upgradeTarget} to Level ${ops.facilities[upgradeTarget] + 1}?`
             : ""
         }
         confirmLabel="Confirm Upgrade"

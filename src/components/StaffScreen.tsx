@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -16,85 +17,80 @@ export function StaffScreen() {
   const career = useGameStore((s) => s.career);
   const hireStaffAction = useGameStore((s) => s.hireStaffAction);
   const fireStaffAction = useGameStore((s) => s.fireStaffAction);
-
   const [fireTargetId, setFireTargetId] = useState<string | null>(null);
 
   if (!career) return null;
   const ops = career.clubOps;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      {/* Current Staff */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h2 className="text-base font-bold">Backroom Staff ({ops.staff.length}/5)</h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Hiring a specialist in an occupied role automatically replaces the current holder.
-        </p>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Panel>
+        <SectionBar
+          eyebrow="Technical Team"
+          title={`Backroom Staff (${ops.staff.length}/5)`}
+          subtitle="Hiring a specialist in an occupied role replaces the current holder."
+        />
+        <div className="p-4 text-xs">
+          {ops.staff.length === 0 ? (
+            <p className="text-[var(--muted)]">No backroom staff hired.</p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+              {ops.staff.map((st) => (
+                <li key={st.id} className="flex items-center justify-between gap-2 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{st.name}</p>
+                    <p className="font-mono text-[11px] font-bold text-[var(--accent)]">
+                      {ROLE_LABELS[st.role] ?? st.role} · RTG {st.rating}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                      {st.specialty} · €{st.weeklyWageEur.toLocaleString()}/wk
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFireTargetId(st.id)}
+                    className="min-h-[44px] shrink-0 border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
+                  >
+                    Release
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Panel>
 
-        {ops.staff.length === 0 ? (
-          <p className="mt-4 text-xs text-slate-500">No backroom staff hired.</p>
-        ) : (
-          <ul className="mt-4 space-y-2.5">
-            {ops.staff.map((st) => (
-              <li
-                key={st.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800"
-              >
-                <div>
-                  <p className="text-sm font-bold">{st.name}</p>
-                  <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                    {ROLE_LABELS[st.role] ?? st.role} · Rating {st.rating}
+      <Panel>
+        <SectionBar
+          eyebrow="Recruitment"
+          title="Staff Market"
+          subtitle="Upgrade coaches, physios, scouts, and youth specialists."
+        />
+        <div className="p-4 text-xs">
+          <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
+            {ops.staffMarket.map((st) => (
+              <li key={st.id} className="flex items-center justify-between gap-2 p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold">{st.name}</p>
+                  <p className="font-mono text-[11px] font-semibold text-[var(--foreground)]">
+                    {ROLE_LABELS[st.role] ?? st.role} · RTG {st.rating}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="mt-0.5 text-[11px] text-[var(--muted)]">
                     {st.specialty} · €{st.weeklyWageEur.toLocaleString()}/wk
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setFireTargetId(st.id)}
-                  className="rounded-lg border border-rose-300 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                  onClick={() => hireStaffAction(st.id)}
+                  className="min-h-[44px] shrink-0 bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
                 >
-                  Release
+                  Hire
                 </button>
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      {/* Staff Market */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
-        <h2 className="text-base font-bold">Available Staff Market</h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Hire higher-rated coaches, physios, scouts, and youth specialists to improve weekly performance.
-        </p>
-
-        <ul className="mt-4 space-y-2.5">
-          {ops.staffMarket.map((st) => (
-            <li
-              key={st.id}
-              className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800"
-            >
-              <div>
-                <p className="text-sm font-bold">{st.name}</p>
-                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  {ROLE_LABELS[st.role] ?? st.role} · Rating {st.rating}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  {st.specialty} · €{st.weeklyWageEur.toLocaleString()}/wk
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => hireStaffAction(st.id)}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
-              >
-                Hire
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+        </div>
+      </Panel>
 
       <ConfirmDialog
         open={Boolean(fireTargetId)}
