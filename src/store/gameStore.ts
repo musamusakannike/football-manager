@@ -15,11 +15,13 @@ import {
   createInitialTransferState,
   createNewCareer,
   createSaveEnvelope,
+  exportDatabase,
   exportSaveToJson,
   fireStaff,
   hireStaff,
   importSaveFromJson,
   loadDatabases,
+  loadDatabasesSafe,
   pickBestUserXI,
   promoteYouthProspect,
   releasePlayer,
@@ -34,6 +36,7 @@ import {
   submitTransferOffer,
   toggleShortlist,
   upgradeFacility,
+  type DatabaseFile,
   type FacilityKey,
   type FormationId,
   type GameDatabase,
@@ -66,6 +69,7 @@ interface GameStore {
   squadSubTab: SquadSubTab;
   leagueSubTab: LeagueSubTab;
   clubSubTab: ClubSubTab;
+  showDbEditor: boolean;
   theme: ThemeMode;
   selectedPlayerId: string | null;
   toast: string | null;
@@ -116,6 +120,10 @@ interface GameStore {
   rolloverSeasonAction: () => Promise<void>;
   acceptJobOfferAction: (offerId: string) => { ok: boolean; message: string };
 
+  setShowDbEditor: (open: boolean) => void;
+  applyCustomDatabase: (dbFile: DatabaseFile) => Promise<{ ok: boolean; error?: string }>;
+  resetBaseDatabase: () => Promise<void>;
+
   setActiveTab: (tab: MainTab) => void;
   setSquadSubTab: (sub: SquadSubTab) => void;
   setLeagueSubTab: (sub: LeagueSubTab) => void;
@@ -139,6 +147,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   squadSubTab: "roster",
   leagueSubTab: "table",
   clubSubTab: "finances",
+  showDbEditor: false,
   theme: "dark",
   selectedPlayerId: null,
   toast: null,
@@ -574,6 +583,38 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const res = acceptJobOffer(career, offerId);
     set({ career: res.state, activeTab: "home", toast: res.message });
     return { ok: res.ok, message: res.message };
+  },
+
+  setShowDbEditor: (showDbEditor) => set({ showDbEditor }),
+
+  applyCustomDatabase: async (dbFile) => {
+    const source = {
+      label: "Database Editor",
+      readText: async () => [{ name: "custom-db.json", text: JSON.stringify(dbFile) }],
+    };
+    const res = await loadDatabasesSafe([source]);
+    if (!res.ok) {
+      const firstErr = res.report.issues.find((i) => i.severity === "error");
+      return {
+        ok: false,
+        error: firstErr ? `${firstErr.path}: ${firstErr.message}` : "Database validation failed.",
+      };
+    }
+    set({
+      baseDatabase: res.database,
+      toast: `Applied "${dbFile.manifest.name}" for new careers.`,
+    });
+    return { ok: true };
+  },
+
+  resetBaseDatabase: async () => {
+    const db = await loadDatabases([new BundledSource()]);
+    // Re-export cleanly just to confirm structure
+    exportDatabase(db);
+    set({
+      baseDatabase: db,
+      toast: "Reset to default shipped parody database.",
+    });
   },
 
   setActiveTab: (activeTab) => set({ activeTab }),

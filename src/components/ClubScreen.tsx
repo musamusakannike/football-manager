@@ -14,6 +14,7 @@ export function ClubScreen() {
   const exportActiveCareerJson = useGameStore((s) => s.exportActiveCareerJson);
   const importCareerJson = useGameStore((s) => s.importCareerJson);
   const exitToMenu = useGameStore((s) => s.exitToMenu);
+  const setShowDbEditor = useGameStore((s) => s.setShowDbEditor);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
 
@@ -87,6 +88,13 @@ export function ClubScreen() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDbEditor(true)}
+              className="rounded-xl border border-emerald-500/40 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+            >
+              Database Editor
+            </button>
             <button
               type="button"
               onClick={toggleTheme}

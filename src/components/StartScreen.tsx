@@ -11,6 +11,7 @@ export function StartScreen() {
   const loadCareer = useGameStore((s) => s.loadCareer);
   const deleteCareer = useGameStore((s) => s.deleteCareer);
   const importCareerJson = useGameStore((s) => s.importCareerJson);
+  const setShowDbEditor = useGameStore((s) => s.setShowDbEditor);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
 
@@ -71,13 +72,22 @@ export function StartScreen() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            {theme === "dark" ? "Light Theme" : "Dark Theme"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDbEditor(true)}
+              className="rounded-lg border border-emerald-500/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+            >
+              Database Editor
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {theme === "dark" ? "Light Theme" : "Dark Theme"}
+            </button>
+          </div>
         </div>
       </header>
 

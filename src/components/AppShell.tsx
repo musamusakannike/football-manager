@@ -16,6 +16,7 @@ import { StaffScreen } from "./StaffScreen";
 import { BoardHistoryScreen } from "./BoardHistoryScreen";
 import { LiveMatchScreen } from "./LiveMatchScreen";
 import { PlayerProfileModal } from "./PlayerProfileModal";
+import { DatabaseEditorScreen } from "./DatabaseEditorScreen";
 
 const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string }> = [
   { id: "home", label: "Home" },
@@ -38,6 +39,7 @@ export function AppShell() {
   const setLeagueSubTab = useGameStore((s) => s.setLeagueSubTab);
   const clubSubTab = useGameStore((s) => s.clubSubTab);
   const setClubSubTab = useGameStore((s) => s.setClubSubTab);
+  const showDbEditor = useGameStore((s) => s.showDbEditor);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
   const toast = useGameStore((s) => s.toast);
@@ -75,6 +77,10 @@ export function AppShell() {
         <p className="mt-2 max-w-md text-xs text-slate-500">{dbError}</p>
       </div>
     );
+  }
+
+  if (showDbEditor) {
+    return <DatabaseEditorScreen />;
   }
 
   if (!career) {

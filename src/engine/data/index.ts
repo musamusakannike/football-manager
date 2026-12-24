@@ -13,4 +13,5 @@ export * from "./gameDatabase";
 export * from "./loader";
 export * from "./sources/bundledSource";
 export * from "./sources/fileUploadSource";
+export * from "./editor";
 
