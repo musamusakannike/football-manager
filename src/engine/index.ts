@@ -5,6 +5,7 @@ export * from "./core/tactics";
 export * from "./league/schedule";
 export * from "./league/standings";
 export * from "./match/types";
+export * from "./match/tacticsEngine";
 export * from "./match/simulator";
 export * from "./game/types";
 export * from "./game/career";

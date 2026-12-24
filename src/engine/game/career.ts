@@ -244,6 +244,7 @@ function applyMatchResultToPlayerStates(
       fitness: perf.fitnessEnd,
       morale: Math.max(20, Math.min(100, prev.morale + moraleDelta)),
       sharpness: Math.min(100, prev.sharpness + 2),
+      injuryDays: perf.injuryDays && perf.injuryDays > 0 ? Math.max(prev.injuryDays, perf.injuryDays) : prev.injuryDays,
       seasonStats: {
         appearances: prev.seasonStats.appearances + 1,
         goals: prev.seasonStats.goals + perf.goals,
@@ -285,13 +286,19 @@ export function pickBestUserXI(state: GameState, formation?: FormationId): GameS
     fitnessByPlayerId,
     unavailablePlayerIds: unavailable,
     mentality: current?.mentality ?? "balanced",
+    pressing: current?.pressing,
+    tempo: current?.tempo,
+    width: current?.width,
+    defensiveLine: current?.defensiveLine,
+    passingStyle: current?.passingStyle,
+    playerInstructions: current?.playerInstructions,
   });
 
   return setUserTactics(state, nextTactics);
 }
 
 /**
- * Commits a finished liveMatch session to the career state (standings, player stats, news).
+ * Commits a finished liveMatch session to the career state (standings, player stats, injuries, press effects, news).
  */
 export function commitLiveMatchResult(state: GameState): GameState {
   if (!state.liveMatch || state.liveMatch.status !== "finished") {
@@ -303,7 +310,25 @@ export function commitLiveMatchResult(state: GameState): GameState {
     f.id === result.fixtureId ? { ...f, status: "completed" as const } : f,
   );
 
-  const nextPlayerStates = applyMatchResultToPlayerStates(state.playerStateById, result);
+  let nextPlayerStates = applyMatchResultToPlayerStates(state.playerStateById, result);
+
+  // Apply post-match press conference morale effect to user's squad
+  const pressMoraleDelta = result.pressMoraleDelta ?? 0;
+  if (pressMoraleDelta !== 0) {
+    const updated = { ...nextPlayerStates };
+    for (const p of state.database.players) {
+      if (p.clubId !== state.userClubId) continue;
+      const cur = updated[p.id];
+      if (cur) {
+        updated[p.id] = {
+          ...cur,
+          morale: Math.max(20, Math.min(100, cur.morale + pressMoraleDelta)),
+        };
+      }
+    }
+    nextPlayerStates = updated;
+  }
+
   const matchNews: NewsItem = {
     id: `news_${state.currentDate}_${result.fixtureId}`,
     date: state.currentDate,
@@ -330,6 +355,25 @@ export function commitLiveMatchResult(state: GameState): GameState {
       ? recordHomeMatchdayIncome(committed, state.liveMatch.away.clubName)
       : committed;
   next = updateBoardAfterUserMatch(next, result);
+
+  // Apply post-match press conference board confidence delta
+  const pressBoardDelta = result.pressBoardDelta ?? 0;
+  if (pressBoardDelta !== 0) {
+    next = {
+      ...next,
+      competitions: {
+        ...next.competitions,
+        board: {
+          ...next.competitions.board,
+          confidence: Math.max(
+            15,
+            Math.min(100, next.competitions.board.confidence + pressBoardDelta),
+          ),
+        },
+      },
+    };
+  }
+
   next = progressCupsAfterResults(next);
   return next;
 }
@@ -378,8 +422,10 @@ export function advanceDay(
   }
 
   const fitnessMap: Record<string, number> = {};
+  const moraleMap: Record<string, number> = {};
   for (const [pid, ps] of Object.entries(nextPlayerStates)) {
     fitnessMap[pid] = ps.fitness;
+    moraleMap[pid] = ps.morale;
   }
 
   const nextResults = { ...state.resultsByFixtureId };
@@ -406,6 +452,8 @@ export function advanceDay(
         homeTactics,
         awayTactics,
         initialFitness: fitnessMap,
+        initialMorale: moraleMap,
+        userSide: fix.homeClubId === state.userClubId ? "home" : "away",
         seed: state.seed,
       });
       return { ...fix, status: "live" as const };
@@ -419,6 +467,7 @@ export function advanceDay(
       awayTactics,
       playersById,
       initialFitness: fitnessMap,
+      initialMorale: moraleMap,
       seed: state.seed,
     });
 

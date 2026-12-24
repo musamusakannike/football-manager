@@ -1,26 +1,117 @@
-import type { ClubTactics } from "../core/tactics";
+import type {
+  ClubTactics,
+  DefensiveLine,
+  EffectiveTacticalProfile,
+  FormationId,
+  Mentality,
+  NormalizedClubTactics,
+  PassingStyle,
+  PitchCoord,
+  PlayerInstruction,
+  PressingIntensity,
+  TacticalWidth,
+  Tempo,
+} from "../core/tactics";
 
 export type MatchSide = "home" | "away";
+
+export type PitchPoint = PitchCoord;
+
+export type HighlightStepAction =
+  | "pass"
+  | "carry"
+  | "cross"
+  | "through_ball"
+  | "tackle"
+  | "interception"
+  | "shot"
+  | "header"
+  | "save"
+  | "goal"
+  | "woodwork"
+  | "clearance"
+  | "foul"
+  | "penalty"
+  | "free_kick"
+  | "corner"
+  | "offside"
+  | "own_goal"
+  | "var_check";
+
+export interface HighlightStep {
+  action: HighlightStepAction;
+  side: MatchSide;
+  playerId?: string;
+  targetPlayerId?: string;
+  from: PitchPoint;
+  to: PitchPoint;
+  /** Duration hint in milliseconds at 1x playback speed */
+  durationMs: number;
+  label?: string;
+}
 
 export type MatchEventType =
   | "kickoff"
   | "chance"
   | "save"
   | "goal"
+  | "own_goal"
+  | "woodwork"
+  | "penalty"
+  | "free_kick"
+  | "corner"
+  | "offside"
   | "yellow_card"
   | "red_card"
+  | "injury"
+  | "var_review"
   | "substitution"
   | "tactics"
+  | "shout"
+  | "team_talk"
+  | "assistant_note"
+  | "added_time"
   | "halftime"
   | "fulltime";
 
+export type HighlightLevel = "key" | "extended" | "commentary";
+
+export type ShotOutcome =
+  | "goal"
+  | "saved"
+  | "woodwork"
+  | "wide"
+  | "blocked"
+  | "own_goal";
+
 export interface MatchEvent {
+  id?: string;
   minute: number;
+  addedMinute?: number;
   type: MatchEventType;
   side?: MatchSide;
   playerId?: string;
   secondaryPlayerId?: string;
   text: string;
+  /** Normalized pitch location (x: 0 home goal -> 100 away goal, y: 0..100) */
+  coord?: PitchPoint;
+  xg?: number;
+  highlightLevel?: HighlightLevel;
+  sequence?: HighlightStep[];
+  shotOutcome?: ShotOutcome;
+}
+
+export interface ShotRecord {
+  id: string;
+  minute: number;
+  addedMinute?: number;
+  side: MatchSide;
+  playerId?: string;
+  playerName: string;
+  coord: PitchPoint;
+  xg: number;
+  outcome: ShotOutcome;
+  situation: "open_play" | "counter" | "cross" | "corner" | "free_kick" | "penalty";
 }
 
 export interface TeamMatchStats {
@@ -33,6 +124,33 @@ export interface TeamMatchStats {
   fouls: number;
   yellowCards: number;
   redCards: number;
+  passesAttempted?: number;
+  passesCompleted?: number;
+  tacklesWon?: number;
+  interceptions?: number;
+  saves?: number;
+  offsides?: number;
+  woodwork?: number;
+  penaltiesWon?: number;
+  injuries?: number;
+}
+
+export interface PlayerMatchActions {
+  passesAttempted: number;
+  passesCompleted: number;
+  keyPasses: number;
+  shots: number;
+  shotsOnTarget: number;
+  tacklesWon: number;
+  interceptions: number;
+  saves: number;
+  clearances: number;
+  dribblesWon: number;
+  aerialsWon: number;
+  foulsCommitted: number;
+  errors: number;
+  xg: number;
+  ownGoals: number;
 }
 
 export interface PlayerMatchPerformance {
@@ -45,6 +163,136 @@ export interface PlayerMatchPerformance {
   redCards: number;
   rating: number;
   fitnessEnd: number;
+  shots?: number;
+  shotsOnTarget?: number;
+  keyPasses?: number;
+  passesCompleted?: number;
+  passesAttempted?: number;
+  tacklesWon?: number;
+  interceptions?: number;
+  saves?: number;
+  clearances?: number;
+  errors?: number;
+  xg?: number;
+  injured?: boolean;
+  injuryDays?: number;
+}
+
+export type WeatherCondition = "clear" | "overcast" | "rain" | "windy" | "snow";
+
+export interface MatchEnvironment {
+  weather: WeatherCondition;
+  temperatureC: number;
+  refereeName: string;
+  /** 0.75 (lenient) to 1.30 (strict) */
+  refereeStrictness: number;
+  stadiumName: string;
+  capacity: number;
+  attendance: number;
+}
+
+export interface MomentumPoint {
+  minute: number;
+  addedMinute?: number;
+  /** -100 (away dominance) to +100 (home dominance) */
+  value: number;
+}
+
+export type TeamTalkTone = "calm" | "motivate" | "demand" | "no_pressure" | "praise";
+
+export type TouchlineShout =
+  | "encourage"
+  | "demand_more"
+  | "calm_down"
+  | "focus"
+  | "praise"
+  | "fire_up";
+
+export interface ActiveShoutState {
+  shout: TouchlineShout;
+  expiresMinute: number;
+  moraleBoost: number;
+  composureBoost: number;
+  foulRiskBoost: number;
+  attackBoost: number;
+}
+
+export interface TacticalChangePatch {
+  formation?: FormationId;
+  mentality?: Mentality;
+  pressing?: PressingIntensity;
+  tempo?: Tempo;
+  width?: TacticalWidth;
+  defensiveLine?: DefensiveLine;
+  passingStyle?: PassingStyle;
+  playerInstruction?: { playerId: string; instruction: PlayerInstruction };
+}
+
+export interface TacticalTransition {
+  startMinute: number;
+  rampMinutes: number;
+  fromProfile: EffectiveTacticalProfile;
+  toProfile: EffectiveTacticalProfile;
+  summary: string;
+  /** Snapshot at change time so Assistant Manager can report whether it worked */
+  baselineXgFor: number;
+  baselineXgAgainst: number;
+  baselinePossTicksFor: number;
+  baselinePossTicksTotal: number;
+  evaluated: boolean;
+}
+
+export interface AssistantSuggestion {
+  id: string;
+  minute: number;
+  kind: "advice" | "verdict";
+  headline: string;
+  detail: string;
+  recommendedPatch?: TacticalChangePatch;
+  dismissed?: boolean;
+}
+
+export interface PreMatchThreat {
+  playerId: string;
+  name: string;
+  position: string;
+  ovr: number;
+  keyTrait: string;
+}
+
+export interface PreMatchReport {
+  opponentClubId: string;
+  opponentName: string;
+  opponentFormation: FormationId;
+  opponentMentality: Mentality;
+  opponentAvgOvr: number;
+  userAvgOvr: number;
+  keyThreats: PreMatchThreat[];
+  tacticalSummary: string;
+  assistantRecommendation: string;
+  recommendedPatch?: TacticalChangePatch;
+}
+
+export type PressTone = "praise" | "composed" | "demanding";
+
+export interface PressOption {
+  tone: PressTone;
+  label: string;
+  moraleDelta: number;
+  boardDelta: number;
+}
+
+export interface PressQuestion {
+  id: string;
+  topic: string;
+  question: string;
+  options: PressOption[];
+  selectedTone?: PressTone;
+}
+
+export interface ClubColorPair {
+  primary: string;
+  secondary: string;
 }
 
 export interface MatchResult {
@@ -57,28 +305,52 @@ export interface MatchResult {
   awayStats: TeamMatchStats;
   events: MatchEvent[];
   playerPerformances: Record<string, PlayerMatchPerformance>;
+  shots?: ShotRecord[];
+  momentumHistory?: MomentumPoint[];
+  potmPlayerId?: string;
+  environment?: MatchEnvironment;
+  pressMoraleDelta?: number;
+  pressBoardDelta?: number;
 }
 
 export interface LiveTeamState {
   clubId: string;
   clubName: string;
-  tactics: ClubTactics;
+  shortName?: string;
+  colors?: ClubColorPair;
+  reputation?: number;
+  tactics: NormalizedClubTactics;
   onPitchIds: string[];
   benchIds: string[];
   sentOffIds: string[];
+  injuredIds: string[];
+  injuryDaysByPlayerId: Record<string, number>;
   substitutionsUsed: number;
   maxSubstitutions: number;
+  subWindowsUsed: number;
+  maxSubWindows: number;
+  lastSubMinute: number | null;
   fitnessByPlayerId: Record<string, number>;
+  moraleByPlayerId: Record<string, number>;
   yellowCardsByPlayerId: Record<string, number>;
   goalsByPlayerId: Record<string, number>;
   assistsByPlayerId: Record<string, number>;
   minutesByPlayerId: Record<string, number>;
+  actionsByPlayerId: Record<string, PlayerMatchActions>;
+  effectiveProfile: EffectiveTacticalProfile;
+  activeTransition: TacticalTransition | null;
+  lastShoutMinute: number | null;
+  activeShout: ActiveShoutState | null;
+  aiLastCheckMinute: number;
   stats: TeamMatchStats;
 }
 
 export interface LiveMatchSession {
   fixtureId: string;
   minute: number;
+  addedMinute: number;
+  firstHalfStoppage: number;
+  /** Second-half stoppage time (kept under `stoppageMinutes` for v1 compatibility) */
   stoppageMinutes: number;
   status: "pre_match" | "first_half" | "halftime" | "second_half" | "finished";
   rngState: number;
@@ -87,4 +359,21 @@ export interface LiveMatchSession {
   home: LiveTeamState;
   away: LiveTeamState;
   events: MatchEvent[];
+  shots: ShotRecord[];
+  environment: MatchEnvironment;
+  ballCoord: PitchPoint;
+  possessionSide: MatchSide;
+  /** Instantaneous match momentum in [-100, +100] (positive = home) */
+  momentum: number;
+  momentumHistory: MomentumPoint[];
+  assistantNotes: AssistantSuggestion[];
+  userSide: MatchSide | null;
+  preMatchTalkDone: boolean;
+  halfTimeTalkDone: boolean;
+  pressQuestions: PressQuestion[];
+  pressCompleted: boolean;
+  pressMoraleDelta: number;
+  pressBoardDelta: number;
 }
+
+export type LegacyClubTactics = ClubTactics;

@@ -1,4 +1,11 @@
 import type { GameState } from "../game/types";
+import {
+  computeEffectiveTacticalProfile,
+  normalizeTactics,
+  type ClubTactics,
+} from "../core/tactics";
+import { createEmptyPlayerActions } from "../match/tacticsEngine";
+import type { LiveMatchSession, LiveTeamState } from "../match/types";
 import { createInitialTransferState } from "../transfers/transfers";
 import { createInitialClubOperations } from "../club/operations";
 import { createInitialCompetitionsState } from "../competitions/competitions";
@@ -7,6 +14,196 @@ import {
   type SaveEnvelope,
   type SaveSlotMetadata,
 } from "./types";
+
+function migrateLiveTeamState(rawTeam: Partial<LiveTeamState>): LiveTeamState {
+  const normalizedTactics = normalizeTactics(
+    (rawTeam.tactics as ClubTactics | undefined) ?? {
+      formation: "4-3-3",
+      mentality: "balanced",
+      lineup: rawTeam.onPitchIds ?? [],
+      bench: rawTeam.benchIds ?? [],
+    },
+  );
+  const onPitchIds = rawTeam.onPitchIds ? [...rawTeam.onPitchIds] : [...normalizedTactics.lineup];
+  const benchIds = rawTeam.benchIds ? [...rawTeam.benchIds] : [...normalizedTactics.bench];
+
+  const moraleByPlayerId = { ...(rawTeam.moraleByPlayerId ?? {}) };
+  const actionsByPlayerId = { ...(rawTeam.actionsByPlayerId ?? {}) };
+  for (const id of [...onPitchIds, ...benchIds]) {
+    if (moraleByPlayerId[id] === undefined) moraleByPlayerId[id] = 72;
+    if (!actionsByPlayerId[id]) actionsByPlayerId[id] = createEmptyPlayerActions();
+  }
+
+  return {
+    clubId: rawTeam.clubId ?? "",
+    clubName: rawTeam.clubName ?? "",
+    shortName: rawTeam.shortName,
+    colors: rawTeam.colors,
+    reputation: rawTeam.reputation,
+    tactics: normalizedTactics,
+    onPitchIds,
+    benchIds,
+    sentOffIds: rawTeam.sentOffIds ? [...rawTeam.sentOffIds] : [],
+    injuredIds: rawTeam.injuredIds ? [...rawTeam.injuredIds] : [],
+    injuryDaysByPlayerId: { ...(rawTeam.injuryDaysByPlayerId ?? {}) },
+    substitutionsUsed: rawTeam.substitutionsUsed ?? 0,
+    maxSubstitutions: rawTeam.maxSubstitutions ?? 5,
+    subWindowsUsed: rawTeam.subWindowsUsed ?? Math.min(3, rawTeam.substitutionsUsed ?? 0),
+    maxSubWindows: rawTeam.maxSubWindows ?? 3,
+    lastSubMinute: rawTeam.lastSubMinute ?? null,
+    fitnessByPlayerId: { ...(rawTeam.fitnessByPlayerId ?? {}) },
+    moraleByPlayerId,
+    yellowCardsByPlayerId: { ...(rawTeam.yellowCardsByPlayerId ?? {}) },
+    goalsByPlayerId: { ...(rawTeam.goalsByPlayerId ?? {}) },
+    assistsByPlayerId: { ...(rawTeam.assistsByPlayerId ?? {}) },
+    minutesByPlayerId: { ...(rawTeam.minutesByPlayerId ?? {}) },
+    actionsByPlayerId,
+    effectiveProfile: rawTeam.effectiveProfile ?? computeEffectiveTacticalProfile(normalizedTactics),
+    activeTransition: rawTeam.activeTransition ?? null,
+    lastShoutMinute: rawTeam.lastShoutMinute ?? null,
+    activeShout: rawTeam.activeShout ?? null,
+    aiLastCheckMinute: rawTeam.aiLastCheckMinute ?? -10,
+    stats: {
+      possessionTicks: rawTeam.stats?.possessionTicks ?? 0,
+      possessionPct: rawTeam.stats?.possessionPct ?? 50,
+      shots: rawTeam.stats?.shots ?? 0,
+      shotsOnTarget: rawTeam.stats?.shotsOnTarget ?? 0,
+      xg: rawTeam.stats?.xg ?? 0,
+      corners: rawTeam.stats?.corners ?? 0,
+      fouls: rawTeam.stats?.fouls ?? 0,
+      yellowCards: rawTeam.stats?.yellowCards ?? 0,
+      redCards: rawTeam.stats?.redCards ?? 0,
+      passesAttempted: rawTeam.stats?.passesAttempted ?? 0,
+      passesCompleted: rawTeam.stats?.passesCompleted ?? 0,
+      tacklesWon: rawTeam.stats?.tacklesWon ?? 0,
+      interceptions: rawTeam.stats?.interceptions ?? 0,
+      saves: rawTeam.stats?.saves ?? 0,
+      offsides: rawTeam.stats?.offsides ?? 0,
+      woodwork: rawTeam.stats?.woodwork ?? 0,
+      penaltiesWon: rawTeam.stats?.penaltiesWon ?? 0,
+      injuries: rawTeam.stats?.injuries ?? 0,
+    },
+  };
+}
+
+function migrateLiveMatch(
+  rawMatch: Partial<LiveMatchSession> | null | undefined,
+  userClubId: string,
+): LiveMatchSession | null {
+  if (!rawMatch || !rawMatch.home || !rawMatch.away) return null;
+  const home = migrateLiveTeamState(rawMatch.home);
+  const away = migrateLiveTeamState(rawMatch.away);
+  const inferredUserSide =
+    rawMatch.userSide !== undefined
+      ? rawMatch.userSide
+      : home.clubId === userClubId
+        ? "home"
+        : away.clubId === userClubId
+          ? "away"
+          : null;
+
+  return {
+    fixtureId: rawMatch.fixtureId ?? "fix_migrated",
+    minute: rawMatch.minute ?? 0,
+    addedMinute: rawMatch.addedMinute ?? 0,
+    firstHalfStoppage: rawMatch.firstHalfStoppage ?? 2,
+    stoppageMinutes: rawMatch.stoppageMinutes ?? 3,
+    status: rawMatch.status ?? "pre_match",
+    rngState: rawMatch.rngState ?? 1,
+    homeGoals: rawMatch.homeGoals ?? 0,
+    awayGoals: rawMatch.awayGoals ?? 0,
+    home,
+    away,
+    events: Array.isArray(rawMatch.events) ? rawMatch.events : [],
+    shots: Array.isArray(rawMatch.shots) ? rawMatch.shots : [],
+    environment: rawMatch.environment ?? {
+      weather: "clear",
+      temperatureC: 17,
+      refereeName: "M. Olivera",
+      refereeStrictness: 1.0,
+      stadiumName: `${home.clubName} Ground`,
+      capacity: 32000,
+      attendance: 27500,
+    },
+    ballCoord: rawMatch.ballCoord ?? { x: 50, y: 50 },
+    possessionSide: rawMatch.possessionSide ?? "home",
+    momentum: rawMatch.momentum ?? 0,
+    momentumHistory: Array.isArray(rawMatch.momentumHistory)
+      ? rawMatch.momentumHistory
+      : [{ minute: rawMatch.minute ?? 0, value: 0 }],
+    assistantNotes: Array.isArray(rawMatch.assistantNotes) ? rawMatch.assistantNotes : [],
+    userSide: inferredUserSide,
+    preMatchTalkDone: rawMatch.preMatchTalkDone ?? (rawMatch.minute ?? 0) > 0,
+    halfTimeTalkDone: rawMatch.halfTimeTalkDone ?? (rawMatch.minute ?? 0) > 45,
+    pressQuestions: Array.isArray(rawMatch.pressQuestions) ? rawMatch.pressQuestions : [],
+    pressCompleted: rawMatch.pressCompleted ?? false,
+    pressMoraleDelta: rawMatch.pressMoraleDelta ?? 0,
+    pressBoardDelta: rawMatch.pressBoardDelta ?? 0,
+  };
+}
+
+/**
+ * Migrates any saved GameState (v1 -> v2, etc.) into the current schema version losslessly.
+ */
+export function migrateGameState(rawState: GameState, fromVersion = 1): GameState {
+  // Normalize all tactics entries so v1 saves gain default pressing/tempo/width/line/passing/instructions
+  const migratedTactics: Record<string, ClubTactics> = {};
+  for (const [clubId, tactics] of Object.entries(rawState.tacticsByClubId ?? {})) {
+    migratedTactics[clubId] = normalizeTactics(tactics);
+  }
+
+  const migratedLiveMatch = migrateLiveMatch(
+    rawState.liveMatch as Partial<LiveMatchSession> | null | undefined,
+    rawState.userClubId,
+  );
+
+  // Attach club colors/shortNames onto migrated liveMatch if missing
+  if (migratedLiveMatch && rawState.database?.clubs) {
+    const homeClub = rawState.database.clubs.find((c) => c.id === migratedLiveMatch.home.clubId);
+    const awayClub = rawState.database.clubs.find((c) => c.id === migratedLiveMatch.away.clubId);
+    if (homeClub) {
+      migratedLiveMatch.home.colors = migratedLiveMatch.home.colors ?? { ...homeClub.colors };
+      migratedLiveMatch.home.shortName = migratedLiveMatch.home.shortName ?? homeClub.shortName;
+      migratedLiveMatch.home.reputation = migratedLiveMatch.home.reputation ?? homeClub.reputation;
+    }
+    if (awayClub) {
+      migratedLiveMatch.away.colors = migratedLiveMatch.away.colors ?? { ...awayClub.colors };
+      migratedLiveMatch.away.shortName = migratedLiveMatch.away.shortName ?? awayClub.shortName;
+      migratedLiveMatch.away.reputation = migratedLiveMatch.away.reputation ?? awayClub.reputation;
+    }
+  }
+
+  return {
+    ...rawState,
+    tacticsByClubId: migratedTactics,
+    liveMatch: migratedLiveMatch,
+    transfers: rawState.transfers ?? createInitialTransferState(rawState.database),
+    clubOps:
+      rawState.clubOps ??
+      createInitialClubOperations(
+        rawState.database,
+        rawState.userClubId,
+        rawState.season ?? 2026,
+        rawState.seed ?? 2026,
+      ),
+    competitions:
+      rawState.competitions ??
+      createInitialCompetitionsState({
+        db: rawState.database,
+        userClubId: rawState.userClubId,
+        userLeagueId: rawState.userLeagueId,
+        season: rawState.season ?? 2026,
+        seasonStartDate: `${rawState.season ?? 2026}-08-01`,
+        seed: rawState.seed ?? 2026,
+      }).competitions,
+    extensions: {
+      ...(rawState.extensions ?? {}),
+      ...(fromVersion < CURRENT_SAVE_SCHEMA_VERSION
+        ? { migratedFromSaveVersion: fromVersion }
+        : {}),
+    },
+  };
+}
 
 export function createSaveEnvelope(params: {
   slotId: string;
@@ -81,30 +278,8 @@ export function importSaveFromJson(jsonText: string): SaveImportResult {
     return { ok: false, error: "Save state is incomplete or corrupted." };
   }
 
-  const hydratedState: GameState = {
-    ...raw.state,
-    transfers: raw.state.transfers ?? createInitialTransferState(raw.state.database),
-    clubOps:
-      raw.state.clubOps ??
-      createInitialClubOperations(
-        raw.state.database,
-        raw.state.userClubId,
-        raw.state.season ?? 2026,
-        raw.state.seed ?? 2026,
-      ),
-    competitions:
-      raw.state.competitions ??
-      createInitialCompetitionsState({
-        db: raw.state.database,
-        userClubId: raw.state.userClubId,
-        userLeagueId: raw.state.userLeagueId,
-        season: raw.state.season ?? 2026,
-        seasonStartDate: `${raw.state.season ?? 2026}-08-01`,
-        seed: raw.state.seed ?? 2026,
-      }).competitions,
-  };
+  const hydratedState = migrateGameState(raw.state, raw.saveSchemaVersion);
 
-  // Future schema migrations (v1 -> v2, etc.) plug in here sequentially
   const migrated: SaveEnvelope = {
     saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
     metadata: {
