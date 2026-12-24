@@ -21,25 +21,67 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     term: "Fitness",
     short: "Match energy (0–100%)",
     explanation:
-      "How fresh a player is. Tired players lose effectiveness during matches and recover energy on rest days.",
+      "How fresh a player is. Below ~65% fitness, players lose pace and accuracy, commit more errors, and face higher injury risk.",
   },
   Morale: {
     term: "Morale",
     short: "Confidence & happiness (0–100)",
     explanation:
-      "Wins and playing time lift morale; heavy defeats lower it. High morale helps players perform reliably.",
+      "Wins, team talks, touchline shouts, and press answers lift morale; defeats lower it. High morale sharpens composure and finishing.",
   },
   Mentality: {
     term: "Mentality",
     short: "Risk vs. caution balance",
     explanation:
-      "Controls how aggressively your team attacks. Attacking creates more chances and uses more energy; Defensive protects your lead.",
+      "Controls how aggressively your team pushes forward. Attacking creates higher xG at the cost of space behind; Defensive protects leads.",
+  },
+  Pressing: {
+    term: "Pressing Intensity",
+    short: "How high and hard you hunt the ball",
+    explanation:
+      "High Press and Gegenpress force dangerous turnovers near the opponent's box, but drain stamina faster, raise foul/card risk, and expose space behind.",
+  },
+  DefensiveLine: {
+    term: "Defensive Line",
+    short: "Height of your back line",
+    explanation:
+      "A High Line compresses midfield and springs offside traps, but pacey strikers can sprint behind it. A Deep Line protects behind but invites pressure.",
+  },
+  PassingStyle: {
+    term: "Passing Style",
+    short: "Short build-up vs. direct verticality",
+    explanation:
+      "Short passing keeps possession and crafts patient chances (risky against high presses). Direct passing bypasses presses quickly to hit fast runners.",
+  },
+  Tempo: {
+    term: "Tempo",
+    short: "Speed of ball circulation",
+    explanation:
+      "Fast tempo creates more attacking sequences and stretches defenses, at the cost of lower pass accuracy and extra fatigue.",
+  },
+  Width: {
+    term: "Tactical Width",
+    short: "Horizontal spacing across the pitch",
+    explanation:
+      "Wide stretches back threes and boosts crosses/headers; Narrow packs the midfield and improves central combinations.",
+  },
+  SubWindows: {
+    term: "Substitution Windows",
+    short: "5 subs across 3 in-play windows (HT free)",
+    explanation:
+      "You can make up to 5 substitutions across 3 in-play stoppages. Making multiple subs at the same minute uses 1 window, and half-time subs are free.",
+  },
+  Momentum: {
+    term: "Match Momentum",
+    short: "Live flow of dominance (-100 to +100)",
+    explanation:
+      "Goals, shots, woodwork, and shouts swing momentum in your favor, temporarily boosting duel composure and attacking rhythm.",
   },
   xG: {
     term: "Expected Goals (xG)",
     short: "Quality of chances created",
     explanation:
-      "Measures how likely a team's shots were to become goals. Higher xG means better scoring opportunities.",
+      "Measures how likely each shot is to become a goal based on pitch coordinates, distance, angle, and situation (e.g. penalty = 0.76 xG).",
   },
   Fit: {
     term: "Positional Fit",
@@ -75,22 +117,22 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     term: "Board Confidence",
     short: "Club ownership approval (0–100%)",
     explanation:
-      "Reflects how pleased the club board is with your results. High confidence (78%+) can attract managerial job offers from bigger clubs.",
+      "Reflects how pleased the board is with your results and press handling. High confidence (78%+) attracts job offers from top clubs.",
   },
 };
 
 export const SCREEN_TIPS: Record<string, { title: string; body: string }> = {
   home: {
-    title: "Your Manager Hub",
-    body: "Use the single Continue button to move forward day by day. On matchdays it switches to Play Matchday.",
+    title: "Broadcast Manager Hub",
+    body: "Track your next match, board mood, squad injuries, and inbox at a glance. Press Continue to advance days or Play Matchday when a fixture arrives.",
   },
   squad_roster: {
     title: "Squad Roster",
-    body: "Filter by position or sort by OVR, Fitness, or Value. Tap any player row to view their 16 attributes or renew their contract.",
+    body: "Filter by position or sort by OVR, Fitness, Morale, or Value. Tap any player to inspect their 16 attributes, injury status, or contract.",
   },
   squad_tactics: {
-    title: "Tactics & Lineup",
-    body: "Tap Pick Best XI to auto-select your strongest fit starters, or tap any two players to swap them between Starting XI, Bench, and Reserves.",
+    title: "Interactive Tactics Board",
+    body: "Drag players directly onto pitch slots — or tap any two players to swap them. Fine-tune Pressing, Tempo, Width, Defensive Line, Passing, and individual player roles.",
   },
   squad_training: {
     title: "Training & Youth Academy",
@@ -102,7 +144,7 @@ export const SCREEN_TIPS: Record<string, { title: string; body: string }> = {
   },
   league_table: {
     title: "League Standings",
-    body: "Track points, goal difference, and last-5 form. Use the league dropdown to inspect any of the 10 competitions.",
+    body: "Track points, goal difference, qualification/relegation zones, and last-5 form across all 10 leagues.",
   },
   league_cups: {
     title: "Knockout Cups",
@@ -114,14 +156,14 @@ export const SCREEN_TIPS: Record<string, { title: string; body: string }> = {
   },
   club_staff: {
     title: "Backroom Staff",
-    body: "Higher-rated Coaches boost training growth, Physios speed up fitness recovery, and Youth Coaches improve future academy prospects.",
+    body: "Higher-rated Coaches boost training growth, Physios speed up fitness & injury recovery, and Youth Coaches improve future academy prospects.",
   },
   club_board: {
     title: "Board, Job Offers & History",
-    body: "Keep board confidence high to attract offers from top clubs. At the end of May, trigger Season Rollover to archive trophies and start the next season.",
+    body: "Keep board confidence high through results and press conferences to attract top club offers. At the end of May, trigger Season Rollover.",
   },
   club_saves: {
     title: "Saves & Database Tools",
-    body: "Careers auto-save in IndexedDB. Export portable JSON backups anytime or open the Database Editor to customize clubs and players.",
+    body: "Careers and live matches auto-save in IndexedDB (even mid-match!). Export portable JSON backups or open the Database Editor anytime.",
   },
 };
