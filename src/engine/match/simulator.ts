@@ -2535,7 +2535,8 @@ export function advanceMatchToMinute(
 
     const reachedTarget =
       current.minute >= targetMinute &&
-      !(targetMinute === 45 && current.status === "first_half");
+      !(targetMinute === 45 && current.status === "first_half") &&
+      !(targetMinute >= 90 && current.status === "second_half");
 
     if (reachedTarget) {
       break;

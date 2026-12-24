@@ -297,6 +297,32 @@ export function pickBestUserXI(state: GameState, formation?: FormationId): GameS
   return setUserTactics(state, nextTactics);
 }
 
+function compactMatchResultForArchive(
+  result: MatchResult,
+  isUserMatch: boolean,
+): MatchResult {
+  if (isUserMatch) {
+    return {
+      ...result,
+      events: result.events.map((ev) => (ev.sequence ? { ...ev, sequence: undefined } : ev)),
+    };
+  }
+  return {
+    fixtureId: result.fixtureId,
+    homeClubId: result.homeClubId,
+    awayClubId: result.awayClubId,
+    homeGoals: result.homeGoals,
+    awayGoals: result.awayGoals,
+    homeStats: result.homeStats,
+    awayStats: result.awayStats,
+    potmPlayerId: result.potmPlayerId,
+    events: result.events
+      .filter((ev) => ev.type === "goal" || ev.type === "own_goal" || ev.type === "red_card")
+      .map((ev) => ({ ...ev, sequence: undefined })),
+    playerPerformances: {},
+  };
+}
+
 /**
  * Commits a finished liveMatch session to the career state (standings, player stats, injuries, press effects, news).
  */
@@ -343,7 +369,7 @@ export function commitLiveMatchResult(state: GameState): GameState {
     fixtures,
     resultsByFixtureId: {
       ...state.resultsByFixtureId,
-      [result.fixtureId]: result,
+      [result.fixtureId]: compactMatchResultForArchive(result, true),
     },
     playerStateById: nextPlayerStates,
     liveMatch: null,
@@ -471,7 +497,7 @@ export function advanceDay(
       seed: state.seed,
     });
 
-    nextResults[fix.id] = result;
+    nextResults[fix.id] = compactMatchResultForArchive(result, isUserMatch);
     nextPlayerStates = applyMatchResultToPlayerStates(nextPlayerStates, result);
 
     if (isUserMatch) {
