@@ -12,6 +12,7 @@ export function StartScreen() {
   const deleteCareer = useGameStore((s) => s.deleteCareer);
   const importCareerJson = useGameStore((s) => s.importCareerJson);
   const setShowDbEditor = useGameStore((s) => s.setShowDbEditor);
+  const setShowHelp = useGameStore((s) => s.setShowHelp);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
 
@@ -79,6 +80,13 @@ export function StartScreen() {
               className="rounded-lg border border-emerald-500/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
             >
               Database Editor
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowHelp(true)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Help
             </button>
             <button
               type="button"

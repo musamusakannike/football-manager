@@ -54,7 +54,58 @@ export type LeagueSubTab = "table" | "cups";
 export type ClubSubTab = "finances" | "staff" | "board" | "saves";
 export type ThemeMode = "light" | "dark";
 
+export interface TutorialSteps {
+  setTeam: boolean;
+  playMatch: boolean;
+  makeTransfer: boolean;
+  checkFinances: boolean;
+}
+
 const storage = new IndexedDbSaveStorage();
+const TUTORIAL_STORAGE_KEY = "fm-tutorial-state-v1";
+const TIPS_STORAGE_KEY = "fm-seen-tips-v1";
+
+function loadPersistedTips(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(TIPS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedTips(tips: Record<string, boolean>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TIPS_STORAGE_KEY, JSON.stringify(tips));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadPersistedTutorial(): { dismissed: boolean; steps: TutorialSteps } {
+  const fallback = {
+    dismissed: false,
+    steps: { setTeam: false, playMatch: false, makeTransfer: false, checkFinances: false },
+  };
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(TUTORIAL_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as { dismissed: boolean; steps: TutorialSteps }) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function savePersistedTutorial(data: { dismissed: boolean; steps: TutorialSteps }): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TUTORIAL_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface GameStore {
   baseDatabase: GameDatabase | null;
@@ -70,9 +121,14 @@ interface GameStore {
   leagueSubTab: LeagueSubTab;
   clubSubTab: ClubSubTab;
   showDbEditor: boolean;
+  showHelp: boolean;
   theme: ThemeMode;
   selectedPlayerId: string | null;
   toast: string | null;
+
+  tutorialDismissed: boolean;
+  tutorialSteps: TutorialSteps;
+  seenScreenTips: Record<string, boolean>;
 
   initApp: () => Promise<void>;
   refreshSaveSlots: () => Promise<void>;
@@ -121,8 +177,15 @@ interface GameStore {
   acceptJobOfferAction: (offerId: string) => { ok: boolean; message: string };
 
   setShowDbEditor: (open: boolean) => void;
+  setShowHelp: (open: boolean) => void;
   applyCustomDatabase: (dbFile: DatabaseFile) => Promise<{ ok: boolean; error?: string }>;
   resetBaseDatabase: () => Promise<void>;
+
+  completeTutorialStep: (step: keyof TutorialSteps) => void;
+  skipTutorial: () => void;
+  replayTutorial: () => void;
+  dismissScreenTip: (tipKey: string) => void;
+  resetScreenTips: () => void;
 
   setActiveTab: (tab: MainTab) => void;
   setSquadSubTab: (sub: SquadSubTab) => void;
@@ -148,9 +211,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
   leagueSubTab: "table",
   clubSubTab: "finances",
   showDbEditor: false,
+  showHelp: false,
   theme: "dark",
   selectedPlayerId: null,
   toast: null,
+
+  tutorialDismissed: false,
+  tutorialSteps: {
+    setTeam: false,
+    playMatch: false,
+    makeTransfer: false,
+    checkFinances: false,
+  },
+  seenScreenTips: {},
 
   initApp: async () => {
     if (get().baseDatabase || get().isLoadingDb) return;
@@ -161,9 +234,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
         typeof window !== "undefined"
           ? (window.localStorage.getItem("fm-theme") as ThemeMode | null)
           : null;
-      if (savedTheme === "light" || savedTheme === "dark") {
-        set({ theme: savedTheme });
-      }
+      const persistedTut = loadPersistedTutorial();
+      const persistedTips = loadPersistedTips();
+      set({
+        ...(savedTheme === "light" || savedTheme === "dark" ? { theme: savedTheme } : {}),
+        tutorialDismissed: persistedTut.dismissed,
+        tutorialSteps: persistedTut.steps,
+        seenScreenTips: persistedTips,
+      });
 
       const [db, slots] = await Promise.all([
         loadDatabases([new BundledSource()]),
@@ -382,6 +460,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career?.liveMatch || career.liveMatch.status !== "finished") return;
     const next = commitLiveMatchResult(career);
     set({ career: next, activeTab: "home" });
+    get().completeTutorialStep("playMatch");
 
     const slotId = get().activeSlotId;
     if (slotId) {
@@ -401,6 +480,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
     set({ career: setUserTactics(career, { ...current, formation }) });
+    get().completeTutorialStep("setTeam");
   },
 
   setMentality: (mentality) => {
@@ -409,12 +489,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
     set({ career: setUserTactics(career, { ...current, mentality }) });
+    get().completeTutorialStep("setTeam");
   },
 
   pickBestXI: () => {
     const career = get().career;
     if (!career) return;
     set({ career: pickBestUserXI(career), toast: "Picked your strongest available XI." });
+    get().completeTutorialStep("setTeam");
   },
 
   swapSquadPlayers: (playerAId, playerBId) => {
@@ -458,6 +540,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const career = get().career;
     if (!career) return;
     set({ career: scoutPlayer(career, playerId), toast: "Scout report completed." });
+    get().completeTutorialStep("makeTransfer");
   },
 
   toggleShortlistAction: (playerId) => {
@@ -475,6 +558,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = submitTransferOffer(career, params);
     set({ career: res.state, toast: res.message });
+    get().completeTutorialStep("makeTransfer");
     return { ok: res.ok, message: res.message };
   },
 
@@ -585,7 +669,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return { ok: res.ok, message: res.message };
   },
 
-  setShowDbEditor: (showDbEditor) => set({ showDbEditor }),
+  setShowDbEditor: (showDbEditor) => set({ showDbEditor, showHelp: false }),
+  setShowHelp: (showHelp) => set({ showHelp, showDbEditor: false }),
 
   applyCustomDatabase: async (dbFile) => {
     const source = {
@@ -609,7 +694,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   resetBaseDatabase: async () => {
     const db = await loadDatabases([new BundledSource()]);
-    // Re-export cleanly just to confirm structure
     exportDatabase(db);
     set({
       baseDatabase: db,
@@ -617,10 +701,61 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
-  setActiveTab: (activeTab) => set({ activeTab }),
+  completeTutorialStep: (step) => {
+    const cur = get().tutorialSteps;
+    if (cur[step]) return;
+    const nextSteps = { ...cur, [step]: true };
+    savePersistedTutorial({ dismissed: get().tutorialDismissed, steps: nextSteps });
+    set({ tutorialSteps: nextSteps });
+  },
+
+  skipTutorial: () => {
+    savePersistedTutorial({ dismissed: true, steps: get().tutorialSteps });
+    set({ tutorialDismissed: true });
+  },
+
+  replayTutorial: () => {
+    const fresh: TutorialSteps = {
+      setTeam: false,
+      playMatch: false,
+      makeTransfer: false,
+      checkFinances: false,
+    };
+    savePersistedTutorial({ dismissed: false, steps: fresh });
+    set({
+      tutorialDismissed: false,
+      tutorialSteps: fresh,
+      showHelp: false,
+      activeTab: "home",
+      toast: "Guided First Week restarted!",
+    });
+  },
+
+  dismissScreenTip: (tipKey) => {
+    const next = { ...get().seenScreenTips, [tipKey]: true };
+    savePersistedTips(next);
+    set({ seenScreenTips: next });
+  },
+
+  resetScreenTips: () => {
+    savePersistedTips({});
+    set({ seenScreenTips: {}, toast: "First-visit screen tips restored." });
+  },
+
+  setActiveTab: (activeTab) => {
+    set({ activeTab });
+    if (activeTab === "club" && get().clubSubTab === "finances") {
+      get().completeTutorialStep("checkFinances");
+    }
+  },
   setSquadSubTab: (squadSubTab) => set({ squadSubTab }),
   setLeagueSubTab: (leagueSubTab) => set({ leagueSubTab }),
-  setClubSubTab: (clubSubTab) => set({ clubSubTab }),
+  setClubSubTab: (clubSubTab) => {
+    set({ clubSubTab });
+    if (clubSubTab === "finances") {
+      get().completeTutorialStep("checkFinances");
+    }
+  },
   setSelectedPlayerId: (selectedPlayerId) => set({ selectedPlayerId }),
 
   toggleTheme: () => {

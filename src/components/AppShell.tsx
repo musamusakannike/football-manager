@@ -17,6 +17,8 @@ import { BoardHistoryScreen } from "./BoardHistoryScreen";
 import { LiveMatchScreen } from "./LiveMatchScreen";
 import { PlayerProfileModal } from "./PlayerProfileModal";
 import { DatabaseEditorScreen } from "./DatabaseEditorScreen";
+import { HelpScreen } from "./HelpScreen";
+import { ScreenTipBanner } from "./ScreenTipBanner";
 
 const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string }> = [
   { id: "home", label: "Home" },
@@ -40,6 +42,8 @@ export function AppShell() {
   const clubSubTab = useGameStore((s) => s.clubSubTab);
   const setClubSubTab = useGameStore((s) => s.setClubSubTab);
   const showDbEditor = useGameStore((s) => s.showDbEditor);
+  const showHelp = useGameStore((s) => s.showHelp);
+  const setShowHelp = useGameStore((s) => s.setShowHelp);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
   const toast = useGameStore((s) => s.toast);
@@ -83,6 +87,10 @@ export function AppShell() {
     return <DatabaseEditorScreen />;
   }
 
+  if (showHelp) {
+    return <HelpScreen />;
+  }
+
   if (!career) {
     return <StartScreen />;
   }
@@ -90,8 +98,26 @@ export function AppShell() {
   const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
   const inLiveMatch = Boolean(career.liveMatch);
 
+  const currentTipKey =
+    activeTab === "home"
+      ? "home"
+      : activeTab === "transfers"
+        ? "transfers"
+        : activeTab === "squad"
+          ? `squad_${squadSubTab}`
+          : activeTab === "league"
+            ? `league_${leagueSubTab}`
+            : `club_${clubSubTab}`;
+
   return (
     <div className="min-h-screen bg-slate-50 pb-20 text-slate-900 dark:bg-[#090d16] dark:text-slate-100 md:pb-8">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+      >
+        Skip to main content
+      </a>
+
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
@@ -124,8 +150,9 @@ export function AppShell() {
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? "page" : undefined}
                     onClick={() => setActiveTab(item.id)}
-                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       active
                         ? "bg-emerald-600 text-white"
                         : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -138,22 +165,33 @@ export function AppShell() {
             </nav>
           )}
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            {theme === "dark" ? "Light" : "Dark"}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowHelp(true)}
+              aria-label="Open Help and Glossary"
+              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Help
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-5">
+      <main id="main-content" className="mx-auto max-w-6xl space-y-4 px-4 py-5">
         {inLiveMatch ? (
           <LiveMatchScreen />
         ) : (
           <>
+            <ScreenTipBanner tipKey={currentTipKey} />
             {activeTab === "home" && <HomeScreen />}
             {activeTab === "squad" && (
               <div className="space-y-4">
@@ -259,6 +297,7 @@ export function AppShell() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`py-3 text-center text-xs font-semibold transition ${
                     active
@@ -281,6 +320,7 @@ export function AppShell() {
       {toast && (
         <div
           role="status"
+          aria-live="polite"
           className="fixed bottom-20 right-4 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-emerald-600 md:bottom-5"
         >
           {toast}

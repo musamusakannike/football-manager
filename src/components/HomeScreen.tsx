@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { computeLeagueTable, getNextActionSummary, isSeasonComplete } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { TermHint } from "./TermHint";
+import { GuidedFirstWeek } from "./GuidedFirstWeek";
 
 export function HomeScreen() {
   const career = useGameStore((s) => s.career);
@@ -54,6 +55,8 @@ export function HomeScreen() {
 
   return (
     <div className="space-y-5">
+      <GuidedFirstWeek />
+
       {/* Primary Continue Hero Card */}
       <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-md">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

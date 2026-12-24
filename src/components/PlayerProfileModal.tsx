@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   calculatePlayerOverall,
   getAgeOnDate,
@@ -40,6 +40,15 @@ export function PlayerProfileModal() {
   const [renewWage, setRenewWage] = useState(15000);
   const [renewYears, setRenewYears] = useState(3);
   const [confirmRelease, setConfirmRelease] = useState(false);
+
+  useEffect(() => {
+    if (!selectedPlayerId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedPlayerId(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedPlayerId, setSelectedPlayerId]);
 
   if (!career || !selectedPlayerId) return null;
 
