@@ -4,6 +4,7 @@ import { diffDays, needsAnswer, type NewsItem } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { formatDate } from "@/ui/readings";
 import { NewsIllustration } from "./assets/ProceduralAssets";
+import { TermHint } from "./TermHint";
 import { Button } from "./ui/Buttons";
 
 /** What happened, why it matters, and the answers with their trade-offs. */
@@ -14,6 +15,9 @@ export function StoryBody({ item, showText = true }: { item: NewsItem; showText?
   const today = useGameStore((s) => s.career?.currentDate);
   const open = needsAnswer(item);
   const daysLeft = open && item.expiresDate && today ? diffDays(today, item.expiresDate) : null;
+  const explain = ["Sharpness", "Fitness", "Morale"].filter((k) =>
+    item.choices?.some((c) => c.effect.toLowerCase().includes(k.toLowerCase())),
+  );
   const chosen = item.choices?.find((c) => c.id === item.chosenId);
 
   return (
@@ -39,6 +43,14 @@ export function StoryBody({ item, showText = true }: { item: NewsItem; showText?
             </button>
           ))}
         </div>
+      )}
+      {open && explain.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-4 text-xs text-[var(--muted)]">
+          What do these mean?
+          {explain.map((k) => (
+            <TermHint key={k} termKey={k} />
+          ))}
+        </p>
       )}
       {daysLeft !== null && daysLeft <= 7 && (
         <p className="text-xs text-[var(--muted)]">

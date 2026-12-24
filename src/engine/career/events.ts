@@ -420,7 +420,12 @@ function checkUnsettledPlayer(state: GameState, rng: SeededRng): GameState {
       );
     });
   if (!candidate || !rng.chance(0.75)) return state;
-  const days = state.playerStateById[candidate.id].daysSincePlayed;
+  const cs = state.playerStateById[candidate.id];
+  // Before a first appearance the counter includes days before the season, so do not quote it.
+  const wait =
+    cs.seasonStats.appearances === 0
+      ? "They have not played a minute this season"
+      : `It has been ${cs.daysSincePlayed} days since their last match`;
   return addStories(state, [
     story(state, "wants_games", {
       key: candidate.id,
@@ -428,7 +433,7 @@ function checkUnsettledPlayer(state: GameState, rng: SeededRng): GameState {
       priority: "story",
       playerId: candidate.id,
       headline: `${playerName(candidate)} wants to play`,
-      body: `It has been ${days} days without a match, and patience is running out. Unhappy players perform worse and attract bids.`,
+      body: `${wait}, and patience is running out. Unhappy players perform worse and attract bids.`,
       choices: [
         {
           id: "promise",

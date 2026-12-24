@@ -103,7 +103,10 @@ export function HomeScreen() {
     readiness.verdict === "fix"
       ? {
           value: "Needs changes",
-          note: `${readiness.unavailableInSquad.length} picked but unavailable`,
+          note:
+            readiness.unavailableInSquad.length === 1
+              ? `${playerName(readiness.unavailableInSquad[0])} is picked but can't play`
+              : `${readiness.unavailableInSquad.length} picked players can't play`,
           tone: "bad",
         }
       : readiness.verdict === "tired"
@@ -333,7 +336,7 @@ export function HomeScreen() {
                   })),
                   ...readiness.oneBookingAway.slice(0, 3).map((p) => ({
                     p,
-                    tag: `${YELLOWS_PER_BAN - 1} cards`,
+                    tag: `${YELLOWS_PER_BAN - 1} yellows`,
                     detail: "One more yellow card means a one-match ban.",
                     tone: "ok" as Tone,
                   })),

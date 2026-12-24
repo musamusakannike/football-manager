@@ -122,7 +122,10 @@ export function LeagueScreen() {
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 tabular-nums text-base font-black">{row.points}</span>
+                <span className="ml-auto shrink-0">
+                  <FormStrip form={row.form.slice(-3)} size="xs" />
+                </span>
+                <span className="w-7 shrink-0 text-right tabular-nums text-base font-black">{row.points}</span>
               </li>
             );
           })}

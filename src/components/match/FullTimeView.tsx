@@ -52,6 +52,10 @@ export function FullTimeView({
   const potmPerf = potm ? result.playerPerformances[potm.id] : undefined;
   const potmTeam = potmPerf?.clubId === session.home.clubId ? session.home : session.away;
   const goals = session.events.filter((e) => e.type === "goal" || e.type === "own_goal");
+  // Skipped matches still have a story: everything the reporters may ask about is listed here.
+  const incidents = session.events.filter(
+    (e) => e.type === "var_review" || e.type === "red_card" || e.type === "injury",
+  );
   const answered = session.pressQuestions.filter((q) => q.selectedTone).length;
 
   const ratings = Object.values(result.playerPerformances)
@@ -118,6 +122,16 @@ export function FullTimeView({
               {scorers("home")}
               {scorers("away")}
             </div>
+          )}
+          {incidents.length > 0 && (
+            <ul className="mx-auto mt-4 max-w-xl space-y-1 border-t border-[var(--border)] pt-3 text-[13px] leading-relaxed">
+              {incidents.map((e) => (
+                <li key={e.id}>
+                  <strong className="mr-1.5 tabular-nums">{e.minute}&apos;</strong>
+                  <span className="text-[var(--muted)]">{e.text}</span>
+                </li>
+              ))}
+            </ul>
           )}
           <div className="mt-5 flex flex-col items-center gap-2">
             <Button kind="primary" onClick={() => finishLiveMatch()} className="min-h-[52px] w-full text-sm sm:w-72">

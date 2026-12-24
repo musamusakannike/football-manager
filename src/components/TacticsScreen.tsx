@@ -53,7 +53,6 @@ export function TacticsScreen() {
   const tactics = normalizeTactics(rawTactics);
   const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
   const clubPrimary = userClub?.colors.primary ?? "#00E5A0";
-  const clubSecondary = userClub?.colors.secondary ?? "#FFFFFF";
 
   const formDef = FORMATIONS[tactics.formation];
   const slots = formDef.slots;
@@ -238,7 +237,7 @@ export function TacticsScreen() {
                       }`}
                       style={{
                         backgroundColor: idx === 0 ? "#FACC15" : clubPrimary,
-                        borderColor: injured ? "#F43F5E" : idx === 0 ? "#0B0E14" : clubSecondary,
+                        borderColor: injured || fit < 0.84 ? "#FF8FA3" : fit < 0.99 ? "#FBBF24" : "#00E5A0",
                         color: idx === 0 ? "#0B0E14" : "#FFFFFF",
                       }}
                     >
@@ -281,7 +280,7 @@ export function TacticsScreen() {
                 </ul>
               ) : (
                 <p className="mt-2 text-xs text-[var(--muted)]">
-                  Position colours: green is natural, yellow is a stretch, red is out of position.
+                  Ring and position label: green is natural, yellow is a stretch, red is out of position. The fill is your shirt colour.
                 </p>
               );
             })()}

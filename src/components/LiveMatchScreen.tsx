@@ -317,7 +317,7 @@ export function LiveMatchScreen() {
             {mainAction.label}
           </Button>
           {shown ? (
-            <Button onClick={endHighlight}>Skip move</Button>
+            <Button onClick={endHighlight}>Skip highlight</Button>
           ) : (
             !inShootout && (
               <div className="flex border border-[var(--border-strong)]" role="group" aria-label="Match speed">

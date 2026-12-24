@@ -110,13 +110,13 @@ export const TEAM_TALK_DEFINITIONS: Record<
   },
   motivate: {
     label: "Fire them up",
-    description: "The biggest lift in morale and a fast start.",
+    description: "Best for morale. A quick start too.",
     moraleDelta: 6,
     momentumDelta: 6,
   },
   demand: {
     label: "Demand more",
-    description: "The strongest start, with a smaller lift in morale.",
+    description: "Best for a flying start. Less morale.",
     moraleDelta: 4,
     momentumDelta: 8,
   },
@@ -518,7 +518,7 @@ export function generatePostMatchPress(
 
   const hasRed = userTeam.sentOffIds.length > 0 || oppTeam.sentOffIds.length > 0;
   const hasInjury = userTeam.injuredIds.length > 0;
-  const hasVar = session.events.some((e) => e.type === "var_review");
+  const varReview = session.events.find((e) => e.type === "var_review");
 
   const q1: PressQuestion = {
     id: "press_result",
@@ -570,11 +570,11 @@ export function generatePostMatchPress(
     ],
   };
 
-  const q3: PressQuestion = hasVar
+  const q3: PressQuestion = varReview
     ? {
         id: "press_incident",
         topic: "VAR & Officiating",
-        question: "The VAR review was a major talking point. What did you make of the referee's call?",
+        question: `The video review in the ${varReview.minute}${varReview.minute % 10 === 1 && varReview.minute !== 11 ? "st" : varReview.minute % 10 === 2 && varReview.minute !== 12 ? "nd" : varReview.minute % 10 === 3 && varReview.minute !== 13 ? "rd" : "th"} minute was a talking point. What did you make of the call?`,
         options: [
           { tone: "composed", label: "The officials have a tough job — we respect the call and move on.", moraleDelta: 1, boardDelta: 2 },
           { tone: "praise", label: "Our players handled the delay with real maturity.", moraleDelta: 2, boardDelta: 1 },

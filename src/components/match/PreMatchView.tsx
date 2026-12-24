@@ -139,7 +139,7 @@ export function PreMatchView({
                     }}
                     className="mt-2"
                   >
-                    {applied ? "Done, tactics changed" : "Do that"}
+                    {applied ? "Done, tactics changed" : "Use this advice"}
                   </Button>
                 )}
               </div>
