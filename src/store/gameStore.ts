@@ -9,22 +9,31 @@ import {
   applyMatchMentality,
   applyMatchSubstitution,
   commitLiveMatchResult,
+  createInitialTransferState,
   createNewCareer,
   createSaveEnvelope,
   exportSaveToJson,
   importSaveFromJson,
   loadDatabases,
   pickBestUserXI,
+  releasePlayer,
+  renewPlayerContract,
+  respondToIncomingOffer,
+  scoutPlayer,
   setUserTactics,
   stepMatchMinute,
+  submitTransferOffer,
+  toggleShortlist,
   type FormationId,
   type GameDatabase,
   type GameState,
   type Mentality,
   type SaveSlotMetadata,
+  type TransferDealType,
 } from "@/engine";
 
-export type MainTab = "home" | "squad" | "tactics" | "league" | "club";
+export type MainTab = "home" | "squad" | "transfers" | "league" | "club";
+export type SquadSubTab = "roster" | "tactics";
 export type ThemeMode = "light" | "dark";
 
 const storage = new IndexedDbSaveStorage();
@@ -39,6 +48,7 @@ interface GameStore {
   saveSlots: SaveSlotMetadata[];
 
   activeTab: MainTab;
+  squadSubTab: SquadSubTab;
   theme: ThemeMode;
   selectedPlayerId: string | null;
   toast: string | null;
@@ -65,7 +75,22 @@ interface GameStore {
   pickBestXI: () => void;
   swapSquadPlayers: (playerAId: string, playerBId: string) => void;
 
+  scoutPlayerAction: (playerId: string) => void;
+  toggleShortlistAction: (playerId: string) => void;
+  submitBidAction: (params: {
+    playerId: string;
+    type: TransferDealType;
+    feeEur: number;
+    proposedWageEur: number;
+    proposedYears: number;
+    loanWageSharePct?: number;
+  }) => { ok: boolean; message: string };
+  renewContractAction: (playerId: string, proposedWageEur: number, years: number) => { ok: boolean; message: string };
+  releasePlayerAction: (playerId: string) => { ok: boolean; message: string };
+  respondOfferAction: (offerId: string, accept: boolean) => { ok: boolean; message: string };
+
   setActiveTab: (tab: MainTab) => void;
+  setSquadSubTab: (sub: SquadSubTab) => void;
   setSelectedPlayerId: (playerId: string | null) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
@@ -82,6 +107,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveSlots: [],
 
   activeTab: "home",
+  squadSubTab: "roster",
   theme: "dark",
   selectedPlayerId: null,
   toast: null,
@@ -167,8 +193,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set({ toast: "Save slot could not be found." });
       return;
     }
+    const hydrated: GameState = {
+      ...envelope.state,
+      transfers: envelope.state.transfers ?? createInitialTransferState(envelope.state.database),
+    };
     set({
-      career: envelope.state,
+      career: hydrated,
       activeSlotId: slotId,
       activeTab: "home",
       selectedPlayerId: null,
@@ -366,7 +396,60 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ career: setUserTactics(career, { ...current, lineup, bench }) });
   },
 
+  scoutPlayerAction: (playerId) => {
+    const career = get().career;
+    if (!career) return;
+    set({ career: scoutPlayer(career, playerId), toast: "Scout report completed." });
+  },
+
+  toggleShortlistAction: (playerId) => {
+    const career = get().career;
+    if (!career) return;
+    const wasListed = career.transfers.shortlistPlayerIds.includes(playerId);
+    set({
+      career: toggleShortlist(career, playerId),
+      toast: wasListed ? "Removed from shortlist." : "Added to shortlist.",
+    });
+  },
+
+  submitBidAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = submitTransferOffer(career, params);
+    set({ career: res.state, toast: res.message });
+    return { ok: res.ok, message: res.message };
+  },
+
+  renewContractAction: (playerId, proposedWageEur, years) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = renewPlayerContract(career, playerId, proposedWageEur, years);
+    set({ career: res.state, toast: res.message });
+    return { ok: res.ok, message: res.message };
+  },
+
+  releasePlayerAction: (playerId) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = releasePlayer(career, playerId);
+    set({
+      career: res.state,
+      selectedPlayerId: res.ok ? null : get().selectedPlayerId,
+      toast: res.message,
+    });
+    return { ok: res.ok, message: res.message };
+  },
+
+  respondOfferAction: (offerId, accept) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = respondToIncomingOffer(career, offerId, accept);
+    set({ career: res.state, toast: res.message });
+    return { ok: res.ok, message: res.message };
+  },
+
   setActiveTab: (activeTab) => set({ activeTab }),
+  setSquadSubTab: (squadSubTab) => set({ squadSubTab }),
   setSelectedPlayerId: (selectedPlayerId) => set({ selectedPlayerId }),
 
   toggleTheme: () => {

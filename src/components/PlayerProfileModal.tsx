@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import {
   calculatePlayerOverall,
   getAgeOnDate,
   type CoreAttributeKey,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { TermHint } from "./TermHint";
 
 const ATTRIBUTE_GROUPS: ReadonlyArray<{
@@ -29,12 +31,24 @@ export function PlayerProfileModal() {
   const career = useGameStore((s) => s.career);
   const selectedPlayerId = useGameStore((s) => s.selectedPlayerId);
   const setSelectedPlayerId = useGameStore((s) => s.setSelectedPlayerId);
+  const renewContractAction = useGameStore((s) => s.renewContractAction);
+  const releasePlayerAction = useGameStore((s) => s.releasePlayerAction);
+  const scoutPlayerAction = useGameStore((s) => s.scoutPlayerAction);
+  const toggleShortlistAction = useGameStore((s) => s.toggleShortlistAction);
+
+  const [showRenew, setShowRenew] = useState(false);
+  const [renewWage, setRenewWage] = useState(15000);
+  const [renewYears, setRenewYears] = useState(3);
+  const [confirmRelease, setConfirmRelease] = useState(false);
 
   if (!career || !selectedPlayerId) return null;
 
   const player = career.database.players.find((p) => p.id === selectedPlayerId);
   if (!player) return null;
 
+  const isOwnPlayer = player.clubId === career.userClubId;
+  const isShortlisted = career.transfers.shortlistPlayerIds.includes(player.id);
+  const scoutReport = career.transfers.scoutReportsByPlayerId[player.id];
   const club = career.database.clubs.find((c) => c.id === player.clubId);
   const nation = career.database.nations.find((n) => n.id === player.nationId);
   const pState = career.playerStateById[player.id];
@@ -193,7 +207,125 @@ export function PlayerProfileModal() {
             ))}
           </div>
         )}
+
+        {/* Contract / Transfer Actions */}
+        <div className="mt-5 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+          {isOwnPlayer ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Contract Management
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenewWage(Math.round((player.contract?.weeklyWageEur ?? 10_000) * 1.1));
+                      setRenewYears(3);
+                      setShowRenew((v) => !v);
+                    }}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    {showRenew ? "Hide Renewal" : "Renew Contract"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRelease(true)}
+                    className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                  >
+                    Release Player
+                  </button>
+                </div>
+              </div>
+
+              {showRenew && (
+                <div className="flex flex-wrap items-end gap-2 pt-1 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-slate-500">New Weekly Wage (€)</label>
+                    <input
+                      type="number"
+                      min={1000}
+                      step={1000}
+                      value={renewWage}
+                      onChange={(e) => setRenewWage(Math.max(1000, Number(e.target.value)))}
+                      className="mt-1 w-32 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500">Years</label>
+                    <select
+                      value={renewYears}
+                      onChange={(e) => setRenewYears(Number(e.target.value))}
+                      className="mt-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {[1, 2, 3, 4, 5].map((y) => (
+                        <option key={y} value={y}>
+                          {y} yr{y > 1 ? "s" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = renewContractAction(player.id, renewWage, renewYears);
+                      if (res.ok) setShowRenew(false);
+                    }}
+                    className="rounded-lg bg-slate-900 px-3.5 py-1.5 font-bold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                  >
+                    Offer Contract
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <p className="font-bold uppercase tracking-wide text-slate-500">Scouting</p>
+                {scoutReport ? (
+                  <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                    Est. OVR {scoutReport.estimatedOvrMin}–{scoutReport.estimatedOvrMax} · POT{" "}
+                    {scoutReport.estimatedPotMin}–{scoutReport.estimatedPotMax} ·{" "}
+                    <strong className="uppercase">{scoutReport.recommendation}</strong> —{" "}
+                    {scoutReport.summary}
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-slate-500">No scout report yet.</p>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => scoutPlayerAction(player.id)}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  {scoutReport ? "Re-Scout" : "Scout"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleShortlistAction(player.id)}
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                >
+                  {isShortlisted ? "Remove from Shortlist" : "Add to Shortlist"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmRelease}
+        title="Release Player to Free Agency?"
+        message={`Release ${player.firstName} ${player.lastName} from your squad? This cannot be undone.`}
+        confirmLabel="Release Player"
+        destructive
+        onConfirm={() => {
+          setConfirmRelease(false);
+          releasePlayerAction(player.id);
+        }}
+        onCancel={() => setConfirmRelease(false)}
+      />
     </div>
   );
 }

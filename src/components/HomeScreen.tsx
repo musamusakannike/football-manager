@@ -9,6 +9,7 @@ export function HomeScreen() {
   const career = useGameStore((s) => s.career);
   const continueDay = useGameStore((s) => s.continueDay);
   const setActiveTab = useGameStore((s) => s.setActiveTab);
+  const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
 
   const summary = useMemo(() => (career ? getNextActionSummary(career) : null), [career]);
 
@@ -91,7 +92,10 @@ export function HomeScreen() {
 
         <button
           type="button"
-          onClick={() => setActiveTab("tactics")}
+          onClick={() => {
+            setSquadSubTab("tactics");
+            setActiveTab("squad");
+          }}
           className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-900/70"
         >
           <p className="text-xs text-slate-500 dark:text-slate-400">Formation</p>

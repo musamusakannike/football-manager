@@ -1,4 +1,5 @@
 import type { GameState } from "../game/types";
+import { createInitialTransferState } from "../transfers/transfers";
 import {
   CURRENT_SAVE_SCHEMA_VERSION,
   type SaveEnvelope,
@@ -78,6 +79,11 @@ export function importSaveFromJson(jsonText: string): SaveImportResult {
     return { ok: false, error: "Save state is incomplete or corrupted." };
   }
 
+  const hydratedState: GameState = {
+    ...raw.state,
+    transfers: raw.state.transfers ?? createInitialTransferState(raw.state.database),
+  };
+
   // Future schema migrations (v1 -> v2, etc.) plug in here sequentially
   const migrated: SaveEnvelope = {
     saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
@@ -85,7 +91,7 @@ export function importSaveFromJson(jsonText: string): SaveImportResult {
       ...raw.metadata,
       saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
     },
-    state: raw.state,
+    state: hydratedState,
   };
 
   return { ok: true, envelope: migrated };

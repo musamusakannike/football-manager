@@ -6,6 +6,7 @@ import { StartScreen } from "./StartScreen";
 import { HomeScreen } from "./HomeScreen";
 import { SquadScreen } from "./SquadScreen";
 import { TacticsScreen } from "./TacticsScreen";
+import { TransfersScreen } from "./TransfersScreen";
 import { LeagueScreen } from "./LeagueScreen";
 import { ClubScreen } from "./ClubScreen";
 import { LiveMatchScreen } from "./LiveMatchScreen";
@@ -14,7 +15,7 @@ import { PlayerProfileModal } from "./PlayerProfileModal";
 const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string }> = [
   { id: "home", label: "Home" },
   { id: "squad", label: "Squad" },
-  { id: "tactics", label: "Tactics" },
+  { id: "transfers", label: "Transfers" },
   { id: "league", label: "League" },
   { id: "club", label: "Club" },
 ];
@@ -26,6 +27,8 @@ export function AppShell() {
   const career = useGameStore((s) => s.career);
   const activeTab = useGameStore((s) => s.activeTab);
   const setActiveTab = useGameStore((s) => s.setActiveTab);
+  const squadSubTab = useGameStore((s) => s.squadSubTab);
+  const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
   const toast = useGameStore((s) => s.toast);
@@ -137,8 +140,36 @@ export function AppShell() {
         ) : (
           <>
             {activeTab === "home" && <HomeScreen />}
-            {activeTab === "squad" && <SquadScreen />}
-            {activeTab === "tactics" && <TacticsScreen />}
+            {activeTab === "squad" && (
+              <div className="space-y-4">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => setSquadSubTab("roster")}
+                    className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
+                      squadSubTab === "roster"
+                        ? "bg-emerald-600 text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                    }`}
+                  >
+                    Squad Roster
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSquadSubTab("tactics")}
+                    className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
+                      squadSubTab === "tactics"
+                        ? "bg-emerald-600 text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                    }`}
+                  >
+                    Tactics & Lineup
+                  </button>
+                </div>
+                {squadSubTab === "roster" ? <SquadScreen /> : <TacticsScreen />}
+              </div>
+            )}
+            {activeTab === "transfers" && <TransfersScreen />}
             {activeTab === "league" && <LeagueScreen />}
             {activeTab === "club" && <ClubScreen />}
           </>

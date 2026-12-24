@@ -3,6 +3,7 @@ import type { IsoDate } from "../core/calendar";
 import type { ClubTactics } from "../core/tactics";
 import type { Fixture } from "../league/schedule";
 import type { LiveMatchSession, MatchResult } from "../match/types";
+import type { TransferState } from "../transfers/types";
 
 export interface PlayerSeasonStats {
   appearances: number;
@@ -44,8 +45,9 @@ export interface GameState {
   fixtures: Fixture[];
   resultsByFixtureId: Record<string, MatchResult>;
   liveMatch: LiveMatchSession | null;
+  transfers: TransferState;
   news: NewsItem[];
-  /** Extensible bag for future phases (transfers, finances, cups, board, tutorials). */
+  /** Extensible bag for future phases (finances, cups, board, tutorials). */
   extensions: Record<string, unknown>;
 }
 

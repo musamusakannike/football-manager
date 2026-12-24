@@ -12,3 +12,5 @@ export * from "./saves/types";
 export * from "./saves/serialization";
 export * from "./saves/memoryStorage";
 export * from "./saves/indexedDbStorage";
+export * from "./transfers/types";
+export * from "./transfers/transfers";

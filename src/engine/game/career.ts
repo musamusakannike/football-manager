@@ -16,6 +16,10 @@ import {
   simulateFullMatch,
 } from "../match/simulator";
 import type { MatchResult } from "../match/types";
+import {
+  createInitialTransferState,
+  runDailyAiTransferActivity,
+} from "../transfers/transfers";
 import type {
   GameState,
   NewsItem,
@@ -136,6 +140,7 @@ export function createNewCareer(params: {
     fixtures,
     resultsByFixtureId: {},
     liveMatch: null,
+    transfers: createInitialTransferState(dbFile),
     news: [welcomeNews],
     extensions: {},
   };
@@ -404,7 +409,7 @@ export function advanceDay(
     return { ...fix, status: "completed" as const };
   });
 
-  return {
+  const advancedState: GameState = {
     ...state,
     currentDate: targetDate,
     fixtures: nextFixtures,
@@ -413,4 +418,6 @@ export function advanceDay(
     liveMatch,
     news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
   };
+
+  return !unplayedToday ? runDailyAiTransferActivity(advancedState) : advancedState;
 }
