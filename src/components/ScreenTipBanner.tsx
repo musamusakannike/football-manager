@@ -29,7 +29,7 @@ export function ScreenTipBanner({ tipKey }: ScreenTipBannerProps) {
       <button
         type="button"
         onClick={() => dismissScreenTip(tipKey)}
-        className="min-h-[38px] shrink-0 border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-[11px] font-bold uppercase hover:border-[var(--accent)]"
+        className="min-h-[44px] shrink-0 border border-[var(--border)] bg-[var(--surface-2)] px-3.5 font-mono text-[11px] font-bold uppercase hover:border-[var(--accent)]"
       >
         Got it
       </button>

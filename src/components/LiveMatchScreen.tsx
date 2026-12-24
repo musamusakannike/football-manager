@@ -398,9 +398,9 @@ export function LiveMatchScreen() {
           </div>
         </section>
 
-        <div className="grid gap-4 lg:grid-cols-12">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-12">
           {/* 2D Lineups Pitch */}
-          <div className="space-y-4 lg:col-span-7">
+          <div className="min-w-0 space-y-4 lg:col-span-7">
             <Pitch2D
               session={match}
               playersById={playersById}
@@ -412,7 +412,7 @@ export function LiveMatchScreen() {
           </div>
 
           {/* Opposition Report & Pre-Match Team Talk */}
-          <div className="space-y-4 lg:col-span-5">
+          <div className="min-w-0 space-y-4 lg:col-span-5">
             <section className="border border-[var(--border)] bg-[var(--surface)] p-4">
               <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
                 Opposition Scouting Report
@@ -554,8 +554,8 @@ export function LiveMatchScreen() {
         </section>
 
         {/* Shot Map + Momentum + Match Stats */}
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+          <div className="min-w-0 space-y-4 lg:col-span-7">
             <ShotMap
               shots={match.shots}
               homeName={match.home.shortName ?? match.home.clubName}
@@ -576,7 +576,7 @@ export function LiveMatchScreen() {
           </div>
 
           {/* Match Stats + Press Conference */}
-          <div className="space-y-4 lg:col-span-5">
+          <div className="min-w-0 space-y-4 lg:col-span-5">
             <section className="border border-[var(--border)] bg-[var(--surface)] p-4">
               <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
                 Match Telemetry
@@ -754,9 +754,9 @@ export function LiveMatchScreen() {
       : match.events;
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {/* Broadcast Scorebug */}
-      <section className="border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4">
+      <section className="min-w-0 border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             {/* Home */}
@@ -786,7 +786,7 @@ export function LiveMatchScreen() {
             type="button"
             onClick={toggleSound}
             aria-label={soundEnabled ? "Mute match audio" : "Enable match audio"}
-            className="min-h-[38px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider hover:border-[var(--accent)]"
+            className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider hover:border-[var(--accent)]"
           >
             SFX: {soundEnabled ? "ON" : "OFF"}
           </button>
@@ -794,11 +794,11 @@ export function LiveMatchScreen() {
       </section>
 
       {/* Main Split: Left = Sticky 2D Pitch + Controls + Momentum + Commentary | Right = Touchline Panel */}
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
         {/* Sticky Pitch & Broadcast Deck */}
-        <div className="space-y-3 lg:col-span-7">
+        <div className="min-w-0 space-y-3 lg:col-span-7">
           {/* Sticky wrapper on phones so pitch stays visible while managing touchline panel below! */}
-          <div className="sticky top-[57px] z-20 space-y-2 bg-[var(--background)] pb-1 lg:static lg:bg-transparent lg:pb-0">
+          <div className="sticky top-[57px] z-20 min-w-0 max-w-full space-y-2 bg-[var(--background)] pb-1 lg:static lg:bg-transparent lg:pb-0">
             <Pitch2D
               session={match}
               playersById={playersById}
@@ -810,8 +810,8 @@ export function LiveMatchScreen() {
             />
 
             {/* Short Live Commentary Ticker */}
-            <div className="flex items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
-              <p className="truncate font-medium">
+            <div className="flex min-w-0 items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+              <p className="min-w-0 flex-1 truncate font-medium">
                 {latestEvent ? (
                   <>
                     <span className="mr-1.5 font-mono font-bold text-[var(--accent)]">
@@ -829,7 +829,7 @@ export function LiveMatchScreen() {
                 <button
                   type="button"
                   onClick={handleSkipHighlight}
-                  className="shrink-0 border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 font-mono text-[10px] font-bold uppercase hover:border-[var(--accent)]"
+                  className="min-h-[36px] shrink-0 border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 font-mono text-[10px] font-bold uppercase hover:border-[var(--accent)]"
                 >
                   Skip
                 </button>
@@ -837,7 +837,7 @@ export function LiveMatchScreen() {
             </div>
 
             {/* Playback & Highlight Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 border border-[var(--border)] bg-[var(--surface)] p-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 border border-[var(--border)] bg-[var(--surface)] p-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {isHalfTime ? (
                   <button
@@ -1011,7 +1011,7 @@ export function LiveMatchScreen() {
           />
 
           {/* Compact Live Telemetry Strip */}
-          <div className="grid grid-cols-4 gap-px border border-[var(--border)] bg-[var(--border)] text-center font-mono text-xs">
+          <div className="grid grid-cols-2 gap-px border border-[var(--border)] bg-[var(--border)] text-center font-mono text-xs sm:grid-cols-4">
             {[
               { label: "POSS", h: `${match.home.stats.possessionPct}%`, a: `${match.away.stats.possessionPct}%` },
               { label: "SHOTS", h: `${match.home.stats.shots} (${match.home.stats.shotsOnTarget})`, a: `${match.away.stats.shots} (${match.away.stats.shotsOnTarget})` },
@@ -1028,7 +1028,7 @@ export function LiveMatchScreen() {
           </div>
 
           {/* Live Commentary Feed */}
-          <section className="border border-[var(--border)] bg-[var(--surface)] p-3">
+          <section className="min-w-0 border border-[var(--border)] bg-[var(--surface)] p-3">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
               <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
                 Match Feed ({filteredCommentary.length})
@@ -1039,7 +1039,7 @@ export function LiveMatchScreen() {
                     key={f}
                     type="button"
                     onClick={() => setCommentaryFilter(f)}
-                    className={`min-h-[32px] px-2.5 text-[10px] font-bold uppercase ${
+                    className={`min-h-[36px] px-2.5 text-[10px] font-bold uppercase ${
                       commentaryFilter === f
                         ? "bg-[var(--accent)] text-[#081012]"
                         : "bg-[var(--surface-2)] text-[var(--muted)]"
@@ -1066,7 +1066,7 @@ export function LiveMatchScreen() {
                   <span className="w-10 shrink-0 font-mono text-[11px] font-bold text-[var(--muted)] tabular-nums">
                     {ev.addedMinute ? `${ev.minute}+${ev.addedMinute}'` : `${ev.minute}'`}
                   </span>
-                  <span className="leading-relaxed">{ev.text}</span>
+                  <span className="min-w-0 flex-1 leading-relaxed">{ev.text}</span>
                 </li>
               ))}
             </ul>
@@ -1074,7 +1074,7 @@ export function LiveMatchScreen() {
         </div>
 
         {/* Right Column: Touchline Management Panel */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <TouchlinePanel
             session={match}
             userSide={userSide}

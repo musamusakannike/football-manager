@@ -502,11 +502,11 @@ export function Pitch2D({
   ]);
 
   return (
-    <div className="relative w-full overflow-hidden border border-[var(--border)] bg-[#0D1512]">
+    <div className="relative w-full max-w-full min-w-0 overflow-hidden border border-[var(--border)] bg-[#0D1512]">
       <canvas
         ref={canvasRef}
         aria-label={`2D football pitch showing ${session.home.clubName} versus ${session.away.clubName}`}
-        className={`block w-full ${compact ? "aspect-[16/10]" : "aspect-[760/470]"}`}
+        className={`block h-auto w-full max-w-full ${compact ? "aspect-[16/10]" : "aspect-[760/470]"}`}
       />
 
       {/* Broadcast Event Overlay (Goal / Card / Sub / VAR / Injury) */}

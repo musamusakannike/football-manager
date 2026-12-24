@@ -174,25 +174,27 @@ export function HomeScreen() {
             </p>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setClubSubTab("board");
-              setActiveTab("club");
-            }}
-            className="bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]"
-          >
+          <div className="bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]">
             <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
               <TermHint termKey="BoardConfidence" label="Board Mood" />
             </p>
-            <div className="mt-1 flex items-baseline gap-2">
-              <AnimatedNumber value={board.confidence} format={(v) => `${Math.round(v)}%`} className="font-mono text-xl font-black" />
-              <span className="text-[11px] font-bold text-[var(--accent)]">{boardMood}</span>
-            </div>
-            <div className="mt-1.5">
-              <HairlineMeter value={board.confidence} tone="auto" />
-            </div>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setClubSubTab("board");
+                setActiveTab("club");
+              }}
+              className="mt-1 block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              <div className="flex items-baseline gap-2">
+                <AnimatedNumber value={board.confidence} format={(v) => `${Math.round(v)}%`} className="font-mono text-xl font-black" />
+                <span className="text-[11px] font-bold text-[var(--accent)]">{boardMood}</span>
+              </div>
+              <div className="mt-1.5">
+                <HairlineMeter value={board.confidence} tone="auto" />
+              </div>
+            </button>
+          </div>
 
           <button
             type="button"
@@ -227,8 +229,8 @@ export function HomeScreen() {
       </Panel>
 
       {/* Main Hub Grid: Left (Injuries + Schedule) | Right (Manager Inbox) */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-5">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 lg:col-span-5">
           {/* Medical Room & Squad Readiness */}
           <Panel>
             <SectionBar
@@ -246,7 +248,7 @@ export function HomeScreen() {
                     setSquadSubTab("roster");
                     setActiveTab("squad");
                   }}
-                  className="font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
+                  className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
                 >
                   Squad
                 </button>
@@ -290,7 +292,7 @@ export function HomeScreen() {
                         key={player.id}
                         type="button"
                         onClick={() => setSelectedPlayerId(player.id)}
-                        className="border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 font-mono text-[10px] hover:border-amber-400"
+                        className="min-h-[36px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 font-mono text-[10px] hover:border-amber-400"
                       >
                         {player.lastName} <span className="text-amber-400">{fitness}%</span>
                       </button>
@@ -310,7 +312,7 @@ export function HomeScreen() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("league")}
-                  className="font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
+                  className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
                 >
                   Full Calendar
                 </button>
@@ -351,7 +353,7 @@ export function HomeScreen() {
         </div>
 
         {/* Manager Inbox */}
-        <Panel className="lg:col-span-7">
+        <Panel className="min-w-0 lg:col-span-7">
           <SectionBar
             eyebrow="Club Wire"
             title={`Inbox & Reports (${career.news.length})`}
@@ -363,7 +365,7 @@ export function HomeScreen() {
                   setClubSubTab("board");
                   setActiveTab("club");
                 }}
-                className="font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
+                className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
               >
                 Archive
               </button>

@@ -98,9 +98,9 @@ export function TouchlinePanel({
       : team.onPitchIds[1] ?? team.onPitchIds[0] ?? "";
 
   return (
-    <section className="flex flex-col border border-[var(--border)] bg-[var(--surface)]">
+    <section className="flex min-w-0 flex-col border border-[var(--border)] bg-[var(--surface)]">
       {/* Panel Header Tabs */}
-      <div className="grid grid-cols-4 border-b border-[var(--border)] bg-[var(--surface-2)]">
+      <div className="grid min-w-0 grid-cols-4 border-b border-[var(--border)] bg-[var(--surface-2)]">
         {(
           [
             { id: "tactics", label: "Tactics" },
@@ -126,7 +126,7 @@ export function TouchlinePanel({
                 setTab(item.id);
                 setFeedback(null);
               }}
-              className={`relative min-h-[44px] border-b-2 px-2 py-2.5 text-[11px] font-bold uppercase tracking-wider transition ${
+              className={`relative min-h-[44px] min-w-0 truncate border-b-2 px-1.5 py-2.5 text-[11px] font-bold uppercase tracking-wider transition ${
                 active
                   ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"
                   : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
@@ -160,7 +160,7 @@ export function TouchlinePanel({
       {tab === "tactics" && (
         <div className="space-y-3.5 p-3.5 text-xs">
           {/* Formation & Mentality */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Formation

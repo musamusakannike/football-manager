@@ -141,7 +141,7 @@ export function TacticsScreen() {
         {/* Interactive Pitch + Tactical Instructions Grid */}
         <div className="grid gap-4 p-4 lg:grid-cols-12">
           {/* Interactive 2D Drag-and-Drop Pitch Board */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <div
               className="relative aspect-[4/5] w-full overflow-hidden border border-[var(--border)] bg-[#145231] sm:aspect-[16/11]"
               aria-label="Interactive tactics pitch board"
@@ -175,9 +175,9 @@ export function TacticsScreen() {
                 const pid = tactics.lineup[idx];
                 const player = pid ? playersById.get(pid) : undefined;
                 const coord = coords[idx] ?? { x: 50, y: 50 };
-                // Map engine coords (x: 0 own goal -> 100 opp goal) to vertical board (top = attacking goal, bottom = own GK)
-                const leftPct = coord.y;
-                const topPct = 100 - coord.x;
+                // Map engine coords (x: 0 own goal -> 100 opp goal) to vertical board, clamped so GK/ST badges never clip
+                const leftPct = Math.max(10, Math.min(90, coord.y));
+                const topPct = Math.max(11, Math.min(86, 100 - coord.x));
                 const fit = player ? getPositionFit(player, slotPos) : 0;
                 const roleOvr = player ? calculatePlayerOverall(player, slotPos) : 0;
                 const ps = pid ? career.playerStateById[pid] : undefined;

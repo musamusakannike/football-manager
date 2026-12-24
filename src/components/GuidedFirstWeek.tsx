@@ -74,7 +74,7 @@ export function GuidedFirstWeek() {
         <button
           type="button"
           onClick={skipTutorial}
-          className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
+          className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3.5 text-xs font-bold hover:border-[var(--accent)]"
         >
           {allDone ? "Dismiss" : "Skip Guide"}
         </button>
@@ -101,7 +101,7 @@ export function GuidedFirstWeek() {
               <button
                 type="button"
                 onClick={item.onAction}
-                className="mt-2.5 min-h-[38px] self-start bg-[var(--accent)] px-3 text-[11px] font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
+                className="mt-2.5 min-h-[44px] self-start bg-[var(--accent)] px-3.5 text-[11px] font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
               >
                 {item.actionLabel}
               </button>

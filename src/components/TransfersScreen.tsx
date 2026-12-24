@@ -125,14 +125,32 @@ export function TransfersScreen() {
     }
   };
 
-  const renderPlayerList = (players: Player[]) => (
-    <Panel>
-      <ul className="divide-y divide-[var(--border)]">
-        {players.map((player) => {
-          const club = player.clubId ? clubsById.get(player.clubId) : null;
-          const age = getAgeOnDate(player.dateOfBirth, career.currentDate);
-          const report = career.transfers.scoutReportsByPlayerId[player.id];
-          const isShortlisted = career.transfers.shortlistPlayerIds.includes(player.id);
+  const renderPlayerList = (players: Player[]) =>
+    players.length === 0 ? (
+      <Panel className="p-6 text-center text-xs text-[var(--muted)]">
+        <p className="font-semibold text-[var(--foreground)]">No players match your current filters.</p>
+        <p className="mt-1">Try widening your maximum fee, clearing the search query, or unchecking Free Agents.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setQuery("");
+            setPosFilter("ALL");
+            setFreeAgentsOnly(false);
+            setMaxFeeM(150);
+          }}
+          className="mt-3 min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold text-[var(--foreground)] hover:border-[var(--accent)]"
+        >
+          Reset Filters
+        </button>
+      </Panel>
+    ) : (
+      <Panel>
+        <ul className="divide-y divide-[var(--border)]">
+          {players.map((player) => {
+            const club = player.clubId ? clubsById.get(player.clubId) : null;
+            const age = getAgeOnDate(player.dateOfBirth, career.currentDate);
+            const report = career.transfers.scoutReportsByPlayerId[player.id];
+            const isShortlisted = career.transfers.shortlistPlayerIds.includes(player.id);
           return (
             <li
               key={player.id}
