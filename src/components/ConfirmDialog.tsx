@@ -59,7 +59,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className={`min-h-[44px] px-4 text-xs font-extrabold uppercase ${
               destructive
-                ? "bg-rose-600 text-white hover:bg-rose-700"
+                ? "bg-[var(--danger)] text-white hover:bg-rose-700"
                 : "bg-[var(--accent)] text-[var(--accent-contrast)] hover:brightness-110"
             }`}
           >

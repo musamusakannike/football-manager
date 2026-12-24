@@ -8,6 +8,9 @@ import type { MatchResult } from "../match/types";
 import { createInitialClubOperations } from "../club/operations";
 import { createInitialTransferState } from "../transfers/transfers";
 import type { GameState, NewsItem, PlayerCareerState } from "../game/types";
+import { createInitialPlayerState, getResultWinnerSide, getUnavailablePlayerIds } from "../career/availability";
+import { createInitialPulse, type Celebration } from "../career/pulse";
+import { playShootout, orderPenaltyTakers, type ShootoutTeam } from "../match/shootout";
 import type {
   BoardExpectation,
   BoardState,
@@ -20,8 +23,9 @@ import type {
 } from "./types";
 
 const CUP_ROUND_OFFSETS_DAYS: Record<CupKind, readonly number[]> = {
-  domestic_cup: [72, 135, 198, 255], // Oct, Dec, Feb, Apr
-  continental: [86, 149, 212, 269], // Oct/Nov, Dec/Jan, Mar, May
+  // Always four days after a weekend league round, so a cup run means real midweek congestion.
+  domestic_cup: [74, 137, 200, 256], // Oct, Dec, Feb, Apr
+  continental: [88, 151, 214, 270], // Oct, Dec, Mar, Apr
 };
 
 function getRoundName(teamCount: number): string {
@@ -210,7 +214,26 @@ export function createInitialCompetitionsState(params: {
 }
 
 /**
- * Resolves completed cup ties (including penalty shootouts on draws)
+ * Cup ties are settled inside the match itself (extra time, then penalties). Only a result from
+ * a save made before that existed can still be level here, and it gets a real shootout too.
+ */
+function legacyShootout(state: GameState, tie: CupTie) {
+  const team = (clubId: string): ShootoutTeam => {
+    const lineup = state.tacticsByClubId[clubId]?.lineup ?? [];
+    const players = state.database.players.filter((p) => lineup.includes(p.id));
+    return {
+      takers: orderPenaltyTakers(players),
+      keeper: players.find((p) => p.positions.primary === "GK"),
+    };
+  };
+  return playShootout(
+    { home: team(tie.homeClubId), away: team(tie.awayClubId) },
+    createRng(`pens:${state.seed}:${tie.fixtureId}`),
+  );
+}
+
+/**
+ * Records the winners of completed cup ties
  * and schedules next knockout rounds or crowns cup champions.
  */
 export function progressCupsAfterResults(state: GameState): GameState {
@@ -221,6 +244,7 @@ export function progressCupsAfterResults(state: GameState): GameState {
   let nextFixtures = [...state.fixtures];
   let nextCash = state.clubOps.cashBalanceEur;
   let nextConfidence = state.competitions.board.confidence;
+  let celebration: Celebration | null = null;
   const newNews: NewsItem[] = [];
 
   const nextCups = state.competitions.cups.map((cup) => {
@@ -234,34 +258,20 @@ export function progressCupsAfterResults(state: GameState): GameState {
 
       cupMutated = true;
       changed = true;
-      let winnerClubId: string;
-      let decidedByPenalties = false;
+      const shootout =
+        result.shootout ?? (getResultWinnerSide(result) ? undefined : legacyShootout(state, tie));
+      const side = shootout?.winner ?? getResultWinnerSide(result);
+      const winnerClubId = side === "away" ? tie.awayClubId : tie.homeClubId;
 
-      if (result.homeGoals > result.awayGoals) {
-        winnerClubId = tie.homeClubId;
-      } else if (result.awayGoals > result.homeGoals) {
-        winnerClubId = tie.awayClubId;
-      } else {
-        decidedByPenalties = true;
-        const rng = createRng(`pens:${state.seed}:${tie.fixtureId}`);
-        winnerClubId = rng.chance(0.5) ? tie.homeClubId : tie.awayClubId;
-      }
-
-      if (tie.homeClubId === state.userClubId || tie.awayClubId === state.userClubId) {
-        const winnerName = clubsById.get(winnerClubId)?.name ?? winnerClubId;
-        if (decidedByPenalties) {
-          newNews.push({
-            id: `news_pens_${tie.fixtureId}`,
-            date: state.currentDate,
-            category: "match",
-            headline: `${winnerName} advance on penalties in ${cup.name}`,
-            body: `After finishing level at ${result.homeGoals}–${result.awayGoals}, ${winnerName} held their nerve in the penalty shootout.`,
-            read: false,
-          });
-        }
-      }
-
-      return { ...tie, winnerClubId, decidedByPenalties };
+      return {
+        ...tie,
+        winnerClubId,
+        decidedByPenalties: Boolean(shootout),
+        ...(result.extraTime ? { afterExtraTime: true } : {}),
+        ...(shootout
+          ? { penaltyScore: [shootout.homeScore, shootout.awayScore] as [number, number] }
+          : {}),
+      };
     });
 
     if (!cupMutated) return cup;
@@ -284,6 +294,12 @@ export function progressCupsAfterResults(state: GameState): GameState {
       if (championId === state.userClubId) {
         nextCash += prize;
         nextConfidence = Math.min(100, nextConfidence + 12);
+        celebration = {
+          id: `trophy_${cup.id}_${state.season}`,
+          kind: "trophy",
+          title: `${cup.name} winners!`,
+          detail: `Prize money: €${(prize / 1_000_000).toFixed(0)}M. Board confidence +12.`,
+        };
       }
 
       newNews.push({
@@ -313,6 +329,25 @@ export function progressCupsAfterResults(state: GameState): GameState {
       seasonStartDate,
       seed: state.seed,
     });
+    const userTie = draw.ties.find(
+      (t) => t.homeClubId === state.userClubId || t.awayClubId === state.userClubId,
+    );
+    if (userTie) {
+      const atHome = userTie.homeClubId === state.userClubId;
+      const oppName = clubsById.get(atHome ? userTie.awayClubId : userTie.homeClubId)?.name ?? "your opponent";
+      newNews.push({
+        id: `news_draw_${userTie.id}`,
+        date: state.currentDate,
+        category: "match",
+        kind: "cup_draw",
+        priority: "story",
+        headline: `${cup.name} draw: ${oppName} ${atHome ? "at home" : "away"}`,
+        body: `You are in the ${userTie.roundName.toLowerCase()}, on ${userTie.date}. It is a midweek match, so think about who needs rest around it.`,
+        effect: `Win the cup and the club earns €${cup.kind === "continental" ? 8 : 3}M.`,
+        read: false,
+        link: { label: "See the draw", target: "cups" },
+      });
+    }
     nextFixtures = [...nextFixtures, ...draw.fixtures].sort((a, b) =>
       a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id),
     );
@@ -341,6 +376,7 @@ export function progressCupsAfterResults(state: GameState): GameState {
       },
     },
     news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
+    pulse: celebration ? { ...state.pulse, celebration } : state.pulse,
   };
 }
 
@@ -349,13 +385,15 @@ export function progressCupsAfterResults(state: GameState): GameState {
  */
 export function updateBoardAfterUserMatch(state: GameState, result: MatchResult): GameState {
   const isHome = result.homeClubId === state.userClubId;
-  const goalsFor = isHome ? result.homeGoals : result.awayGoals;
-  const goalsAgainst = isHome ? result.awayGoals : result.homeGoals;
+  const winner = getResultWinnerSide(result);
+  const pledge = state.pulse?.pledge;
 
   let delta = 0;
-  if (goalsFor > goalsAgainst) delta = 4;
-  else if (goalsFor < goalsAgainst) delta = -3;
-  else delta = isHome ? 0 : 1;
+  if (winner === null) delta = isHome ? 0 : 1;
+  else if (winner === (isHome ? "home" : "away")) {
+    delta = pledge === "challenge" ? 5 : pledge === "patience" ? 3 : 4;
+  } else delta = pledge === "challenge" ? -5 : pledge === "patience" ? -2 : -3;
+  delta *= result.occasion?.moraleMultiplier ?? 1;
 
   const nextConfidence = Math.max(15, Math.min(100, state.competitions.board.confidence + delta));
   let jobOffers = [...state.competitions.board.jobOffers];
@@ -454,6 +492,7 @@ export function acceptJobOffer(
           jobOffers: [],
         },
       },
+      pulse: createInitialPulse(),
       news: [newsItem, ...state.news].slice(0, 100),
     },
     message: `You are now the manager of ${newClub.name}!`,
@@ -475,6 +514,36 @@ export function isSeasonComplete(state: GameState): boolean {
   );
   if (!remainingUserOrLeague) return true;
   return state.currentDate >= `${state.season + 1}-05-30`;
+}
+
+/** Clubs that swap places between neighbouring tiers. */
+const PROMOTION_PLACES = 3;
+
+/**
+ * The bottom three of each division trade places with the top three of the division below.
+ * The shipped database only has top divisions, so this matters for databases that add lower tiers.
+ */
+export function getPromotionMoves(state: GameState): Map<string, string> {
+  const moves = new Map<string, string>();
+  const tableOf = (leagueId: string) =>
+    computeLeagueTable(
+      state.database.clubs.filter((c) => c.leagueId === leagueId),
+      state.fixtures.filter((f) => f.competitionId === leagueId),
+      state.resultsByFixtureId,
+    );
+  for (const upper of state.database.leagues) {
+    const lower = state.database.leagues.find(
+      (l) => l.nationId === upper.nationId && l.tier === upper.tier + 1,
+    );
+    if (!lower) continue;
+    const top = tableOf(upper.id);
+    const below = tableOf(lower.id);
+    const n = Math.min(PROMOTION_PLACES, Math.floor(top.length / 4), Math.floor(below.length / 4));
+    if (n < 1) continue;
+    for (const row of top.slice(-n)) moves.set(row.clubId, lower.id);
+    for (const row of below.slice(0, n)) moves.set(row.clubId, upper.id);
+  }
+  return moves;
 }
 
 /**
@@ -529,6 +598,11 @@ export function rolloverSeason(state: GameState): GameState {
   };
 
   // 2. Return active loans to parent clubs & apply veteran retirement/decline
+  // Anyone whose contract talks were turned down walks away for nothing. All other expiring deals
+  // roll on, so a season never ends with half a squad vanishing without warning.
+  const leaving = new Set(state.pulse.leavingPlayerIds);
+  const departed: string[] = [];
+  const moves = getPromotionMoves(state);
   const loanMap = new Map(state.transfers.activeLoans.map((l) => [l.playerId, l.parentClubId]));
   const rng = createRng(`rollover:${state.seed}:${nextSeason}`);
 
@@ -541,6 +615,15 @@ export function rolloverSeason(state: GameState): GameState {
       clubId = null;
     }
 
+    if (clubId === state.userClubId && leaving.has(p.id)) {
+      clubId = null;
+      departed.push(p.displayName ?? `${p.firstName} ${p.lastName}`);
+    }
+    const contract =
+      p.contract && clubId && p.contract.expiresYear <= nextSeason
+        ? { ...p.contract, expiresYear: nextSeason + 1 + rng.int(0, 2) }
+        : p.contract;
+
     // Mild physical decline for players 33+
     let attributes = p.attributes;
     if (age >= 33 && attributes) {
@@ -552,32 +635,31 @@ export function rolloverSeason(state: GameState): GameState {
       };
     }
 
-    return { ...p, clubId, attributes };
+    return { ...p, clubId, attributes, contract };
   });
 
   const nextDb: DatabaseFile = {
     ...state.database,
+    clubs: state.database.clubs.map((c) =>
+      moves.has(c.id) ? { ...c, leagueId: moves.get(c.id)! } : c,
+    ),
     players: updatedPlayers,
   };
+  const nextUserLeagueId = moves.get(state.userClubId) ?? state.userLeagueId;
+  const nextUserLeague = nextDb.leagues.find((l) => l.id === nextUserLeagueId);
+  const promoted =
+    nextUserLeagueId !== state.userLeagueId && (nextUserLeague?.tier ?? 1) < (userLeague?.tier ?? 1);
+  const relegated = nextUserLeagueId !== state.userLeagueId && !promoted;
 
   // 3. Reset player career season stats & fitness
   const nextPlayerStates: Record<string, PlayerCareerState> = {};
   for (const p of updatedPlayers) {
-    nextPlayerStates[p.id] = {
-      fitness: 100,
+    nextPlayerStates[p.id] = createInitialPlayerState({
       morale: 74,
-      sharpness: 80,
-      injuryDays: 0,
-      seasonStats: {
-        appearances: 0,
-        goals: 0,
-        assists: 0,
-        cleanSheets: 0,
-        yellowCards: 0,
-        redCards: 0,
-        ratingSum: 0,
-      },
-    };
+      // Bans are served, not forgiven over the summer.
+      suspensionMatches: state.playerStateById[p.id]?.suspensionMatches ?? 0,
+      suspensionReason: state.playerStateById[p.id]?.suspensionReason,
+    });
   }
 
   // 4. Refresh tactics for every club
@@ -586,7 +668,9 @@ export function rolloverSeason(state: GameState): GameState {
     const squad = updatedPlayers.filter((p) => p.clubId === club.id);
     const cur = nextTactics[club.id];
     nextTactics[club.id] = pickBestXI(squad, cur?.formation ?? "4-3-3", {
+      ...cur,
       mentality: cur?.mentality ?? "balanced",
+      unavailablePlayerIds: getUnavailablePlayerIds(squad, nextPlayerStates),
     });
   }
 
@@ -610,7 +694,7 @@ export function rolloverSeason(state: GameState): GameState {
   const { competitions, cupFixtures } = createInitialCompetitionsState({
     db: nextDb,
     userClubId: state.userClubId,
-    userLeagueId: state.userLeagueId,
+    userLeagueId: nextUserLeagueId,
     season: nextSeason,
     seasonStartDate: nextStartDate,
     seed: state.seed + nextSeason,
@@ -631,7 +715,7 @@ export function rolloverSeason(state: GameState): GameState {
     date: nextStartDate,
     category: "board",
     headline: `Season ${nextSeason}/${nextSeason + 1} begins!`,
-    body: `Finished #${historyRecord.leaguePosition} last season (${trophiesWon.length > 0 ? `Won: ${trophiesWon.join(", ")}` : "No trophies"}). Received €${(finishBonus / 1_000_000).toFixed(1)}M in league prize money and welcomed a new youth intake.`,
+    body: `Finished #${historyRecord.leaguePosition} last season (${trophiesWon.length > 0 ? `Won: ${trophiesWon.join(", ")}` : "No trophies"}). Received €${(finishBonus / 1_000_000).toFixed(1)}M in league prize money and welcomed a new youth intake.${promoted ? ` You are up: welcome to the ${nextUserLeague?.name}.` : relegated ? ` You go down to the ${nextUserLeague?.name}.` : ""}${departed.length > 0 ? ` Left at the end of their contracts: ${departed.join(", ")}.` : ""}`,
     read: false,
   };
 
@@ -639,6 +723,7 @@ export function rolloverSeason(state: GameState): GameState {
     ...state,
     season: nextSeason,
     currentDate: nextStartDate,
+    userLeagueId: nextUserLeagueId,
     database: nextDb,
     tacticsByClubId: nextTactics,
     playerStateById: nextPlayerStates,
@@ -658,6 +743,18 @@ export function rolloverSeason(state: GameState): GameState {
       youthProspects: freshClubOps.youthProspects,
     },
     competitions,
+    pulse: {
+      ...createInitialPulse(),
+      pledge: state.pulse.pledge,
+      celebration: promoted
+        ? {
+            id: `promotion_${nextSeason}`,
+            kind: "promotion",
+            title: "Promoted!",
+            detail: `${userClub?.name} will play in the ${nextUserLeague?.name}.`,
+          }
+        : null,
+    },
     news: [rolloverNews, ...state.news].slice(0, 100),
   };
 }

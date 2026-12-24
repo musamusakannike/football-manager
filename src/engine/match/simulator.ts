@@ -12,7 +12,10 @@ import {
   type Mentality,
 } from "../core/tactics";
 import type { Fixture } from "../league/schedule";
+import { pickInjuryType } from "../career/injuries";
 import { runAiManagerForSide } from "./aiManager";
+import * as say from "./commentary";
+import { createShootout, orderPenaltyTakers, takeShootoutKick, type ShootoutTeam } from "./shootout";
 import {
   applyPatchToTactics,
   buildActiveShout,
@@ -33,6 +36,7 @@ import type {
   LiveTeamState,
   MatchEnvironment,
   MatchEvent,
+  MatchOccasion,
   MatchResult,
   MatchSide,
   PitchPoint,
@@ -139,8 +143,11 @@ function getAttr(
   // Booked players hold back slightly in tackles unless risking a second yellow
   const booked = (team.yellowCardsByPlayerId[player.id] ?? 0) >= 1;
   const bookedFactor = includeBookedPenalty && booked && (key === "tackling" || key === "marking") ? 0.9 : 1.0;
+  // A player short of matches is up to 4% less effective; regular starters gain a touch.
+  const sharpness = team.sharpnessByPlayerId?.[player.id];
+  const sharpnessFactor = sharpness === undefined ? 1.0 : 1 + (sharpness - 85) * 0.001;
 
-  return clamp((base + composureBump) * fatiguePenalty * moraleFactor * bookedFactor, 18, 99);
+  return clamp((base + composureBump) * fatiguePenalty * moraleFactor * bookedFactor * sharpnessFactor, 18, 99);
 }
 
 function ensurePlayerActions(team: LiveTeamState, playerId: string | undefined): PlayerMatchActions | null {
@@ -302,6 +309,8 @@ function buildLiveTeamState(
   rawTactics: ClubTactics,
   initialFitness: Readonly<Record<string, number>>,
   initialMorale: Readonly<Record<string, number>>,
+  initialSharpness?: Readonly<Record<string, number>>,
+  fragilePlayerIds?: ReadonlySet<string>,
 ): LiveTeamState {
   const tactics = normalizeTactics(rawTactics);
   const onPitchIds = [...tactics.lineup];
@@ -318,7 +327,12 @@ function buildLiveTeamState(
     actionsByPlayerId[id] = createEmptyPlayerActions();
   }
 
+  const matchday = [...onPitchIds, ...benchIds];
   return {
+    ...(initialSharpness
+      ? { sharpnessByPlayerId: Object.fromEntries(matchday.map((id) => [id, initialSharpness[id] ?? 80])) }
+      : {}),
+    ...(fragilePlayerIds ? { fragileIds: matchday.filter((id) => fragilePlayerIds.has(id)) } : {}),
     clubId: club.id,
     clubName: club.name,
     shortName: club.shortName,
@@ -509,6 +523,9 @@ export function createLiveMatch(params: {
   awayTactics: ClubTactics;
   initialFitness?: Readonly<Record<string, number>>;
   initialMorale?: Readonly<Record<string, number>>;
+  initialSharpness?: Readonly<Record<string, number>>;
+  fragilePlayerIds?: ReadonlySet<string>;
+  occasion?: MatchOccasion;
   userSide?: MatchSide | null;
   seed: string | number;
 }): LiveMatchSession {
@@ -518,6 +535,13 @@ export function createLiveMatch(params: {
   const firstHalfStoppage = rng.int(1, 3);
   const stoppageMinutes = rng.int(3, 5);
   const environment = createEnvironment(params.fixture, params.homeClub, rng);
+  if (params.occasion && params.occasion.moraleMultiplier > 1) {
+    // Big occasions sell out.
+    environment.attendance = Math.max(
+      environment.attendance,
+      Math.round((environment.capacity * 0.985) / 50) * 50,
+    );
+  }
 
   return {
     fixtureId: params.fixture.id,
@@ -526,11 +550,27 @@ export function createLiveMatch(params: {
     firstHalfStoppage,
     stoppageMinutes,
     status: "pre_match",
+    knockout: params.fixture.competitionType !== "league",
+    occasion: params.occasion,
     rngState: rng.getState(),
     homeGoals: 0,
     awayGoals: 0,
-    home: buildLiveTeamState(params.homeClub, params.homeTactics, initialFitness, initialMorale),
-    away: buildLiveTeamState(params.awayClub, params.awayTactics, initialFitness, initialMorale),
+    home: buildLiveTeamState(
+      params.homeClub,
+      params.homeTactics,
+      initialFitness,
+      initialMorale,
+      params.initialSharpness,
+      params.fragilePlayerIds,
+    ),
+    away: buildLiveTeamState(
+      params.awayClub,
+      params.awayTactics,
+      initialFitness,
+      initialMorale,
+      params.initialSharpness,
+      params.fragilePlayerIds,
+    ),
     events: [],
     shots: [],
     environment,
@@ -678,7 +718,11 @@ export function applyTacticalChange(
 
   updatedTeam.tactics = nextTactics;
 
-  if (session.status === "pre_match" || session.status === "halftime") {
+  if (
+    session.status === "pre_match" ||
+    session.status === "halftime" ||
+    session.status === "extra_time_break"
+  ) {
     // Immediate adaptation before kick-off or during half-time break
     updatedTeam.effectiveProfile = nextProfile;
     updatedTeam.activeTransition = null;
@@ -734,6 +778,9 @@ export function applyMatchSubstitution(
   if (session.status === "finished") {
     return { ok: false, reason: "Match has already finished." };
   }
+  if (session.status === "penalties") {
+    return { ok: false, reason: "No changes are allowed during a penalty shootout." };
+  }
   const team = session[side];
   if (team.substitutionsUsed >= team.maxSubstitutions) {
     return { ok: false, reason: `Maximum ${team.maxSubstitutions} substitutions already used.` };
@@ -751,7 +798,10 @@ export function applyMatchSubstitution(
   }
 
   // Real 3 in-play substitution window rule (half-time & pre-match are free; same-minute subs share 1 window)
-  const isFreeWindow = session.status === "halftime" || session.status === "pre_match";
+  const isFreeWindow =
+    session.status === "halftime" ||
+    session.status === "pre_match" ||
+    session.status === "extra_time_break";
   const sameWindow = !isFreeWindow && team.lastSubMinute === session.minute;
   const consumesWindow = !isFreeWindow && !sameWindow;
 
@@ -1008,7 +1058,7 @@ function resolveShot(params: {
           highlightLevel: "extended",
           sequence: steps,
           shotOutcome: "blocked",
-          text: `${formatPlayerName(blocker)} throws himself in the way to block ${formatPlayerName(shooter)}'s effort${cornerAwarded ? " for a corner" : ""}.`,
+          text: say.blocked({ minute, shooter, blocker, club: atkTeam.clubName, corner: cornerAwarded }),
         });
       }
 
@@ -1083,7 +1133,7 @@ function resolveShot(params: {
         highlightLevel: "key",
         sequence: steps,
         shotOutcome: "woodwork",
-        text: `WOODWORK! ${formatPlayerName(shooter)} rattles the ${rng.chance(0.5) ? "crossbar" : "post"} for ${atkTeam.clubName}!`,
+        text: say.woodwork({ minute, shooter, club: atkTeam.clubName, bar: rng.chance(0.5) }),
       });
 
       return {
@@ -1140,7 +1190,16 @@ function resolveShot(params: {
         text:
           situation === "penalty"
             ? `PENALTY MISSED! ${formatPlayerName(shooter)} drags it wide of the target!`
-            : `${formatPlayerName(shooter)} ${isHeader ? "heads" : "fires"} just ${rng.chance(0.5) ? "wide of the post" : "over the bar"} for ${atkTeam.clubName}.`,
+            : say.missed({
+                minute,
+                shooter,
+                assister,
+                club: atkTeam.clubName,
+                isHeader,
+                over: rng.chance(0.5),
+                xg,
+                situation,
+              }),
       });
     }
 
@@ -1274,15 +1333,6 @@ function resolveShot(params: {
       situation,
     });
 
-    const assistText =
-      assister && situation !== "penalty"
-        ? ` Assisted by ${formatPlayerName(assister)}.`
-        : situation === "penalty"
-          ? " Coolly dispatched from the spot."
-          : situation === "free_kick"
-            ? " A superb direct free kick!"
-            : "";
-
     events.push({
       id: `ev_goal_${minute}_${events.length}`,
       minute,
@@ -1296,7 +1346,19 @@ function resolveShot(params: {
       highlightLevel: "key",
       sequence: steps,
       shotOutcome: "goal",
-      text: `GOAL! ${formatPlayerName(shooter)} scores for ${atkTeam.clubName}!${assistText} (${homeClubName} ${homeGoals}–${awayGoals} ${awayClubName})`,
+      text: say.goal({
+        minute,
+        shooter,
+        assister,
+        club: atkTeam.clubName,
+        opponent: defTeam.clubName,
+        isHeader,
+        situation,
+        distance: dist,
+        goalsFor: attackingSide === "home" ? homeGoals : awayGoals,
+        goalsAgainst: attackingSide === "home" ? awayGoals : homeGoals,
+        scoreLine: `${homeClubName} ${homeGoals}–${awayGoals} ${awayClubName}`,
+      }),
     });
 
     return {
@@ -1374,7 +1436,17 @@ function resolveShot(params: {
       text:
         situation === "penalty"
           ? `PENALTY SAVED! ${formatPlayerName(keeper)} denies ${formatPlayerName(shooter)} from twelve yards!`
-          : `SAVE! ${formatPlayerName(keeper)} stops ${formatPlayerName(shooter)}'s ${isHeader ? "header" : "strike"}${cornerAwarded ? ", tipping it behind for a corner" : ""}.`,
+          : say.saved({
+              minute,
+              shooter,
+              assister,
+              keeper,
+              club: atkTeam.clubName,
+              isHeader,
+              corner: cornerAwarded,
+              xg,
+              situation,
+            }),
     });
   }
 
@@ -1394,15 +1466,18 @@ function resolveShot(params: {
 export function stepMatchMinute(
   session: LiveMatchSession,
   playersById: ReadonlyMap<string, Player>,
+  /** Skips the defensive copies. Only for a session nobody else holds, as in simulateFullMatch. */
+  owned = false,
 ): LiveMatchSession {
   if (session.status === "finished") return session;
+  if (session.status === "penalties") return stepShootout(session, playersById);
 
   const rng = createRng(session.rngState || hashString(session.fixtureId));
-  const events = [...session.events];
-  const shots = [...session.shots];
-  const assistantNotes = [...session.assistantNotes];
-  const home = cloneTeam(session.home);
-  const away = cloneTeam(session.away);
+  const events = owned ? session.events : [...session.events];
+  const shots = owned ? session.shots : [...session.shots];
+  const assistantNotes = owned ? session.assistantNotes : [...session.assistantNotes];
+  const home = owned ? session.home : cloneTeam(session.home);
+  const away = owned ? session.away : cloneTeam(session.away);
 
   let homeGoals = session.homeGoals;
   let awayGoals = session.awayGoals;
@@ -1427,7 +1502,7 @@ export function stepMatchMinute(
       type: "kickoff",
       coord: { x: 50, y: 50 },
       highlightLevel: "commentary",
-      text: `Kick-off at ${session.environment.stadiumName}! ${home.clubName} get us underway against ${away.clubName} (${session.environment.attendance.toLocaleString()} fans, ${session.environment.weather}).`,
+      text: say.kickoff({ home: home.clubName, away: away.clubName, env: session.environment, occasion: session.occasion }),
     });
   } else if (session.status === "halftime") {
     nextMinute = 46;
@@ -1465,6 +1540,38 @@ export function stepMatchMinute(
     } else {
       nextMinute = 45;
       nextAdded = session.addedMinute + 1;
+    }
+  } else if (session.status === "extra_time_break") {
+    nextMinute = 91;
+    nextAdded = 0;
+    nextStatus = "extra_time";
+    for (const team of [home, away]) {
+      for (const pid of team.onPitchIds) {
+        if (!team.sentOffIds.includes(pid) && !team.injuredIds.includes(pid)) {
+          team.fitnessByPlayerId[pid] = Math.min(100, round2((team.fitnessByPlayerId[pid] ?? 70) + 2));
+        }
+      }
+    }
+    events.push({
+      id: `ev_et1_${events.length}`,
+      minute: 91,
+      type: "kickoff",
+      coord: { x: 50, y: 50 },
+      highlightLevel: "commentary",
+      text: "Extra time is underway. Two halves of 15 minutes, and tired legs everywhere.",
+    });
+  } else if (session.status === "extra_time") {
+    nextMinute = session.minute + 1;
+    nextAdded = 0;
+    if (nextMinute === 106) {
+      events.push({
+        id: `ev_et2_${events.length}`,
+        minute: 106,
+        type: "kickoff",
+        coord: { x: 50, y: 50 },
+        highlightLevel: "commentary",
+        text: `The sides change ends. Fifteen minutes left: ${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName}.`,
+      });
     }
   } else {
     // second_half
@@ -1801,7 +1908,8 @@ export function stepMatchMinute(
           // Injury check on heavy tackle (~1.8% of fouls, higher if victim is tired)
           if (progressor) {
             const victimFit = atkTeam.fitnessByPlayerId[progressor.player.id] ?? 100;
-            const injuryProb = victimFit < 58 ? 0.036 : 0.015;
+            const fragile = atkTeam.fragileIds?.includes(progressor.player.id) ?? false;
+            const injuryProb = (victimFit < 58 ? 0.036 : 0.015) * (fragile ? 2 : 1);
             if (rng.chance(injuryProb) && !atkTeam.injuredIds.includes(progressor.player.id)) {
               const days = rng.int(6, 28);
               atkTeam.injuredIds.push(progressor.player.id);
@@ -1819,7 +1927,7 @@ export function stepMatchMinute(
                 playerId: progressor.player.id,
                 coord: foulCoord,
                 highlightLevel: "key",
-                text: `INJURY! ${formatPlayerName(progressor.player)} (${atkTeam.clubName}) goes down clutching a knock and cannot continue (est. ${days} days out).`,
+                text: `INJURY! ${formatPlayerName(progressor.player)} (${atkTeam.clubName}) stays down after the challenge. It looks like a ${pickInjuryType(days, progressor.player.id).label}, and the match is over for them.`,
               });
             }
           }
@@ -2131,7 +2239,7 @@ export function stepMatchMinute(
                 highlightLevel: "key",
                 sequence: ogSteps,
                 shotOutcome: "own_goal",
-                text: `OWN GOAL! ${formatPlayerName(blocker.player)} slices ${formatPlayerName(winger?.player)}'s cross into his own net! (${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName})`,
+                text: `OWN GOAL! ${formatPlayerName(blocker.player)} slices ${formatPlayerName(winger?.player)}'s cross into their own net! (${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName})`,
               });
               momentum = clamp(momentum + (atkSide === "home" ? 22 : -22), -100, 100);
               ballCoord = { x: 50, y: 50 };
@@ -2388,7 +2496,7 @@ export function stepMatchMinute(
               playerId: victim.player.id,
               coord: foulCoord,
               highlightLevel: "key",
-              text: `INJURY! ${formatPlayerName(victim.player)} (${victimTeam.clubName}) suffers a knock in a midfield challenge (est. ${days} days out).`,
+              text: `INJURY! ${formatPlayerName(victim.player)} (${victimTeam.clubName}) is hurt in a midfield collision. It looks like a ${pickInjuryType(days, victim.player.id).label}.`,
             });
           }
         }
@@ -2406,7 +2514,8 @@ export function stepMatchMinute(
       for (const pid of team.onPitchIds) {
         if (team.sentOffIds.includes(pid) || team.injuredIds.includes(pid)) continue;
         const fit = team.fitnessByPlayerId[pid] ?? 100;
-        if (fit < 55 && rng.chance(0.0025)) {
+        const strainLine = team.fragileIds?.includes(pid) ? 72 : 55;
+        if (fit < strainLine && rng.chance(0.0025)) {
           const days = rng.int(5, 21);
           team.injuredIds.push(pid);
           team.injuryDaysByPlayerId[pid] = days;
@@ -2420,7 +2529,7 @@ export function stepMatchMinute(
             playerId: pid,
             coord: toAbsoluteCoord(sideKey, 45, 50),
             highlightLevel: "key",
-            text: `INJURY! Exhausted ${formatPlayerName(playersById.get(pid))} (${team.clubName}) pulls up with a muscle strain (est. ${days} days out).`,
+            text: `INJURY! Exhausted ${formatPlayerName(playersById.get(pid))} (${team.clubName}) pulls up with nobody near. It looks like a ${pickInjuryType(days, pid).label}.`,
           });
           break;
         }
@@ -2446,6 +2555,50 @@ export function stepMatchMinute(
       highlightLevel: "key",
       text: `Half-time: ${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName}.`,
     });
+  } else if (
+    nextStatus === "second_half" &&
+    nextMinute === 90 &&
+    nextAdded >= stoppageMinutes &&
+    session.knockout &&
+    homeGoals === awayGoals
+  ) {
+    nextStatus = "extra_time_break";
+    // Competition rules: one extra substitution and one extra window in extra time.
+    for (const team of [home, away]) {
+      team.maxSubstitutions += 1;
+      team.maxSubWindows += 1;
+    }
+    events.push({
+      id: `ev_etb_${events.length}`,
+      minute: 90,
+      addedMinute: nextAdded || undefined,
+      type: "extra_time",
+      coord: { x: 50, y: 50 },
+      highlightLevel: "key",
+      text: `Level after 90 minutes: ${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName}. Somebody has to go through, so we play extra time.`,
+    });
+  } else if (nextStatus === "extra_time" && nextMinute === 120) {
+    if (homeGoals === awayGoals) {
+      nextStatus = "penalties";
+      events.push({
+        id: `ev_pens_${events.length}`,
+        minute: 120,
+        type: "extra_time",
+        coord: { x: 50, y: 50 },
+        highlightLevel: "key",
+        text: "Nothing to separate them after 120 minutes. It goes to penalties: five each, then sudden death.",
+      });
+    } else {
+      nextStatus = "finished";
+      events.push({
+        id: `ev_ft_${events.length}`,
+        minute: 120,
+        type: "fulltime",
+        coord: { x: 50, y: 50 },
+        highlightLevel: "key",
+        text: `It's over! ${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName} after extra time.`,
+      });
+    }
   } else if (nextStatus === "second_half" && nextMinute === 90 && nextAdded >= stoppageMinutes) {
     nextStatus = "finished";
     events.push({
@@ -2478,10 +2631,13 @@ export function stepMatchMinute(
     momentum: round1(momentum),
     momentumHistory,
     assistantNotes,
+    ...(nextStatus === "penalties" ? { shootout: createShootout(rng) } : {}),
   };
 
   // Run reactive AI manager for non-user sides (and both sides during quick-sim when userSide === null)
-  if (updatedSession.status !== "finished") {
+  if (updatedSession.status === "penalties") {
+    updatedSession = { ...updatedSession, rngState: rng.getState() };
+  } else if (updatedSession.status !== "finished") {
     const aiCallbacks = {
       applyTactics: applyTacticalChange,
       applySub: applyMatchSubstitution,
@@ -2503,16 +2659,127 @@ export function stepMatchMinute(
         assistantNotes: [asstNote, ...updatedSession.assistantNotes].slice(0, 12),
       };
     }
-  } else if (updatedSession.pressQuestions.length === 0) {
-    // Generate post-match press conference questions when finished
-    const finalized = finalizeLiveMatch(updatedSession);
-    updatedSession = {
-      ...updatedSession,
-      pressQuestions: generatePostMatchPress(updatedSession, playersById, finalized.potmPlayerId),
-    };
+  } else {
+    updatedSession = withPressQuestions(updatedSession, playersById);
   }
 
   return updatedSession;
+}
+
+function withPressQuestions(
+  session: LiveMatchSession,
+  playersById: ReadonlyMap<string, Player>,
+): LiveMatchSession {
+  if (session.pressQuestions.length > 0) return session;
+  // Reporters ask about the manager's own best player, even when an opponent was player of the match.
+  const userClubId = session[session.userSide ?? "home"].clubId;
+  const best = Object.values(finalizeLiveMatch(session).playerPerformances)
+    .filter((p) => p.clubId === userClubId)
+    .sort((x, y) => y.rating - x.rating)[0];
+  return { ...session, pressQuestions: generatePostMatchPress(session, playersById, best?.playerId) };
+}
+
+function shootoutTeam(team: LiveTeamState, playersById: ReadonlyMap<string, Player>): ShootoutTeam {
+  return {
+    takers: orderPenaltyTakers(getActivePlayers(team, playersById).map((a) => a.player)),
+    keeper: getGoalkeeper(team, playersById),
+  };
+}
+
+/** One step of a shootout is one kick, so it can be watched or skipped like any other minute. */
+function stepShootout(
+  session: LiveMatchSession,
+  playersById: ReadonlyMap<string, Player>,
+): LiveMatchSession {
+  const rng = createRng(session.rngState || hashString(session.fixtureId));
+  const before = session.shootout ?? createShootout(rng);
+  const shootout = takeShootoutKick(
+    before,
+    { home: shootoutTeam(session.home, playersById), away: shootoutTeam(session.away, playersById) },
+    rng,
+  );
+  const kick = shootout.kicks[shootout.kicks.length - 1];
+  const taker = kick.playerId ? playersById.get(kick.playerId) : undefined;
+  const keeper = kick.keeperId ? playersById.get(kick.keeperId) : undefined;
+  // Every kick goes to the same end, as in a real shootout.
+  const spot = toAbsoluteCoord("home", 88.5, 50);
+  const aimY = rng.chance(0.5) ? 46.5 : 53.5;
+  const target =
+    kick.outcome === "missed"
+      ? toAbsoluteCoord("home", 99, rng.chance(0.5) ? 40 : 60)
+      : toAbsoluteCoord("home", kick.outcome === "saved" ? 97 : 99, aimY);
+  const score = `${shootout.homeScore}–${shootout.awayScore}`;
+
+  const events: MatchEvent[] = [
+    ...session.events,
+    {
+      id: `ev_so_${shootout.kicks.length}_${session.events.length}`,
+      minute: 120,
+      type: "shootout_kick",
+      side: kick.side,
+      playerId: kick.playerId,
+      secondaryPlayerId: kick.keeperId,
+      coord: spot,
+      highlightLevel: "key",
+      shotOutcome: kick.outcome === "scored" ? "goal" : kick.outcome === "saved" ? "saved" : "wide",
+      sequence: [
+        {
+          action: "penalty",
+          side: kick.side,
+          playerId: kick.playerId,
+          from: spot,
+          to: target,
+          durationMs: 620,
+          label: `${formatShortPlayerName(taker)} steps up`,
+        },
+        {
+          action: kick.outcome === "scored" ? "goal" : kick.outcome === "saved" ? "save" : "clearance",
+          side: kick.outcome === "saved" ? (kick.side === "home" ? "away" : "home") : kick.side,
+          playerId: kick.outcome === "saved" ? kick.keeperId : kick.playerId,
+          from: target,
+          to: target,
+          durationMs: 700,
+          label:
+            kick.outcome === "scored"
+              ? "SCORED"
+              : kick.outcome === "saved"
+                ? `SAVED by ${formatShortPlayerName(keeper)}`
+                : "MISSED",
+        },
+      ],
+      text: say.shootoutKick({ kick, taker, keeper, club: session[kick.side].clubName, score, n: shootout.kicks.length }),
+    },
+  ];
+
+  const next: LiveMatchSession = {
+    ...session,
+    rngState: rng.getState(),
+    shootout,
+    events,
+    ballCoord: target,
+    possessionSide: kick.side,
+  };
+  if (!shootout.winner) return next;
+
+  const winner = session[shootout.winner].clubName;
+  return withPressQuestions(
+    {
+      ...next,
+      status: "finished",
+      events: [
+        ...events,
+        {
+          id: `ev_ft_${events.length}`,
+          minute: 120,
+          type: "fulltime",
+          coord: { x: 50, y: 50 },
+          highlightLevel: "key",
+          text: `${winner} win the shootout ${Math.max(shootout.homeScore, shootout.awayScore)}–${Math.min(shootout.homeScore, shootout.awayScore)}!`,
+        },
+      ],
+    },
+    playersById,
+  );
 }
 
 /**
@@ -2525,12 +2792,16 @@ export function advanceMatchToMinute(
   playersById: ReadonlyMap<string, Player>,
 ): LiveMatchSession {
   let current = session;
-  const startedAtHalftime = session.status === "halftime";
+  const isBreak = (s: LiveMatchSession) => s.status === "halftime" || s.status === "extra_time_break";
 
   while (current.status !== "finished") {
     // Stop cleanly once half-time is reached (unless caller specifically started from halftime to begin 2nd half)
-    if (current.status === "halftime" && (!startedAtHalftime || current !== session)) {
+    if (isBreak(current) && current !== session) {
       break;
+    }
+    // A shootout is taken one kick per call.
+    if (current.status === "penalties") {
+      return current === session ? stepMatchMinute(current, playersById) : current;
     }
 
     const reachedTarget =
@@ -2640,6 +2911,9 @@ export function finalizeLiveMatch(session: LiveMatchSession): MatchResult {
     environment: session.environment,
     pressMoraleDelta: session.pressMoraleDelta,
     pressBoardDelta: session.pressBoardDelta,
+    ...(session.minute > 90 ? { extraTime: true } : {}),
+    ...(session.shootout ? { shootout: session.shootout } : {}),
+    ...(session.occasion ? { occasion: session.occasion } : {}),
   };
 }
 
@@ -2656,6 +2930,9 @@ export function simulateFullMatch(params: {
   playersById: ReadonlyMap<string, Player>;
   initialFitness?: Readonly<Record<string, number>>;
   initialMorale?: Readonly<Record<string, number>>;
+  initialSharpness?: Readonly<Record<string, number>>;
+  fragilePlayerIds?: ReadonlySet<string>;
+  occasion?: MatchOccasion;
   seed: string | number;
 }): MatchResult {
   let session = createLiveMatch({
@@ -2666,12 +2943,16 @@ export function simulateFullMatch(params: {
     awayTactics: params.awayTactics,
     initialFitness: params.initialFitness,
     initialMorale: params.initialMorale,
+    initialSharpness: params.initialSharpness,
+    fragilePlayerIds: params.fragilePlayerIds,
+    occasion: params.occasion,
     userSide: null,
     seed: params.seed,
   });
 
+  session = { ...session, home: cloneTeam(session.home), away: cloneTeam(session.away) };
   while (session.status !== "finished") {
-    session = stepMatchMinute(session, params.playersById);
+    session = stepMatchMinute(session, params.playersById, true);
   }
 
   return finalizeLiveMatch(session);

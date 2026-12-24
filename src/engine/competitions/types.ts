@@ -13,6 +13,9 @@ export interface CupTie {
   fixtureId: string;
   winnerClubId?: string;
   decidedByPenalties?: boolean;
+  afterExtraTime?: boolean;
+  /** Shootout score as [home, away], when there was one. */
+  penaltyScore?: [number, number];
 }
 
 export interface CupCompetition {

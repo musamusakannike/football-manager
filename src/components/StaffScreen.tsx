@@ -13,6 +13,14 @@ const ROLE_LABELS: Record<string, string> = {
   youth_coach: "Youth Coach",
 };
 
+const ROLE_EFFECTS: Record<string, string> = {
+  assistant: "Players outside the team stay sharper.",
+  coach: "Players improve faster in training.",
+  scout: "Scout reports are more precise.",
+  physio: "Tired legs recover faster.",
+  youth_coach: "Better young players every summer.",
+};
+
 export function StaffScreen() {
   const career = useGameStore((s) => s.career);
   const hireStaffAction = useGameStore((s) => s.hireStaffAction);
@@ -26,9 +34,8 @@ export function StaffScreen() {
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel>
         <SectionBar
-          eyebrow="Technical Team"
-          title={`Backroom Staff (${ops.staff.length}/5)`}
-          subtitle="Hiring a specialist in an occupied role replaces the current holder."
+          title={`Your staff (${ops.staff.length} of 5)`}
+          subtitle="One person per job. Hiring someone new replaces whoever has it now."
         />
         <div className="p-4 text-xs">
           {ops.staff.length === 0 ? (
@@ -39,17 +46,17 @@ export function StaffScreen() {
                 <li key={st.id} className="flex items-center justify-between gap-2 p-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{st.name}</p>
-                    <p className="font-mono text-[11px] font-bold text-[var(--accent)]">
-                      {ROLE_LABELS[st.role] ?? st.role} · RTG {st.rating}
+                    <p className="text-[11px] font-bold text-[var(--accent)]">
+                      {ROLE_LABELS[st.role] ?? st.role}, rated {st.rating}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                      {st.specialty} · €{st.weeklyWageEur.toLocaleString()}/wk
+                      {ROLE_EFFECTS[st.role] ?? st.specialty} €{st.weeklyWageEur.toLocaleString()} a week.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setFireTargetId(st.id)}
-                    className="min-h-[44px] shrink-0 border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
+                    className="min-h-[44px] shrink-0 border border-[var(--danger)]/50 px-3 text-xs font-bold text-[var(--danger)] hover:bg-[var(--danger)]/10"
                   >
                     Release
                   </button>
@@ -62,9 +69,8 @@ export function StaffScreen() {
 
       <Panel>
         <SectionBar
-          eyebrow="Recruitment"
-          title="Staff Market"
-          subtitle="Upgrade coaches, physios, scouts, and youth specialists."
+          title="People you can hire"
+          subtitle="A higher rating does the job better and costs more each week."
         />
         <div className="p-4 text-xs">
           <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
@@ -72,17 +78,17 @@ export function StaffScreen() {
               <li key={st.id} className="flex items-center justify-between gap-2 p-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{st.name}</p>
-                  <p className="font-mono text-[11px] font-semibold text-[var(--foreground)]">
-                    {ROLE_LABELS[st.role] ?? st.role} · RTG {st.rating}
+                  <p className="text-[11px] font-semibold text-[var(--foreground)]">
+                    {ROLE_LABELS[st.role] ?? st.role}, rated {st.rating}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                    {st.specialty} · €{st.weeklyWageEur.toLocaleString()}/wk
+                    {ROLE_EFFECTS[st.role] ?? st.specialty} €{st.weeklyWageEur.toLocaleString()} a week.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => hireStaffAction(st.id)}
-                  className="min-h-[44px] shrink-0 bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
+                  className="min-h-[44px] shrink-0 bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-contrast)] hover:brightness-110"
                 >
                   Hire
                 </button>
@@ -94,8 +100,8 @@ export function StaffScreen() {
 
       <ConfirmDialog
         open={Boolean(fireTargetId)}
-        title="Release Staff Member?"
-        message="This removes the staff member from your backroom team immediately."
+        title="Let this person go?"
+        message="They leave today, and you lose their help until you hire a replacement."
         confirmLabel="Release"
         destructive
         onConfirm={() => {

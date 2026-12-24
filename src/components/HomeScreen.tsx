@@ -1,394 +1,423 @@
 "use client";
 
-import { useMemo } from "react";
-import { computeLeagueTable, getNextActionSummary, isSeasonComplete } from "@/engine";
+import { useMemo, useState } from "react";
+import {
+  diffDays,
+  getManagerFocus,
+  getMatchOccasion,
+  getNextActionSummary,
+  getOpponent,
+  getPlayerAvailability,
+  getSquadReadiness,
+  getUserFixture,
+  getUserLeagueTable,
+  isSeasonComplete,
+  needsAnswer,
+  ordinal,
+  playerName,
+  YELLOWS_PER_BAN,
+  type Club,
+} from "@/engine";
 import { useGameStore } from "@/store/gameStore";
-import { ClubCrest, NewsIllustration, StadiumBackdrop } from "./assets/ProceduralAssets";
-import { AnimatedNumber, FormStrip, HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
-import { ArrowRightIcon, MedicalIcon } from "./ui/Icons";
-import { TermHint } from "./TermHint";
-import { GuidedFirstWeek } from "./GuidedFirstWeek";
+import { daysAway, formatDate, readBoard, TONE_TEXT, type Tone } from "@/ui/readings";
+import { ClubCrest, StadiumBackdrop } from "./assets/ProceduralAssets";
+import { FormStrip, Panel, SectionBar } from "./ui/BroadcastPrimitives";
+import { Button } from "./ui/Buttons";
+import { ArrowRightIcon } from "./ui/Icons";
+import { GUIDE_ORDER, GuidedFirstWeek } from "./GuidedFirstWeek";
+import { StoryBody, StoryRow } from "./StoryCard";
 
-function formatCash(eur: number): string {
-  const sign = eur < 0 ? "-" : "";
-  const abs = Math.abs(eur);
-  if (abs >= 1_000_000) return `${sign}€${(abs / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${sign}€${Math.round(abs / 1_000)}K`;
-  return `${sign}€${abs}`;
+const INBOX_PAGE = 6;
+
+function Crest({ club, size }: { club: Club; size: number }) {
+  return (
+    <ClubCrest
+      clubId={club.id}
+      shortName={club.shortName}
+      primary={club.colors.primary}
+      secondary={club.colors.secondary}
+      reputation={club.reputation}
+      size={size}
+    />
+  );
 }
 
 export function HomeScreen() {
   const career = useGameStore((s) => s.career);
+  const isAdvancing = useGameStore((s) => s.isAdvancing);
   const continueDay = useGameStore((s) => s.continueDay);
+  const continueOneDay = useGameStore((s) => s.continueOneDay);
   const rolloverSeasonAction = useGameStore((s) => s.rolloverSeasonAction);
-  const setActiveTab = useGameStore((s) => s.setActiveTab);
-  const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
-  const setClubSubTab = useGameStore((s) => s.setClubSubTab);
+  const openTarget = useGameStore((s) => s.openTarget);
+  const readStory = useGameStore((s) => s.readStory);
   const setSelectedPlayerId = useGameStore((s) => s.setSelectedPlayerId);
-
-  const summary = useMemo(() => (career ? getNextActionSummary(career) : null), [career]);
-  const seasonDone = useMemo(() => (career ? isSeasonComplete(career) : false), [career]);
-
-  const clubsById = useMemo(
-    () => new Map((career?.database.clubs ?? []).map((c) => [c.id, c])),
-    [career],
+  const guideActive = useGameStore(
+    (s) => !s.tutorialDismissed && GUIDE_ORDER.some((g) => !s.tutorialSteps[g.key]),
   );
 
-  const userTableRow = useMemo(() => {
+  const [openStoryId, setOpenStoryId] = useState<string | null>(null);
+  const [inboxCount, setInboxCount] = useState(INBOX_PAGE);
+
+  const view = useMemo(() => {
     if (!career) return null;
-    const clubs = career.database.clubs.filter((c) => c.leagueId === career.userLeagueId);
-    const fixtures = career.fixtures.filter((f) => f.competitionId === career.userLeagueId);
-    const table = computeLeagueTable(clubs, fixtures, career.resultsByFixtureId);
-    return table.find((r) => r.clubId === career.userClubId) ?? null;
+    const table = getUserLeagueTable(career);
+    const fixture = getUserFixture(career);
+    return {
+      table,
+      row: table.find((r) => r.clubId === career.userClubId),
+      fixture,
+      opponent: fixture ? getOpponent(career, fixture) : undefined,
+      occasion: fixture ? getMatchOccasion(career, fixture, table) : undefined,
+      summary: getNextActionSummary(career),
+      seasonDone: isSeasonComplete(career),
+      readiness: getSquadReadiness(career),
+      focus: getManagerFocus(career),
+      upcoming: career.fixtures
+        .filter(
+          (f) =>
+            f.status === "scheduled" &&
+            (f.homeClubId === career.userClubId || f.awayClubId === career.userClubId),
+        )
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(1, 4),
+    };
   }, [career]);
 
-  const upcomingFixtures = useMemo(() => {
-    if (!career) return [];
-    return career.fixtures
-      .filter(
-        (f) =>
-          f.status === "scheduled" &&
-          (f.homeClubId === career.userClubId || f.awayClubId === career.userClubId),
-      )
-      .slice(0, 4)
-      .map((f) => {
-        const isHome = f.homeClubId === career.userClubId;
-        const opp = clubsById.get(isHome ? f.awayClubId : f.homeClubId);
-        return {
-          ...f,
-          isHome,
-          opponent: opp,
-        };
-      });
-  }, [career, clubsById]);
+  if (!career || !view) return null;
+  const { table, row, fixture, opponent, occasion, summary, seasonDone, readiness, focus } = view;
 
-  const medicalList = useMemo(() => {
-    if (!career) return { injured: [], fatigued: [] };
-    const squad = career.database.players.filter((p) => p.clubId === career.userClubId);
-    const injured = squad
-      .filter((p) => (career.playerStateById[p.id]?.injuryDays ?? 0) > 0)
-      .map((p) => ({
-        player: p,
-        days: career.playerStateById[p.id]?.injuryDays ?? 0,
-      }))
-      .sort((a, b) => b.days - a.days);
-
-    const fatigued = squad
-      .filter(
-        (p) =>
-          (career.playerStateById[p.id]?.injuryDays ?? 0) === 0 &&
-          (career.playerStateById[p.id]?.fitness ?? 100) < 72,
-      )
-      .map((p) => ({
-        player: p,
-        fitness: Math.round(career.playerStateById[p.id]?.fitness ?? 100),
-      }))
-      .sort((a, b) => a.fitness - b.fitness)
-      .slice(0, 4);
-
-    return { injured, fatigued };
-  }, [career]);
-
-  if (!career || !summary) return null;
-
-  const userClub = clubsById.get(career.userClubId);
-  const userLeague = career.database.leagues.find((l) => l.id === career.userLeagueId);
-  const tactics = career.tacticsByClubId[career.userClubId];
-  const nextFixture = upcomingFixtures[0];
-  const nextOpp = nextFixture?.opponent;
+  const club = career.database.clubs.find((c) => c.id === career.userClubId);
+  if (!club) return null;
+  const clubsById = new Map(career.database.clubs.map((c) => [c.id, c]));
   const board = career.competitions.board;
-  const boardMood =
-    board.confidence >= 80
-      ? "Delighted"
-      : board.confidence >= 65
-        ? "Pleased"
-        : board.confidence >= 45
-          ? "Cautious"
-          : "Under Pressure";
+  const mood = readBoard(board.confidence);
+  const isHome = fixture?.homeClubId === career.userClubId;
+  const daysToMatch = fixture ? diffDays(career.currentDate, fixture.date) : 0;
+  const competition =
+    fixture?.competitionType === "league"
+      ? (career.database.leagues.find((l) => l.id === fixture.competitionId)?.name ?? "League")
+      : (career.competitions.cups.find((c) => c.id === fixture?.competitionId)?.name ?? "Cup");
+
+  const missing = readiness.injured.length + readiness.suspended.length;
+  const squad: { value: string; note: string; tone: Tone } =
+    readiness.verdict === "fix"
+      ? {
+          value: "Needs changes",
+          note: `${readiness.unavailableInSquad.length} picked but unavailable`,
+          tone: "bad",
+        }
+      : readiness.verdict === "tired"
+        ? daysToMatch >= 5
+          ? { value: "Recovering", note: "Tired after the match, fresh by the next", tone: "good" }
+          : { value: "Tired legs", note: `${readiness.tiredStarters.length} starters need rest`, tone: "ok" }
+        : { value: "Ready", note: missing === 0 ? "Everyone is available" : `${missing} out, covered`, tone: "good" };
+
+  const played = row && row.played > 0;
+  const focusStory = !guideActive && focus.newsId ? career.news.find((n) => n.id === focus.newsId) : undefined;
+  const showFocus = focus.id === "lineup" || (!guideActive && focus.id !== "clear");
+  const inbox = career.news.filter((n) => n.id !== focusStory?.id && !(guideActive && n.kind === "welcome" && needsAnswer(n)));
+  const unread = inbox.filter((n) => !n.read).length;
+
+  const around = (() => {
+    if (!row) return [];
+    const start = Math.max(0, Math.min(table.length - 5, row.position - 3));
+    return table.slice(start, start + 5);
+  })();
+
+  const outPlayers = [...readiness.injured, ...readiness.suspended];
 
   return (
     <div className="space-y-4">
-      <GuidedFirstWeek />
-
-      {/* Broadcast Matchday / Next Action Command Deck */}
-      <Panel accentColor={userClub?.colors.primary}>
-        <div className="relative">
-          {userClub && (
-            <StadiumBackdrop
-              stadiumName={userClub.stadium.name}
-              capacity={userClub.stadium.capacity}
-              primary={userClub.colors.primary}
-            />
-          )}
-          <div className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
-            <div className="min-w-0">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
-                {career.currentDate} · {userLeague?.name} · {summary.kind === "play_match" ? "MATCHDAY LIVE" : "NEXT ACTION"}
+      {/* 1. Who you are, what is next, one button */}
+      <Panel accentColor={club.colors.primary}>
+        <div className="lg:grid lg:grid-cols-5">
+        <div className="lg:order-2 lg:col-span-2">
+          <StadiumBackdrop
+            stadiumName={club.stadium.name}
+            capacity={club.stadium.capacity}
+            primary={club.colors.primary}
+            compact
+          />
+        </div>
+        <div className="p-4 sm:p-5 lg:order-1 lg:col-span-3">
+          {seasonDone ? (
+            <>
+              <p className="text-xs font-bold text-[var(--accent)]">
+                Season {career.season}/{career.season + 1} is over
               </p>
-              <h1 className="mt-1 truncate text-xl font-black tracking-tight sm:text-2xl">
-                {seasonDone ? `Season ${career.season}/${career.season + 1} Complete` : summary.detail}
+              <h1 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                {row ? `You finished ${ordinal(row.position)} with ${row.points} points` : "Season complete"}
               </h1>
-              {nextFixture && nextOpp && !seasonDone && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-                  <span className="border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--foreground)]">
-                    {nextFixture.isHome ? "HOME" : "AWAY"}
+              <p className="mt-1 max-w-prose text-[13px] leading-relaxed text-[var(--muted)]">
+                The next season brings a fresh budget, new youth players, and expiring contracts. Players you turned
+                down will leave.
+              </p>
+            </>
+          ) : fixture && opponent ? (
+            <>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span className="font-bold text-[var(--accent)]">
+                  {daysToMatch === 0 ? "Matchday" : `Next match ${daysAway(daysToMatch)}`}
+                </span>
+                <span className="text-[var(--muted)]">
+                  {competition} · {formatDate(fixture.date)}
+                </span>
+                {occasion && (
+                  <span className="border border-[var(--warning)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--warning)]">
+                    {occasion.label}
                   </span>
-                  <ClubCrest
-                    clubId={nextOpp.id}
-                    shortName={nextOpp.shortName}
-                    primary={nextOpp.colors.primary}
-                    secondary={nextOpp.colors.secondary}
-                    reputation={nextOpp.reputation}
-                    size={22}
-                  />
-                  <span className="font-semibold text-[var(--foreground)]">{nextOpp.name}</span>
-                  <span className="font-mono">· {nextFixture.date} · Rep {nextOpp.reputation}</span>
-                </div>
+                )}
+              </div>
+              <h1 className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:max-w-lg">
+                <span className="flex min-w-0 flex-col items-center gap-1.5 text-center sm:flex-row sm:text-left">
+                  <Crest club={club} size={46} />
+                  <span className="min-w-0 text-[15px] font-extrabold leading-tight tracking-tight">{club.name}</span>
+                </span>
+                <span className="text-xs font-bold text-[var(--muted)]">{isHome ? "at home to" : "away to"}</span>
+                <span className="flex min-w-0 flex-col items-center gap-1.5 text-center sm:flex-row sm:text-left">
+                  <Crest club={opponent} size={46} />
+                  <span className="min-w-0 text-[15px] font-extrabold leading-tight tracking-tight">
+                    {opponent.name}
+                  </span>
+                </span>
+              </h1>
+              {occasion && (
+                <p className="mt-3 max-w-prose text-[13px] leading-relaxed text-[var(--muted)]">{occasion.detail}</p>
               )}
-            </div>
+            </>
+          ) : (
+            <h1 className="text-xl font-black tracking-tight">{summary.detail}</h1>
+          )}
 
-            <button
-              type="button"
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button
+              kind="primary"
+              disabled={isAdvancing}
               onClick={() => (seasonDone ? rolloverSeasonAction() : continueDay())}
-              className="flex min-h-[48px] w-full shrink-0 items-center justify-center gap-2 bg-[var(--accent)] px-6 py-3 text-xs font-extrabold uppercase tracking-wider text-[var(--accent-contrast)] transition hover:brightness-110 active:scale-[0.99] sm:w-auto"
+              className="min-h-[50px] w-full text-sm sm:w-auto sm:px-7"
             >
-              <span>{seasonDone ? `Start Season ${career.season + 1}` : summary.label}</span>
-              <ArrowRightIcon size={15} />
-            </button>
+              {isAdvancing ? "Playing the calendar…" : seasonDone ? "Start the next season" : summary.label}
+              {!isAdvancing && <ArrowRightIcon size={16} />}
+            </Button>
+            {!seasonDone && summary.kind === "advance_day" && daysToMatch > 1 && career.pulse.deadlineHour === null && (
+              <Button kind="quiet" disabled={isAdvancing} onClick={continueOneDay} className="!px-0 text-[var(--muted)]">
+                Just one day
+              </Button>
+            )}
+            {!seasonDone && summary.kind === "advance_day" && (
+              <p className="text-xs text-[var(--muted)]">
+                {career.pulse.deadlineHour !== null
+                  ? "Each press moves deadline day on by a few hours."
+                  : "Stops when something needs you."}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Hairline Telemetry Bar */}
-        <div className="grid grid-cols-2 gap-px border-t border-[var(--border)] bg-[var(--border)] sm:grid-cols-4">
-          <button
-            type="button"
-            onClick={() => setActiveTab("league")}
-            className="bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]"
-          >
-            <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Table Position</p>
-            <p className="mt-1 font-mono text-xl font-black">
-              {userTableRow ? `#${userTableRow.position}` : "—"}
-            </p>
-            <p className="font-mono text-[11px] text-[var(--muted)]">
-              {userTableRow ? `${userTableRow.points} pts · ${userTableRow.played}P` : "Pre-season"}
-            </p>
-          </button>
-
-          <div className="bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]">
-            <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
-              <TermHint termKey="BoardConfidence" label="Board Mood" />
-            </p>
+        </div>
+        {/* Three readings: squad, table, board */}
+        <div className="grid grid-cols-3 gap-px border-t border-[var(--border)] bg-[var(--border)]">
+          {(
+            [
+              { label: "Squad", ...squad, target: "squad" },
+              {
+                label: "League",
+                value: played ? ordinal(row.position) : "Not started",
+                note: played ? `${row.points} pts from ${row.played}` : `${table.length} clubs`,
+                tone: played && row.position > table.length - 3 ? "bad" : "good",
+                target: "table",
+              },
+              {
+                label: "Board",
+                value: mood.label,
+                note: career.pulse.boardReview
+                  ? `Wants ${career.pulse.boardReview.pointsNeeded - career.pulse.boardReview.points} more pts in ${career.pulse.boardReview.matchesLeft}`
+                  : `Goal: ${board.expectationLabel}`,
+                tone: mood.tone,
+                target: "board",
+              },
+            ] as const
+          ).map((cell) => (
             <button
+              key={cell.label}
               type="button"
-              onClick={() => {
-                setClubSubTab("board");
-                setActiveTab("club");
-              }}
-              className="mt-1 block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              onClick={() => openTarget(cell.target)}
+              className="min-w-0 bg-[var(--surface)] px-3 py-3 text-left hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] sm:px-5"
             >
-              <div className="flex items-baseline gap-2">
-                <AnimatedNumber value={board.confidence} format={(v) => `${Math.round(v)}%`} className="font-mono text-xl font-black" />
-                <span className="text-[11px] font-bold text-[var(--accent)]">{boardMood}</span>
-              </div>
-              <div className="mt-1.5">
-                <HairlineMeter value={board.confidence} tone="auto" />
-              </div>
+              <span className="block text-[11px] text-[var(--muted)]">{cell.label}</span>
+              <span className={`mt-0.5 block text-sm font-extrabold leading-tight sm:text-base ${TONE_TEXT[cell.tone]}`}>
+                {cell.value}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">{cell.note}</span>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSquadSubTab("tactics");
-              setActiveTab("squad");
-            }}
-            className="bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]"
-          >
-            <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Tactical Shape</p>
-            <p className="mt-1 font-mono text-xl font-black">{tactics?.formation ?? "4-3-3"}</p>
-            <p className="truncate text-[11px] capitalize text-[var(--muted)]">
-              {(tactics?.mentality ?? "balanced").replace(/_/g, " ")} · {(tactics?.pressing ?? "balanced")} press
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setClubSubTab("finances");
-              setActiveTab("club");
-            }}
-            className="bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]"
-          >
-            <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Cash & Form</p>
-            <p className="mt-1 font-mono text-lg font-black">{formatCash(career.clubOps.cashBalanceEur)}</p>
-            <div className="mt-1">
-              <FormStrip form={userTableRow?.form ?? []} size="xs" />
-            </div>
-          </button>
+          ))}
         </div>
       </Panel>
 
-      {/* Main Hub Grid: Left (Injuries + Schedule) | Right (Manager Inbox) */}
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+      {/* 2. One thing to look at */}
+      <GuidedFirstWeek />
+      {showFocus && (
+        <Panel accentColor={focus.id === "lineup" ? "var(--danger)" : "var(--warning)"} className="p-4">
+          <p className="text-xs font-bold text-[var(--muted)]">Before you continue</p>
+          <h2 className="mt-1 text-base font-extrabold tracking-tight">{focus.title}</h2>
+          {focusStory ? (
+            <div className="mt-2">
+              <StoryBody item={focusStory} />
+            </div>
+          ) : (
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+              <p className="max-w-prose text-[13px] leading-relaxed text-[var(--muted)]">{focus.why}</p>
+              {focus.link && <Button onClick={() => openTarget(focus.link!.target)}>{focus.link.label}</Button>}
+            </div>
+          )}
+        </Panel>
+      )}
+
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-12">
+        {/* 3. Inbox */}
+        <Panel className="min-w-0 lg:col-span-7">
+          <SectionBar title="Inbox" subtitle={unread > 0 ? `${unread} unread` : "All caught up"} />
+          {inbox.length === 0 ? (
+            <p className="p-4 text-[13px] text-[var(--muted)]">
+              Nothing here yet. Stories arrive as the season moves.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)]">
+              {inbox.slice(0, inboxCount).map((item) => (
+                <StoryRow
+                  key={item.id}
+                  item={item}
+                  expanded={openStoryId === item.id}
+                  onToggle={() => {
+                    setOpenStoryId((cur) => (cur === item.id ? null : item.id));
+                    readStory(item.id);
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          {inbox.length > inboxCount && (
+            <div className="border-t border-[var(--border)] p-2 text-center">
+              <Button kind="quiet" onClick={() => setInboxCount((n) => n + 12)}>
+                Show older messages
+              </Button>
+            </div>
+          )}
+        </Panel>
+
         <div className="min-w-0 space-y-4 lg:col-span-5">
-          {/* Medical Room & Squad Readiness */}
+          {/* 4. Who cannot play, and why */}
           <Panel>
             <SectionBar
-              eyebrow="Medical & Fitness"
-              title={
-                <span className="flex items-center gap-1.5">
-                  <MedicalIcon size={15} className={medicalList.injured.length > 0 ? "text-rose-500" : "text-[var(--accent)]"} />
-                  <span>Injuries ({medicalList.injured.length})</span>
-                </span>
-              }
+              title="Team news"
               right={
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSquadSubTab("roster");
-                    setActiveTab("squad");
-                  }}
-                  className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
-                >
-                  Squad
-                </button>
+                <Button kind="quiet" onClick={() => openTarget("squad")}>
+                  Full squad
+                </Button>
               }
             />
-            <div className="p-3.5 text-xs">
-              {medicalList.injured.length === 0 ? (
-                <p className="text-[var(--muted)]">Full bill of health — no players currently sidelined.</p>
-              ) : (
-                <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
-                  {medicalList.injured.map(({ player, days }) => (
-                    <li key={player.id}>
+            {outPlayers.length === 0 && readiness.tiredStarters.length === 0 && readiness.oneBookingAway.length === 0 ? (
+              <p className="p-4 text-[13px] text-[var(--muted)]">Everyone is fit and available.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {[
+                  ...outPlayers.map((p) => {
+                    const a = getPlayerAvailability(career.playerStateById[p.id], career.currentDate);
+                    return { p, tag: a.short, detail: a.detail, tone: "bad" as Tone };
+                  }),
+                  ...readiness.tiredStarters.slice(0, 4).map((p) => ({
+                    p,
+                    tag: `${Math.round(career.playerStateById[p.id]?.fitness ?? 0)}%`,
+                    detail: "Tired. Slower, and more likely to get hurt.",
+                    tone: "ok" as Tone,
+                  })),
+                  ...readiness.oneBookingAway.slice(0, 3).map((p) => ({
+                    p,
+                    tag: `${YELLOWS_PER_BAN - 1} cards`,
+                    detail: "One more yellow card means a one-match ban.",
+                    tone: "ok" as Tone,
+                  })),
+                ]
+                  .slice(0, 6)
+                  .map(({ p, tag, detail, tone }) => (
+                    <li key={`${p.id}-${tag}`}>
                       <button
                         type="button"
-                        onClick={() => setSelectedPlayerId(player.id)}
-                        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[var(--surface-hover)]"
+                        onClick={() => setSelectedPlayerId(p.id)}
+                        className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-[var(--surface-hover)]"
                       >
-                        <span className="truncate font-semibold">
-                          <span className="mr-1.5 font-mono text-[10px] text-[var(--muted)]">
-                            {player.positions.primary}
-                          </span>
-                          {player.firstName} {player.lastName}
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-bold">{playerName(p)}</span>
+                          <span className="block text-[11px] leading-snug text-[var(--muted)]">{detail}</span>
                         </span>
-                        <span className="shrink-0 bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-400">
-                          {days}d OUT
-                        </span>
+                        <span className={`shrink-0 text-xs font-extrabold tabular-nums ${TONE_TEXT[tone]}`}>{tag}</span>
                       </button>
                     </li>
                   ))}
-                </ul>
-              )}
-
-              {medicalList.fatigued.length > 0 && (
-                <div className="mt-3 border-t border-[var(--border)] pt-2.5">
-                  <p className="font-mono text-[10px] font-bold uppercase text-amber-400">
-                    Low Match Fitness
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {medicalList.fatigued.map(({ player, fitness }) => (
-                      <button
-                        key={player.id}
-                        type="button"
-                        onClick={() => setSelectedPlayerId(player.id)}
-                        className="min-h-[36px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 font-mono text-[10px] hover:border-amber-400"
-                      >
-                        {player.lastName} <span className="text-amber-400">{fitness}%</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              </ul>
+            )}
           </Panel>
 
-          {/* Upcoming Schedule */}
+          {/* 5. Table pressure */}
           <Panel>
             <SectionBar
-              eyebrow="Schedule"
-              title="Upcoming Fixtures"
+              title={played ? "Around you in the table" : "Your league"}
               right={
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("league")}
-                  className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
-                >
-                  Full Calendar
-                </button>
+                <Button kind="quiet" onClick={() => openTarget("table")}>
+                  Full table
+                </Button>
               }
             />
-            <div className="p-3.5">
-              {upcomingFixtures.length === 0 ? (
-                <p className="text-xs text-[var(--muted)]">All scheduled fixtures complete.</p>
-              ) : (
-                <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
-                  {upcomingFixtures.map((fix) => (
-                    <li key={fix.id} className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="w-6 shrink-0 border border-[var(--border)] bg-[var(--surface-2)] py-0.5 text-center font-mono text-[10px] font-bold">
-                          {fix.isHome ? "H" : "A"}
-                        </span>
-                        {fix.opponent && (
-                          <ClubCrest
-                            clubId={fix.opponent.id}
-                            shortName={fix.opponent.shortName}
-                            primary={fix.opponent.colors.primary}
-                            secondary={fix.opponent.colors.secondary}
-                            reputation={fix.opponent.reputation}
-                            size={24}
-                          />
-                        )}
-                        <span className="truncate font-semibold">{fix.opponent?.name ?? "Opponent"}</span>
-                      </div>
-                      <span className="shrink-0 font-mono text-[10px] text-[var(--muted)]">
-                        R{fix.round} · {fix.date}
+            {!played ? (
+              <p className="p-4 text-[13px] leading-relaxed text-[var(--muted)]">
+                The table starts after the first round. A win is worth 3 points and a draw 1.
+              </p>
+            ) : (
+              <ol className="divide-y divide-[var(--border)]">
+                {around.map((r) => {
+                  const c = clubsById.get(r.clubId);
+                  const mine = r.clubId === career.userClubId;
+                  return (
+                    <li
+                      key={r.clubId}
+                      className={`flex min-h-[44px] items-center gap-2.5 px-4 py-1.5 text-[13px] ${mine ? "bg-[var(--accent)]/10 font-extrabold" : ""}`}
+                    >
+                      <span className="w-5 text-right tabular-nums text-[var(--muted)]">{r.position}</span>
+                      {c && <Crest club={c} size={20} />}
+                      <span className="min-w-0 flex-1 truncate">{r.clubName}</span>
+                      <span className="hidden sm:block">
+                        <FormStrip form={r.form} size="xs" />
+                      </span>
+                      <span className="w-7 text-right font-extrabold tabular-nums">{r.points}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </Panel>
+
+          {view.upcoming.length > 0 && (
+            <Panel>
+              <SectionBar title="After that" />
+              <ul className="divide-y divide-[var(--border)]">
+                {view.upcoming.map((f) => {
+                  const home = f.homeClubId === career.userClubId;
+                  const opp = clubsById.get(home ? f.awayClubId : f.homeClubId);
+                  return (
+                    <li key={f.id} className="flex min-h-[44px] items-center gap-2.5 px-4 py-2 text-[13px]">
+                      {opp && <Crest club={opp} size={22} />}
+                      <span className="min-w-0 flex-1 truncate font-medium">{opp?.name}</span>
+                      <span className="shrink-0 text-xs text-[var(--muted)]">
+                        {f.competitionType === "league" ? "" : "Cup, "}
+                        {home ? "home" : "away"}, {formatDate(f.date)}
                       </span>
                     </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </Panel>
+                  );
+                })}
+              </ul>
+            </Panel>
+          )}
         </div>
-
-        {/* Manager Inbox */}
-        <Panel className="min-w-0 lg:col-span-7">
-          <SectionBar
-            eyebrow="Club Wire"
-            title={`Inbox & Reports (${career.news.length})`}
-            subtitle={`Board objective: ${board.expectationLabel}`}
-            right={
-              <button
-                type="button"
-                onClick={() => {
-                  setClubSubTab("board");
-                  setActiveTab("club");
-                }}
-                className="inline-flex min-h-[44px] items-center px-2 font-mono text-[11px] font-bold uppercase text-[var(--accent)] hover:underline"
-              >
-                Archive
-              </button>
-            }
-          />
-          <ul className="divide-y divide-[var(--border)]">
-            {career.news.slice(0, 7).map((item) => (
-              <li key={item.id} className="flex items-start gap-3 px-4 py-3">
-                <NewsIllustration category={item.category} size={40} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                      {item.category}
-                    </span>
-                    <span className="font-mono text-[10px] text-[var(--muted)]">{item.date}</span>
-                  </div>
-                  <p className="mt-0.5 text-sm font-bold leading-snug">{item.headline}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">{item.body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
       </div>
     </div>
   );

@@ -61,8 +61,9 @@ export function generateLeagueFixtures(params: {
       const t2 = order[n - 1 - i];
       if (t1 === "__BYE__" || t2 === "__BYE__") continue;
 
-      // Alternate home/away for the fixed team and spread home advantage cleanly
-      const flip = i === 0 ? round % 2 === 1 : (round + i) % 2 === 1;
+      // A club moves one place along the circle each round, so flipping by place alternates its
+      // home and away matches. The fixed club has to flip by round instead.
+      const flip = i === 0 ? round % 2 === 1 : i % 2 === 1;
       pairings.push(flip ? { home: t2, away: t1 } : { home: t1, away: t2 });
     }
 

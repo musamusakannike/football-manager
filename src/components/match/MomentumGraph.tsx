@@ -30,14 +30,14 @@ export function MomentumGraph({
 
   return (
     <div className="border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-      <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+      <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[var(--muted)]">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2 w-2" style={{ backgroundColor: homeColor }} />
-          {homeShort} Momentum
+          {homeShort} on top
         </span>
-        <span className="font-mono">HT 45&apos;</span>
+        <span>Half-time</span>
         <span className="flex items-center gap-1.5">
-          {awayShort}
+          {awayShort} on top
           <span className="inline-block h-2 w-2" style={{ backgroundColor: awayColor }} />
         </span>
       </div>
@@ -46,7 +46,8 @@ export function MomentumGraph({
         viewBox={`0 0 ${width} ${height}`}
         className="h-16 w-full"
         role="img"
-        aria-label="Match momentum graph"
+        aria-label={`Who has been on top, minute by minute. Bars up are ${homeShort}, bars down are ${awayShort}.`}
+        preserveAspectRatio="none"
       >
         {/* Zero axis */}
         <line x1={0} y1={midY} x2={width} y2={midY} stroke="currentColor" strokeOpacity={0.2} strokeWidth={1} />

@@ -1,4 +1,7 @@
-import type { GameState } from "../game/types";
+import type { GameState, PlayerCareerState } from "../game/types";
+import { createInitialPlayerState } from "../career/availability";
+import { pickInjuryType } from "../career/injuries";
+import { createInitialPulse } from "../career/pulse";
 import {
   computeEffectiveTacticalProfile,
   normalizeTactics,
@@ -63,6 +66,8 @@ function migrateLiveTeamState(rawTeam: Partial<LiveTeamState>): LiveTeamState {
     lastShoutMinute: rawTeam.lastShoutMinute ?? null,
     activeShout: rawTeam.activeShout ?? null,
     aiLastCheckMinute: rawTeam.aiLastCheckMinute ?? -10,
+    ...(rawTeam.sharpnessByPlayerId ? { sharpnessByPlayerId: { ...rawTeam.sharpnessByPlayerId } } : {}),
+    ...(rawTeam.fragileIds ? { fragileIds: [...rawTeam.fragileIds] } : {}),
     stats: {
       possessionTicks: rawTeam.stats?.possessionTicks ?? 0,
       possessionPct: rawTeam.stats?.possessionPct ?? 50,
@@ -89,6 +94,7 @@ function migrateLiveTeamState(rawTeam: Partial<LiveTeamState>): LiveTeamState {
 function migrateLiveMatch(
   rawMatch: Partial<LiveMatchSession> | null | undefined,
   userClubId: string,
+  knockout: boolean,
 ): LiveMatchSession | null {
   if (!rawMatch || !rawMatch.home || !rawMatch.away) return null;
   const home = migrateLiveTeamState(rawMatch.home);
@@ -109,6 +115,9 @@ function migrateLiveMatch(
     firstHalfStoppage: rawMatch.firstHalfStoppage ?? 2,
     stoppageMinutes: rawMatch.stoppageMinutes ?? 3,
     status: rawMatch.status ?? "pre_match",
+    knockout: rawMatch.knockout ?? knockout,
+    ...(rawMatch.shootout ? { shootout: rawMatch.shootout } : {}),
+    ...(rawMatch.occasion ? { occasion: rawMatch.occasion } : {}),
     rngState: rawMatch.rngState ?? 1,
     homeGoals: rawMatch.homeGoals ?? 0,
     awayGoals: rawMatch.awayGoals ?? 0,
@@ -143,7 +152,7 @@ function migrateLiveMatch(
 }
 
 /**
- * Migrates any saved GameState (v1 -> v2, etc.) into the current schema version losslessly.
+ * Migrates any saved GameState (v1, v2 -> v3) into the current schema version losslessly.
  */
 export function migrateGameState(rawState: GameState, fromVersion = 1): GameState {
   // Normalize all tactics entries so v1 saves gain default pressing/tempo/width/line/passing/instructions
@@ -155,7 +164,20 @@ export function migrateGameState(rawState: GameState, fromVersion = 1): GameStat
   const migratedLiveMatch = migrateLiveMatch(
     rawState.liveMatch as Partial<LiveMatchSession> | null | undefined,
     rawState.userClubId,
+    // A cup tie saved mid-match before v3 still has to produce a winner.
+    rawState.fixtures?.find((f) => f.id === rawState.liveMatch?.fixtureId)?.competitionType !== "league" &&
+      Boolean(rawState.liveMatch),
   );
+
+  // v3: bans, injury types, form, and match rhythm per player. Known fields always win over defaults.
+  const playerStateById: Record<string, PlayerCareerState> = {};
+  for (const [id, ps] of Object.entries(rawState.playerStateById ?? {})) {
+    const migrated = createInitialPlayerState(ps);
+    if (migrated.injuryDays > 0 && !migrated.injuryType) {
+      migrated.injuryType = pickInjuryType(migrated.injuryDays, id).id;
+    }
+    playerStateById[id] = migrated;
+  }
 
   // Attach club colors/shortNames onto migrated liveMatch if missing
   if (migratedLiveMatch && rawState.database?.clubs) {
@@ -176,6 +198,8 @@ export function migrateGameState(rawState: GameState, fromVersion = 1): GameStat
   return {
     ...rawState,
     tacticsByClubId: migratedTactics,
+    playerStateById,
+    pulse: { ...createInitialPulse(), ...(rawState.pulse ?? {}) },
     liveMatch: migratedLiveMatch,
     transfers: rawState.transfers ?? createInitialTransferState(rawState.database),
     clubOps:

@@ -33,3 +33,10 @@ Matchday audio is synthesized on demand using the browser's Web Audio API with *
   - `woodwork`: metallic triangle-wave post/bar clang.
   - `card`: crisp disciplinary tone on yellow/red cards.
   - `click`: subtle UI acknowledgement.
+
+---
+
+## 3. Matchday Drawing (`src/components/match/`)
+
+- `Pitch2D.tsx`: canvas pitch with gliding players, camera, crowd, weather, and a penalty layout. Uses each club's own colours, so clubs made in the Database Editor work without extra art.
+- `EventBanner.tsx`, `CelebrationOverlay.tsx`: short CSS animations (`.goal-moment`, `.celebrate-in`, `.confetti` in `globals.css`). All can be dismissed with a tap and are still under `prefers-reduced-motion`.

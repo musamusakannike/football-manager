@@ -1,7 +1,7 @@
 import { exportDatabase, type GameDatabase } from "../data/gameDatabase";
 import type { DatabaseFile } from "../data/schemas/database";
 import type { Player } from "../data/schemas/player";
-import { addDays, diffDays, type IsoDate } from "../core/calendar";
+import { addDays, diffDays, getDayOfWeek, type IsoDate } from "../core/calendar";
 import { hashString } from "../core/prng";
 import {
   FORMATION_IDS,
@@ -30,30 +30,32 @@ import {
   progressCupsAfterResults,
   updateBoardAfterUserMatch,
 } from "../competitions/competitions";
+import {
+  applyMatchResultToPlayerStates,
+  createInitialPlayerState,
+  getSquadReadiness,
+  getUnavailablePlayerIds,
+  getUserFixture,
+  playerName,
+  prepareAiTactics,
+  recordMatchResult,
+  recoverPlayerOneDay,
+  repairLineup,
+} from "../career/availability";
+import {
+  advanceDeadlineClock,
+  createWelcomeStory,
+  runDailyCareerEvents,
+  runPostMatchStories,
+} from "../career/events";
+import { getMatchOccasion } from "../career/occasion";
+import { addStories, createInitialPulse, needsAnswer } from "../career/pulse";
 import type {
   GameState,
   NewsItem,
   NextActionSummary,
   PlayerCareerState,
 } from "./types";
-
-function createInitialPlayerState(): PlayerCareerState {
-  return {
-    fitness: 100,
-    morale: 72,
-    sharpness: 80,
-    injuryDays: 0,
-    seasonStats: {
-      appearances: 0,
-      goals: 0,
-      assists: 0,
-      cleanSheets: 0,
-      yellowCards: 0,
-      redCards: 0,
-      ratingSum: 0,
-    },
-  };
-}
 
 function buildPlayersMap(players: readonly Player[]): Map<string, Player> {
   return new Map(players.map((p) => [p.id, p]));
@@ -138,20 +140,20 @@ export function createNewCareer(params: {
   fixtures.push(...cupFixtures);
   fixtures.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
 
-  const welcomeNews: NewsItem = {
-    id: `news_${startDate}_welcome`,
+  const managerName = params.managerName.trim() || "Manager";
+  const welcomeNews: NewsItem = createWelcomeStory({
+    managerName,
+    clubName: userClub.name,
     date: startDate,
-    category: "board",
-    headline: `${params.managerName} appointed manager of ${userClub.name}`,
-    body: `The board of ${userClub.name} has officially welcomed ${params.managerName} ahead of the ${season}/${season + 1} campaign. Set your starting XI and prepare for opening day.`,
-    read: false,
-  };
+    season,
+    expectationLabel: competitions.board.expectationLabel,
+  });
 
   return {
     seed,
     season,
     currentDate: startDate,
-    managerName: params.managerName.trim() || "Manager",
+    managerName,
     userClubId: userClub.id,
     userLeagueId: userClub.leagueId,
     database: dbFile,
@@ -164,6 +166,7 @@ export function createNewCareer(params: {
     clubOps: createInitialClubOperations(dbFile, userClub.id, season, seed),
     competitions,
     news: [welcomeNews],
+    pulse: createInitialPulse(),
     extensions: {},
   };
 }
@@ -193,7 +196,7 @@ export function getNextActionSummary(state: GameState): NextActionSummary {
     const oppName = clubsById.get(oppId)?.name ?? oppId;
     return {
       kind: "play_match",
-      label: "Play Matchday",
+      label: "Go to the match",
       detail: `Matchday ${todaysUserFixture.round}: ${isHome ? "vs" : "@"} ${oppName}`,
       fixtureId: todaysUserFixture.id,
     };
@@ -211,9 +214,17 @@ export function getNextActionSummary(state: GameState): NextActionSummary {
     const isHome = nextUserFixture.homeClubId === state.userClubId;
     const oppId = isHome ? nextUserFixture.awayClubId : nextUserFixture.homeClubId;
     const oppName = clubsById.get(oppId)?.name ?? oppId;
+    if (state.pulse.deadlineHour !== null) {
+      return {
+        kind: "advance_day",
+        label: state.pulse.deadlineHour >= 22 ? "Close the window" : "Continue deadline day",
+        detail: `Deadline day, ${state.pulse.deadlineHour > 12 ? `${state.pulse.deadlineHour - 12}pm` : "12 noon"}`,
+        fixtureId: nextUserFixture.id,
+      };
+    }
     return {
       kind: "advance_day",
-      label: "Continue",
+      label: daysAway === 1 ? "Go to matchday" : "Continue",
       detail: `Next match in ${daysAway} day${daysAway === 1 ? "" : "s"} (${isHome ? "vs" : "@"} ${oppName})`,
       fixtureId: nextUserFixture.id,
     };
@@ -224,40 +235,6 @@ export function getNextActionSummary(state: GameState): NextActionSummary {
     label: "Continue",
     detail: "Season fixtures complete",
   };
-}
-
-function applyMatchResultToPlayerStates(
-  playerStateById: Record<string, PlayerCareerState>,
-  result: MatchResult,
-): Record<string, PlayerCareerState> {
-  const next = { ...playerStateById };
-
-  for (const perf of Object.values(result.playerPerformances)) {
-    const prev = next[perf.playerId] ?? createInitialPlayerState();
-    const isHome = perf.clubId === result.homeClubId;
-    const goalsFor = isHome ? result.homeGoals : result.awayGoals;
-    const goalsAgainst = isHome ? result.awayGoals : result.homeGoals;
-    const moraleDelta = goalsFor > goalsAgainst ? 3 : goalsFor < goalsAgainst ? -3 : 0;
-
-    next[perf.playerId] = {
-      ...prev,
-      fitness: perf.fitnessEnd,
-      morale: Math.max(20, Math.min(100, prev.morale + moraleDelta)),
-      sharpness: Math.min(100, prev.sharpness + 2),
-      injuryDays: perf.injuryDays && perf.injuryDays > 0 ? Math.max(prev.injuryDays, perf.injuryDays) : prev.injuryDays,
-      seasonStats: {
-        appearances: prev.seasonStats.appearances + 1,
-        goals: prev.seasonStats.goals + perf.goals,
-        assists: prev.seasonStats.assists + perf.assists,
-        cleanSheets: prev.seasonStats.cleanSheets + (goalsAgainst === 0 ? 1 : 0),
-        yellowCards: prev.seasonStats.yellowCards + perf.yellowCards,
-        redCards: prev.seasonStats.redCards + perf.redCards,
-        ratingSum: Number((prev.seasonStats.ratingSum + perf.rating).toFixed(2)),
-      },
-    };
-  }
-
-  return next;
 }
 
 export function setUserTactics(state: GameState, tactics: ClubTactics): GameState {
@@ -274,13 +251,8 @@ export function pickBestUserXI(state: GameState, formation?: FormationId): GameS
   const current = state.tacticsByClubId[state.userClubId];
   const squad = state.database.players.filter((p) => p.clubId === state.userClubId);
   const fitnessByPlayerId: Record<string, number> = {};
-  const unavailable = new Set<string>();
-
-  for (const p of squad) {
-    const ps = state.playerStateById[p.id];
-    fitnessByPlayerId[p.id] = ps?.fitness ?? 100;
-    if (ps && ps.injuryDays > 0) unavailable.add(p.id);
-  }
+  for (const p of squad) fitnessByPlayerId[p.id] = state.playerStateById[p.id]?.fitness ?? 100;
+  const unavailable = getUnavailablePlayerIds(squad, state.playerStateById);
 
   const nextTactics = pickBestXI(squad, formation ?? current?.formation ?? "4-3-3", {
     fitnessByPlayerId,
@@ -320,92 +292,86 @@ function compactMatchResultForArchive(
       .filter((ev) => ev.type === "goal" || ev.type === "own_goal" || ev.type === "red_card")
       .map((ev) => ({ ...ev, sequence: undefined })),
     playerPerformances: {},
+    ...(result.extraTime ? { extraTime: true } : {}),
+    ...(result.shootout ? { shootout: result.shootout } : {}),
   };
 }
 
 /**
- * Commits a finished liveMatch session to the career state (standings, player stats, injuries, press effects, news).
+ * Everything that follows a finished user match: squad condition, press answers, gate money,
+ * board confidence, cup progress, and the stories that come out of it.
  */
-export function commitLiveMatchResult(state: GameState): GameState {
-  if (!state.liveMatch || state.liveMatch.status !== "finished") {
-    return state;
-  }
+function settleUserMatch(state: GameState, result: MatchResult, archivedState: GameState): GameState {
+  const multiplier = result.occasion?.moraleMultiplier ?? 1;
+  const squadOf = (clubId: string) => state.database.players.filter((p) => p.clubId === clubId);
+  const userSquad = squadOf(state.userClubId);
+  const playerStateById = applyMatchResultToPlayerStates(archivedState.playerStateById, result, {
+    squads: [squadOf(result.homeClubId), squadOf(result.awayClubId)],
+    moraleMultiplier: multiplier,
+  });
 
-  const result = finalizeLiveMatch(state.liveMatch);
-  const fixtures = state.fixtures.map((f) =>
-    f.id === result.fixtureId ? { ...f, status: "completed" as const } : f,
-  );
-
-  let nextPlayerStates = applyMatchResultToPlayerStates(state.playerStateById, result);
-
-  // Apply post-match press conference morale effect to user's squad
   const pressMoraleDelta = result.pressMoraleDelta ?? 0;
   if (pressMoraleDelta !== 0) {
-    const updated = { ...nextPlayerStates };
-    for (const p of state.database.players) {
-      if (p.clubId !== state.userClubId) continue;
-      const cur = updated[p.id];
+    for (const p of userSquad) {
+      const cur = playerStateById[p.id];
       if (cur) {
-        updated[p.id] = {
+        playerStateById[p.id] = {
           ...cur,
           morale: Math.max(20, Math.min(100, cur.morale + pressMoraleDelta)),
         };
       }
     }
-    nextPlayerStates = updated;
   }
 
-  const matchNews: NewsItem = {
-    id: `news_${state.currentDate}_${result.fixtureId}`,
-    date: state.currentDate,
-    category: "match",
-    headline: `Full-time: ${state.liveMatch.home.clubName} ${result.homeGoals}–${result.awayGoals} ${state.liveMatch.away.clubName}`,
-    body: `Possession ${result.homeStats.possessionPct}%–${result.awayStats.possessionPct}%, Shots ${result.homeStats.shots}–${result.awayStats.shots}, xG ${result.homeStats.xg.toFixed(2)}–${result.awayStats.xg.toFixed(2)}.`,
-    read: false,
-  };
-
-  const committed: GameState = {
-    ...state,
-    fixtures,
-    resultsByFixtureId: {
-      ...state.resultsByFixtureId,
-      [result.fixtureId]: compactMatchResultForArchive(result, true),
-    },
-    playerStateById: nextPlayerStates,
-    liveMatch: null,
-    news: [matchNews, ...state.news].slice(0, 100),
-  };
-
-  let next =
-    result.homeClubId === state.userClubId
-      ? recordHomeMatchdayIncome(committed, state.liveMatch.away.clubName)
-      : committed;
+  let next: GameState = { ...archivedState, playerStateById };
+  if (result.homeClubId === state.userClubId) {
+    const awayName = state.database.clubs.find((c) => c.id === result.awayClubId)?.name ?? "visitors";
+    next = recordHomeMatchdayIncome(next, awayName);
+  }
   next = updateBoardAfterUserMatch(next, result);
 
-  // Apply post-match press conference board confidence delta
   const pressBoardDelta = result.pressBoardDelta ?? 0;
   if (pressBoardDelta !== 0) {
+    const board = next.competitions.board;
     next = {
       ...next,
       competitions: {
         ...next.competitions,
         board: {
-          ...next.competitions.board,
-          confidence: Math.max(
-            15,
-            Math.min(100, next.competitions.board.confidence + pressBoardDelta),
-          ),
+          ...board,
+          confidence: Math.max(15, Math.min(100, board.confidence + pressBoardDelta)),
         },
       },
     };
   }
+  next = runPostMatchStories(state, next, result);
+  return progressCupsAfterResults(next);
+}
 
-  next = progressCupsAfterResults(next);
-  return next;
+/**
+ * Commits a finished liveMatch session to the career state.
+ */
+export function commitLiveMatchResult(state: GameState): GameState {
+  if (!state.liveMatch || state.liveMatch.status !== "finished") {
+    return state;
+  }
+  const result = finalizeLiveMatch(state.liveMatch);
+  return settleUserMatch(state, result, {
+    ...state,
+    fixtures: state.fixtures.map((f) =>
+      f.id === result.fixtureId ? { ...f, status: "completed" as const } : f,
+    ),
+    resultsByFixtureId: {
+      ...state.resultsByFixtureId,
+      [result.fixtureId]: compactMatchResultForArchive(result, true),
+    },
+    liveMatch: null,
+  });
 }
 
 /**
  * Advances the career by 1 calendar day (or opens today's scheduled user match).
+ * On deadline day it moves the clock a few hours instead, unless matches are being auto-simulated.
  */
 export function advanceDay(
   state: GameState,
@@ -430,102 +396,189 @@ export function advanceDay(
       (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId),
   );
 
+  if (!unplayedToday && !options?.autoSimulateUserMatch) {
+    const sameDay = advanceDeadlineClock(state);
+    if (sameDay) return sameDay;
+  }
+
   let targetDate = state.currentDate;
-  let nextPlayerStates = state.playerStateById;
+  // Always a fresh copy, so matches below can update it in place.
+  let nextPlayerStates: Record<string, PlayerCareerState>;
 
   if (!unplayedToday) {
     targetDate = addDays(state.currentDate, 1);
-    // Daily fitness recovery & injury countdown
+    const isMonday = getDayOfWeek(targetDate) === 1;
     const recovered: Record<string, PlayerCareerState> = {};
     for (const [pid, ps] of Object.entries(state.playerStateById)) {
-      recovered[pid] = {
-        ...ps,
-        fitness: Math.min(100, ps.fitness + 8),
-        injuryDays: Math.max(0, ps.injuryDays - 1),
-      };
+      recovered[pid] = recoverPlayerOneDay(ps, isMonday);
     }
     nextPlayerStates = recovered;
+  } else {
+    nextPlayerStates = { ...state.playerStateById };
   }
 
+  const todaysFixtures = state.fixtures.filter((f) => f.date === targetDate && f.status === "scheduled");
+  const nextTactics = { ...state.tacticsByClubId };
+  const repairs: Array<{ outId: string; inId: string | null }> = [];
+  const squads = new Map<string, Player[]>();
   const fitnessMap: Record<string, number> = {};
   const moraleMap: Record<string, number> = {};
-  for (const [pid, ps] of Object.entries(nextPlayerStates)) {
-    fitnessMap[pid] = ps.fitness;
-    moraleMap[pid] = ps.morale;
+  const sharpnessMap: Record<string, number> = {};
+  const fragile = new Set<string>();
+
+  if (todaysFixtures.length > 0) {
+    for (const f of todaysFixtures) {
+      squads.set(f.homeClubId, []);
+      squads.set(f.awayClubId, []);
+    }
+    for (const p of state.database.players) {
+      if (p.clubId) squads.get(p.clubId)?.push(p);
+    }
+    for (const [clubId, squad] of squads) {
+      const tactics = nextTactics[clubId];
+      if (!tactics) continue;
+      if (clubId === state.userClubId) {
+        const repair = repairLineup(squad, tactics, nextPlayerStates);
+        nextTactics[clubId] = repair.tactics;
+        repairs.push(...repair.replaced);
+      } else {
+        nextTactics[clubId] = prepareAiTactics(squad, tactics, nextPlayerStates);
+      }
+      for (const p of squad) {
+        const ps = nextPlayerStates[p.id];
+        if (!ps) continue;
+        fitnessMap[p.id] = ps.fitness;
+        moraleMap[p.id] = ps.morale;
+        sharpnessMap[p.id] = ps.sharpness;
+        if (ps.recurrenceRiskDays > 0) fragile.add(p.id);
+      }
+    }
   }
 
   const nextResults = { ...state.resultsByFixtureId };
   let liveMatch: GameState["liveMatch"] = state.liveMatch;
-  const newNews: NewsItem[] = [];
+  let userResult: MatchResult | null = null;
+  const today = new Set(todaysFixtures.map((f) => f.id));
 
   const nextFixtures = state.fixtures.map((fix) => {
-    if (fix.date !== targetDate || fix.status !== "scheduled") return fix;
+    if (!today.has(fix.id)) return fix;
 
     const homeClub = clubsById.get(fix.homeClubId);
     const awayClub = clubsById.get(fix.awayClubId);
-    const homeTactics = state.tacticsByClubId[fix.homeClubId];
-    const awayTactics = state.tacticsByClubId[fix.awayClubId];
+    const homeTactics = nextTactics[fix.homeClubId];
+    const awayTactics = nextTactics[fix.awayClubId];
     if (!homeClub || !awayClub || !homeTactics || !awayTactics) return fix;
 
     const isUserMatch =
       fix.homeClubId === state.userClubId || fix.awayClubId === state.userClubId;
-
-    if (isUserMatch && !options?.autoSimulateUserMatch) {
-      liveMatch = createLiveMatch({
-        fixture: fix,
-        homeClub,
-        awayClub,
-        homeTactics,
-        awayTactics,
-        initialFitness: fitnessMap,
-        initialMorale: moraleMap,
-        userSide: fix.homeClubId === state.userClubId ? "home" : "away",
-        seed: state.seed,
-      });
-      return { ...fix, status: "live" as const };
-    }
-
-    const result = simulateFullMatch({
+    const setup = {
       fixture: fix,
       homeClub,
       awayClub,
       homeTactics,
       awayTactics,
-      playersById,
       initialFitness: fitnessMap,
       initialMorale: moraleMap,
+      initialSharpness: sharpnessMap,
+      fragilePlayerIds: fragile,
       seed: state.seed,
-    });
+      occasion: isUserMatch ? getMatchOccasion(state, fix) : undefined,
+    };
 
-    nextResults[fix.id] = compactMatchResultForArchive(result, isUserMatch);
-    nextPlayerStates = applyMatchResultToPlayerStates(nextPlayerStates, result);
-
-    if (isUserMatch) {
-      newNews.push({
-        id: `news_${targetDate}_${fix.id}`,
-        date: targetDate,
-        category: "match",
-        headline: `Full-time: ${homeClub.name} ${result.homeGoals}–${result.awayGoals} ${awayClub.name}`,
-        body: `Possession ${result.homeStats.possessionPct}%–${result.awayStats.possessionPct}%, Shots ${result.homeStats.shots}–${result.awayStats.shots}, xG ${result.homeStats.xg.toFixed(2)}–${result.awayStats.xg.toFixed(2)}.`,
-        read: false,
+    if (isUserMatch && !options?.autoSimulateUserMatch) {
+      liveMatch = createLiveMatch({
+        ...setup,
+        userSide: fix.homeClubId === state.userClubId ? "home" : "away",
       });
+      return { ...fix, status: "live" as const };
     }
 
+    const result = simulateFullMatch({ ...setup, playersById });
+    nextResults[fix.id] = compactMatchResultForArchive(result, isUserMatch);
+    if (isUserMatch) {
+      userResult = result;
+    } else {
+      recordMatchResult(nextPlayerStates, result, {
+        squads: [squads.get(fix.homeClubId) ?? [], squads.get(fix.awayClubId) ?? []],
+      });
+    }
     return { ...fix, status: "completed" as const };
   });
 
-  const advancedState: GameState = {
+  let next: GameState = {
     ...state,
     currentDate: targetDate,
+    tacticsByClubId: nextTactics,
     fixtures: nextFixtures,
     resultsByFixtureId: nextResults,
     playerStateById: nextPlayerStates,
     liveMatch,
-    news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
+    pulse:
+      state.pulse.deadlineHour !== null && !unplayedToday
+        ? { ...state.pulse, deadlineHour: null }
+        : state.pulse,
   };
 
-  const withCups = progressCupsAfterResults(advancedState);
-  return !unplayedToday
-    ? runDailyClubOperations(runDailyAiTransferActivity(withCups))
-    : withCups;
+  if (repairs.length > 0) {
+    const swaps = repairs.map(({ outId, inId }) =>
+      inId
+        ? `${playerName(playersById.get(inId))} comes in for ${playerName(playersById.get(outId))}`
+        : `${playerName(playersById.get(outId))} could not be replaced`,
+    );
+    next = addStories(next, [
+      {
+        id: `story_repair_${targetDate}`,
+        date: targetDate,
+        category: "general",
+        kind: "repair",
+        priority: "story",
+        headline: "Your assistant changed the team",
+        body: `${swaps.join(". ")}.`,
+        effect: "Injured and suspended players cannot start, so the best available cover was picked.",
+        read: false,
+        link: { label: "Open tactics", target: "tactics" },
+      },
+    ]);
+  }
+
+  if (userResult) {
+    next = settleUserMatch({ ...state, currentDate: targetDate, playerStateById: next.playerStateById }, userResult, next);
+  }
+
+  next = progressCupsAfterResults(next);
+  if (unplayedToday) return next;
+
+  const beforeOps = runDailyAiTransferActivity(next);
+  return runDailyCareerEvents(runDailyClubOperations(beforeOps), beforeOps);
+}
+
+const MAX_CONTINUE_DAYS = 14;
+
+/**
+ * What the Continue button does: skips ahead through quiet days and stops as soon as there is
+ * something to read, decide, or play.
+ */
+export function advanceToNextBeat(state: GameState): GameState {
+  let next = state;
+  for (let i = 0; i < MAX_CONTINUE_DAYS; i++) {
+    if (i > 0) {
+      // Give the manager a last look when the team for tomorrow cannot be fielded as picked.
+      const fixture = getUserFixture(next);
+      if (
+        fixture &&
+        diffDays(next.currentDate, fixture.date) === 1 &&
+        getSquadReadiness(next).verdict === "fix"
+      ) {
+        return next;
+      }
+    }
+    const known = new Set(next.news.map((n) => n.id));
+    next = advanceDay(next);
+    if (next.liveMatch || next.pulse.deadlineHour !== null) return next;
+    const stop = next.news.some(
+      (n) => !known.has(n.id) && (n.priority !== "wire" || needsAnswer(n)),
+    );
+    if (stop || !getUserFixture(next)) return next;
+  }
+  return next;
 }

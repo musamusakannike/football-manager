@@ -39,7 +39,7 @@ export const SHOUT_DEFINITIONS: Record<
 > = {
   encourage: {
     label: "Encourage",
-    description: "Steadies morale and lifts confidence without adding recklessness.",
+    description: "Lifts confidence. No downside.",
     moraleBoost: 5,
     composureBoost: 2,
     foulRiskBoost: 0,
@@ -48,7 +48,7 @@ export const SHOUT_DEFINITIONS: Record<
   },
   demand_more: {
     label: "Demand More",
-    description: "Sparks urgency and attacking tempo; can unsettle low-morale players.",
+    description: "More attacking. A few more fouls and mistakes.",
     moraleBoost: 3,
     composureBoost: -1,
     foulRiskBoost: 0.06,
@@ -57,7 +57,7 @@ export const SHOUT_DEFINITIONS: Record<
   },
   calm_down: {
     label: "Calm Down",
-    description: "Improves composure and reduces reckless fouls when ahead or booked.",
+    description: "Fewer fouls and mistakes. A little less attacking.",
     moraleBoost: 1,
     composureBoost: 6,
     foulRiskBoost: -0.14,
@@ -103,32 +103,32 @@ export const TEAM_TALK_DEFINITIONS: Record<
   }
 > = {
   calm: {
-    label: "Calm & Composed",
-    description: "Keep your heads and execute the game plan patiently. (+3 morale)",
+    label: "Stay calm",
+    description: "A small lift, and steady heads.",
     moraleDelta: 3,
     momentumDelta: 3,
   },
   motivate: {
-    label: "Passionate Rally",
-    description: "Play for the badge and leave everything on the grass! (+6 morale, +6 momentum)",
+    label: "Fire them up",
+    description: "The biggest lift in morale and a fast start.",
     moraleDelta: 6,
     momentumDelta: 6,
   },
   demand: {
-    label: "Demand Standards",
-    description: "Nothing less than a ruthless performance is acceptable. (+4 morale when level/behind, high edge)",
+    label: "Demand more",
+    description: "The strongest start, with a smaller lift in morale.",
     moraleDelta: 4,
     momentumDelta: 8,
   },
   no_pressure: {
-    label: "Take Pressure Off",
-    description: "Enjoy the occasion and express yourselves freely. (+5 morale, steadies underdogs)",
+    label: "Take the pressure off",
+    description: "A good lift in morale and relaxed players.",
     moraleDelta: 5,
     momentumDelta: 4,
   },
   praise: {
-    label: "Praise Effort",
-    description: "Brilliant shift so far — keep the discipline and finish the job. (+5 morale)",
+    label: "Praise them",
+    description: "A good lift in morale. Keeps a good half going.",
     moraleDelta: 5,
     momentumDelta: 4,
   },
@@ -441,7 +441,13 @@ export function generatePreMatchReport(
   );
   const oppStrengthGap = oppAvgOvr - userAvgOvr;
 
-  let tacticalSummary = `${opp.clubName} line up in a ${opp.tactics.formation} (${opp.tactics.mentality.replace(/_/g, " ")}) averaging ${oppAvgOvr} OVR.`;
+  let tacticalSummary = `${opp.clubName} line up in a ${opp.tactics.formation} and set up to be ${opp.tactics.mentality.replace(/_/g, " ")}. ${
+    oppStrengthGap >= 3
+      ? "On paper they are the stronger side."
+      : oppStrengthGap <= -3
+        ? "On paper you are the stronger side."
+        : "On paper there is little between you."
+  }`;
   let assistantRecommendation = "Stay balanced early, read their press, and adjust once you see who controls midfield.";
   let recommendedPatch: TacticalChangePatch | undefined;
 
@@ -494,7 +500,17 @@ export function generatePostMatchPress(
   const gf = side === "home" ? session.homeGoals : session.awayGoals;
   const ga = side === "home" ? session.awayGoals : session.homeGoals;
 
-  const outcome = gf > ga ? "win" : gf < ga ? "loss" : "draw";
+  const shootoutWinner = session.shootout?.winner;
+  const outcome = shootoutWinner
+    ? shootoutWinner === side
+      ? "win"
+      : "loss"
+    : gf > ga
+      ? "win"
+      : gf < ga
+        ? "loss"
+        : "draw";
+  const occasion = session.occasion;
   const potmPlayer = potmPlayerId ? playersById.get(potmPlayerId) : undefined;
   const potmName = potmPlayer
     ? potmPlayer.displayName ?? `${potmPlayer.firstName} ${potmPlayer.lastName}`
@@ -509,10 +525,18 @@ export function generatePostMatchPress(
     topic: "Match Verdict",
     question:
       outcome === "win"
-        ? `A ${gf}–${ga} victory over ${oppTeam.clubName} (${userTeam.stats.xg.toFixed(2)} xG). What pleased you most?`
+        ? shootoutWinner
+          ? `Through on penalties against ${oppTeam.clubName}. How were your nerves?`
+          : occasion?.kind === "derby"
+            ? `You beat your local rivals ${gf}–${ga}. What does a derby win mean to this club?`
+            : `${gf}–${ga} against ${oppTeam.clubName}. What pleased you most?`
         : outcome === "draw"
           ? `It finished ${gf}–${ga} against ${oppTeam.clubName}. Do you see that as a point gained or two dropped?`
-          : `A tough ${gf}–${ga} defeat to ${oppTeam.clubName}. How do you explain the result to the supporters?`,
+          : shootoutWinner
+            ? `Out on penalties against ${oppTeam.clubName}. How do you lift the players after that?`
+            : occasion?.kind === "derby"
+              ? `Losing a derby ${gf}–${ga} hurts. What do you say to the supporters tonight?`
+              : `A ${gf}–${ga} defeat to ${oppTeam.clubName}. How do you explain it to the supporters?`,
     options:
       outcome === "win"
         ? [
@@ -536,7 +560,9 @@ export function generatePostMatchPress(
   const q2: PressQuestion = {
     id: "press_standout",
     topic: "Key Performance",
-    question: `${potmName} caught the eye today. How important is that level of form to your campaign?`,
+    question: outcome === "loss"
+        ? `${potmName} was your best player today despite the result. Is that some comfort?`
+        : `${potmName} caught the eye today. How important is that form to your season?`,
     options: [
       { tone: "praise", label: "Outstanding display — a true leader setting the tempo for everyone.", moraleDelta: 3, boardDelta: 1 },
       { tone: "composed", label: "Strong individual shift, made possible by the whole team's structure.", moraleDelta: 2, boardDelta: 1 },

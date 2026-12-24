@@ -46,7 +46,7 @@ export function TouchlinePanel({
   onSendShout,
   onDismissNote,
 }: TouchlinePanelProps) {
-  const [tab, setTab] = useState<PanelTab>("tactics");
+  const [tab, setTab] = useState<PanelTab>("roles");
   const [selectedOutId, setSelectedOutId] = useState<string>("");
   const [selectedInId, setSelectedInId] = useState<string>("");
   const [selectedRolePlayerId, setSelectedRolePlayerId] = useState<string>("");
@@ -54,7 +54,7 @@ export function TouchlinePanel({
 
   const team = session[userSide];
   const isFinished = session.status === "finished";
-  const isFreeWindow = session.status === "halftime" || session.status === "pre_match";
+  const isFreeWindow = ["halftime", "pre_match", "extra_time_break"].includes(session.status);
   const goalsFor = userSide === "home" ? session.homeGoals : session.awayGoals;
   const goalsAgainst = userSide === "home" ? session.awayGoals : session.homeGoals;
   const slots = FORMATIONS[team.tactics.formation].slots;
@@ -103,16 +103,16 @@ export function TouchlinePanel({
       <div className="grid min-w-0 grid-cols-4 border-b border-[var(--border)] bg-[var(--surface-2)]">
         {(
           [
-            { id: "tactics", label: "Tactics" },
+            { id: "roles", label: "Shout" },
             {
               id: "subs",
               label: `Subs ${team.substitutionsUsed}/${team.maxSubstitutions}`,
               alert: injuredOnPitchCount > 0,
             },
-            { id: "roles", label: "Shouts" },
+            { id: "tactics", label: "Tactics" },
             {
               id: "assistant",
-              label: `Asst${activeNotes.length > 0 ? ` (${activeNotes.length})` : ""}`,
+              label: `Advice${activeNotes.length > 0 ? ` (${activeNotes.length})` : ""}`,
               alert: activeNotes.some((n) => n.kind === "advice"),
             },
           ] as ReadonlyArray<{ id: PanelTab; label: string; alert?: boolean }>
@@ -126,7 +126,7 @@ export function TouchlinePanel({
                 setTab(item.id);
                 setFeedback(null);
               }}
-              className={`relative min-h-[44px] min-w-0 truncate border-b-2 px-1.5 py-2.5 text-[11px] font-bold uppercase tracking-wider transition ${
+              className={`relative min-h-[44px] min-w-0 truncate border-b-2 px-1.5 py-2.5 text-xs font-bold transition ${
                 active
                   ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"
                   : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
@@ -145,13 +145,13 @@ export function TouchlinePanel({
       {(rampRemaining > 0 || feedback) && (
         <div className="border-b border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11px]">
           {rampRemaining > 0 && team.activeTransition && (
-            <p className="font-mono text-[var(--accent)]">
-              ADAPTING ({team.activeTransition.rampMinutes - rampRemaining}/{team.activeTransition.rampMinutes}m):{" "}
+            <p className="text-[var(--accent)]">
+              Players are adjusting, {rampRemaining} min left:{" "}
               <span className="font-sans text-[var(--foreground)]">{team.activeTransition.summary}</span>
             </p>
           )}
           {feedback && (
-            <p className={feedback.ok ? "text-[var(--accent)]" : "text-rose-400"}>{feedback.text}</p>
+            <p className={feedback.ok ? "text-[var(--accent)]" : "text-[var(--danger)]"}>{feedback.text}</p>
           )}
         </div>
       )}
@@ -162,7 +162,7 @@ export function TouchlinePanel({
           {/* Formation & Mentality */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <label className="block text-[11px] font-bold  text-[var(--muted)]">
                 Formation
               </label>
               <select
@@ -170,7 +170,7 @@ export function TouchlinePanel({
                 disabled={isFinished}
                 value={team.tactics.formation}
                 onChange={(e) => onApplyTactics({ formation: e.target.value as typeof team.tactics.formation })}
-                className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 font-mono text-xs font-bold text-[var(--foreground)] disabled:opacity-50"
+                className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold text-[var(--foreground)] disabled:opacity-50"
               >
                 {FORMATION_IDS.map((f) => (
                   <option key={f} value={f}>
@@ -180,7 +180,7 @@ export function TouchlinePanel({
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <label className="block text-[11px] font-bold  text-[var(--muted)]">
                 Passing Style
               </label>
               <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -194,7 +194,7 @@ export function TouchlinePanel({
                       onClick={() => onApplyTactics({ passingStyle: ps })}
                       className={`min-h-[44px] px-1 text-[11px] font-bold capitalize transition ${
                         active
-                          ? "bg-[var(--accent)] text-[#081012]"
+                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                       }`}
                     >
@@ -209,17 +209,17 @@ export function TouchlinePanel({
           {/* Mentality */}
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <span className="text-[11px] font-bold  text-[var(--muted)]">
                 Mentality
               </span>
-              <span className="font-mono text-[10px] text-[var(--accent)]">
+              <span className="text-[11px] text-[var(--accent)]">
                 {TACTICAL_TRADE_OFFS.mentality[team.tactics.mentality].label}
               </span>
             </div>
             <div className="mt-1 grid grid-cols-5 border border-[var(--border)]">
               {MENTALITIES.map((m, idx) => {
                 const active = team.tactics.mentality === m;
-                const shortLabels = ["V.Def", "Def", "Bal", "Atk", "V.Atk"];
+                const shortLabels = ["Park it", "Careful", "Even", "Attack", "All out"];
                 return (
                   <button
                     key={m}
@@ -228,7 +228,7 @@ export function TouchlinePanel({
                     onClick={() => onApplyTactics({ mentality: m })}
                     className={`min-h-[44px] px-1 text-[11px] font-bold transition ${
                       active
-                        ? "bg-[var(--accent)] text-[#081012]"
+                        ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                     }`}
                   >
@@ -240,7 +240,7 @@ export function TouchlinePanel({
             <p className="mt-1 text-[11px] text-[var(--muted)]">
               <span className="text-[var(--accent)]">+</span>{" "}
               {TACTICAL_TRADE_OFFS.mentality[team.tactics.mentality].upside}.{" "}
-              <span className="text-amber-400">−</span>{" "}
+              <span className="text-[var(--warning)]">−</span>{" "}
               {TACTICAL_TRADE_OFFS.mentality[team.tactics.mentality].downside}.
             </p>
           </div>
@@ -248,10 +248,10 @@ export function TouchlinePanel({
           {/* Pressing */}
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <span className="text-[11px] font-bold  text-[var(--muted)]">
                 Pressing Intensity
               </span>
-              <span className="font-mono text-[10px] text-[var(--accent)]">
+              <span className="text-[11px] text-[var(--accent)]">
                 {TACTICAL_TRADE_OFFS.pressing[team.tactics.pressing].label}
               </span>
             </div>
@@ -266,7 +266,7 @@ export function TouchlinePanel({
                     onClick={() => onApplyTactics({ pressing: p })}
                     className={`min-h-[44px] px-1 text-[11px] font-bold capitalize transition ${
                       active
-                        ? "bg-[var(--accent)] text-[#081012]"
+                        ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                     }`}
                   >
@@ -278,7 +278,7 @@ export function TouchlinePanel({
             <p className="mt-1 text-[11px] text-[var(--muted)]">
               <span className="text-[var(--accent)]">+</span>{" "}
               {TACTICAL_TRADE_OFFS.pressing[team.tactics.pressing].upside}.{" "}
-              <span className="text-amber-400">−</span>{" "}
+              <span className="text-[var(--warning)]">−</span>{" "}
               {TACTICAL_TRADE_OFFS.pressing[team.tactics.pressing].downside}.
             </p>
           </div>
@@ -286,7 +286,7 @@ export function TouchlinePanel({
           {/* Tempo, Width, Defensive Line */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <span className="block text-[11px] font-bold  text-[var(--muted)]">
                 Tempo
               </span>
               <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -298,9 +298,9 @@ export function TouchlinePanel({
                       type="button"
                       disabled={isFinished}
                       onClick={() => onApplyTactics({ tempo: tp })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         active
-                          ? "bg-[var(--accent)] text-[#081012]"
+                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                       }`}
                     >
@@ -312,7 +312,7 @@ export function TouchlinePanel({
             </div>
 
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <span className="block text-[11px] font-bold  text-[var(--muted)]">
                 Width
               </span>
               <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -324,9 +324,9 @@ export function TouchlinePanel({
                       type="button"
                       disabled={isFinished}
                       onClick={() => onApplyTactics({ width: w })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         active
-                          ? "bg-[var(--accent)] text-[#081012]"
+                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                       }`}
                     >
@@ -338,7 +338,7 @@ export function TouchlinePanel({
             </div>
 
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <span className="block text-[11px] font-bold  text-[var(--muted)]">
                 Def. Line
               </span>
               <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -350,9 +350,9 @@ export function TouchlinePanel({
                       type="button"
                       disabled={isFinished}
                       onClick={() => onApplyTactics({ defensiveLine: dl })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         active
-                          ? "bg-[var(--accent)] text-[#081012]"
+                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                       }`}
                     >
@@ -375,27 +375,27 @@ export function TouchlinePanel({
       {/* TAB 2: SUBSTITUTIONS */}
       {tab === "subs" && (
         <div className="space-y-3 p-3.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11px]">
             <span>
-              SUBS:{" "}
+              Substitutions:{" "}
               <strong className="text-[var(--accent)]">
                 {team.substitutionsUsed}/{team.maxSubstitutions}
               </strong>
             </span>
             <span>
-              WINDOWS:{" "}
-              <strong className={team.subWindowsUsed >= team.maxSubWindows ? "text-rose-400" : "text-[var(--accent)]"}>
+              Stoppages used:{" "}
+              <strong className={team.subWindowsUsed >= team.maxSubWindows ? "text-[var(--danger)]" : "text-[var(--accent)]"}>
                 {team.subWindowsUsed}/{team.maxSubWindows}
               </strong>
-              {isFreeWindow && <span className="ml-1.5 text-emerald-400">(HT FREE)</span>}
+              {isFreeWindow && <span className="ml-1.5 text-[var(--accent)]">(free during the break)</span>}
             </span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {/* On Pitch */}
             <div>
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                1. Coming OFF
+              <p className="mb-1.5 text-[11px] font-bold  text-[var(--muted)]">
+                1. Coming off
               </p>
               <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
                 {team.onPitchIds.map((pid, idx) => {
@@ -433,21 +433,21 @@ export function TouchlinePanel({
                     >
                       <div className="min-w-0">
                         <p className="truncate font-semibold">
-                          <span className="mr-1 font-mono text-[10px] text-[var(--muted)]">{slots[idx]}</span>
+                          <span className="mr-1 text-[11px] text-[var(--muted)]">{slots[idx]}</span>
                           {p ? `${p.firstName[0]}. ${p.lastName}` : pid}
                           {booked && (
                             <span className="ml-1 inline-block h-2.5 w-2 bg-amber-400 align-middle" title="Yellow card" />
                           )}
                           {injured && (
-                            <span className="ml-1 font-mono text-[9px] font-bold text-rose-400">INJ</span>
+                            <span className="ml-1 text-[9px] font-bold text-[var(--danger)]">INJ</span>
                           )}
                           {sentOff && (
-                            <span className="ml-1 font-mono text-[9px] font-bold text-rose-500">RED</span>
+                            <span className="ml-1 text-[9px] font-bold text-[var(--danger)]">RED</span>
                           )}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
-                        <span className={fit < 62 ? "text-rose-400" : fit < 75 ? "text-amber-400" : "text-[var(--muted)]"}>
+                      <div className="flex shrink-0 items-center gap-2 text-[11px]">
+                        <span className={fit < 62 ? "text-[var(--danger)]" : fit < 75 ? "text-[var(--warning)]" : "text-[var(--muted)]"}>
                           {fit}%
                         </span>
                         <span className="w-7 text-right font-bold">{rating.toFixed(1)}</span>
@@ -460,8 +460,8 @@ export function TouchlinePanel({
 
             {/* Bench */}
             <div>
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                2. Coming ON ({team.benchIds.length})
+              <p className="mb-1.5 text-[11px] font-bold  text-[var(--muted)]">
+                2. Coming on ({team.benchIds.length})
               </p>
               <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
                 {team.benchIds.map((pid) => {
@@ -481,12 +481,12 @@ export function TouchlinePanel({
                       }`}
                     >
                       <span className="truncate font-semibold">
-                        <span className="mr-1 font-mono text-[10px] text-[var(--accent)]">
+                        <span className="mr-1 text-[11px] text-[var(--accent)]">
                           {p?.positions.primary}
                         </span>
                         {p ? `${p.firstName[0]}. ${p.lastName}` : pid}
                       </span>
-                      <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{fit}%</span>
+                      <span className="shrink-0 text-[11px] text-[var(--muted)]">{fit}%</span>
                     </button>
                   );
                 })}
@@ -498,7 +498,7 @@ export function TouchlinePanel({
             type="button"
             disabled={isFinished || !selectedOutId || !selectedInId}
             onClick={handleConfirmSub}
-            className="min-h-[44px] w-full bg-[var(--accent)] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#081012] transition hover:brightness-110 disabled:opacity-40"
+            className="min-h-[44px] w-full bg-[var(--accent)] px-4 py-2.5 text-xs font-extrabold  text-[var(--accent-contrast)] transition hover:brightness-110 disabled:opacity-40"
           >
             Confirm Substitution
           </button>
@@ -508,18 +508,18 @@ export function TouchlinePanel({
       {/* TAB 3: PLAYER INSTRUCTIONS & TOUCHLINE SHOUTS */}
       {tab === "roles" && (
         <div className="space-y-4 p-3.5 text-xs">
-          {/* Touchline Shouts */}
+          {/* Shout to the whole team */}
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                Touchline Shouts
+              <span className="text-[11px] font-bold  text-[var(--muted)]">
+                Shout to the whole team
               </span>
-              <span className="font-mono text-[10px] text-[var(--muted)]">
+              <span className="text-[11px] text-[var(--muted)]">
                 {shoutCooldown > 0
-                  ? `Cooldown ${shoutCooldown}m`
+                  ? `Next shout in ${shoutCooldown} min`
                   : team.activeShout
                     ? `Active: ${SHOUT_DEFINITIONS[team.activeShout.shout].label}`
-                    : "Ready"}
+                    : "One shout every few minutes"}
               </span>
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
@@ -540,20 +540,20 @@ export function TouchlinePanel({
                     } disabled:opacity-45`}
                   >
                     <p className="text-[11px] font-bold">{def.label}</p>
-                    <p className="line-clamp-1 text-[10px] text-[var(--muted)]">{def.description}</p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--muted)]">{def.description}</p>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Individual Player Instructions */}
+          {/* Individual Tell one players */}
           <div className="border-t border-[var(--border)] pt-3">
             <label
               htmlFor="player-instr-select"
-              className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]"
+              className="block text-[11px] font-bold  text-[var(--muted)]"
             >
-              Player Instruction
+              Tell one player
             </label>
             <select
               id="player-instr-select"
@@ -591,12 +591,12 @@ export function TouchlinePanel({
                     }
                     className={`min-h-[44px] border px-2.5 py-1.5 text-left transition ${
                       active
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-[#081012]"
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--muted)]"
                     }`}
                   >
                     <p className="text-[11px] font-bold">{info.label}</p>
-                    <p className={`line-clamp-1 text-[10px] ${active ? "text-[#081012]/80" : "text-[var(--muted)]"}`}>
+                    <p className={`text-[11px] leading-snug ${active ? "text-[var(--accent-contrast)] opacity-80" : "text-[var(--muted)]"}`}>
                       {info.upside}
                     </p>
                   </button>
@@ -611,11 +611,11 @@ export function TouchlinePanel({
       {tab === "assistant" && (
         <div className="space-y-2.5 p-3.5 text-xs">
           <p className="text-[11px] text-[var(--muted)]">
-            Your Assistant Manager tracks xG, stamina, cards, and reports back ~9 minutes after your tactical tweaks.
+            Your assistant watches chances, tired legs and bookings, and tells you whether a tactical change worked.
           </p>
           {activeNotes.length === 0 ? (
             <div className="border border-dashed border-[var(--border)] p-4 text-center text-[var(--muted)]">
-              No urgent tactical flags right now. Check back as the match develops.
+              Nothing to report yet. Advice appears here as the match develops.
             </div>
           ) : (
             <ul className="space-y-2">
@@ -629,13 +629,13 @@ export function TouchlinePanel({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                      {note.minute}&apos; · {note.kind === "verdict" ? "Impact Report" : "Suggestion"}
+                    <span className="text-[11px] font-bold  text-[var(--accent)]">
+                      {note.minute}&apos; · {note.kind === "verdict" ? "Did it work?" : "Suggestion"}
                     </span>
                     <button
                       type="button"
                       onClick={() => onDismissNote(note.id)}
-                      className="px-1.5 py-0.5 text-[10px] text-[var(--muted)] hover:text-[var(--foreground)]"
+                      className="-my-2 min-h-[44px] px-2 text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
                     >
                       Dismiss
                     </button>
@@ -649,7 +649,7 @@ export function TouchlinePanel({
                         onApplyTactics(note.recommendedPatch!);
                         onDismissNote(note.id);
                       }}
-                      className="mt-2 min-h-[38px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-bold text-[#081012] hover:brightness-110"
+                      className="mt-2 min-h-[44px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-bold text-[var(--accent-contrast)] hover:brightness-110"
                     >
                       Apply Suggestion
                     </button>

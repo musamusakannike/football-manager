@@ -5,6 +5,15 @@ import { GLOSSARY } from "@/ui/glossary";
 import { useGameStore } from "@/store/gameStore";
 import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 
+const HOW_TO_PLAY: ReadonlyArray<readonly [string, string]> = [
+  ["Press the green button", "On the Hub it moves the calendar on and stops when something needs you: a message, a problem, or a match."],
+  ["Pick a team that can play", "Injured and banned players show in red with the reason. Rest tired ones, or they get slower and pick up injuries."],
+  ["Choose how much risk to take", "Mentality is the one setting to learn first. Every option shows what you gain and what it costs."],
+  ["Coach during the match", "Shout, swap a tired player, or change the plan. Changes take a few minutes to show on the pitch."],
+  ["Read your inbox", "Players, the board, and other clubs want things from you. Each answer shows its price before you choose."],
+  ["Buy, sell, and build", "Sign players while the window is open, train them every Monday, and spend spare money on the ground."],
+];
+
 export function HelpScreen() {
   const setShowHelp = useGameStore((s) => s.setShowHelp);
   const replayTutorial = useGameStore((s) => s.replayTutorial);
@@ -35,8 +44,8 @@ export function HelpScreen() {
             >
               ← Back
             </button>
-            <h1 className="text-sm font-extrabold uppercase tracking-wider sm:text-base">
-              Manager Guide & Glossary
+            <h1 className="text-sm font-extrabold tracking-tight sm:text-base">
+              How to play
             </h1>
           </div>
 
@@ -45,9 +54,9 @@ export function HelpScreen() {
               <button
                 type="button"
                 onClick={replayTutorial}
-                className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+                className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
               >
-                Replay First Week
+                Replay the first week
               </button>
             )}
             <button
@@ -55,7 +64,7 @@ export function HelpScreen() {
               onClick={resetScreenTips}
               className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold"
             >
-              Reset Tips
+              Show tips again
             </button>
           </div>
         </div>
@@ -63,61 +72,30 @@ export function HelpScreen() {
 
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
         <Panel>
-          <SectionBar eyebrow="Manual" title="How to Manage in Touchline" />
-          <div className="grid gap-3 p-4 text-xs leading-relaxed text-[var(--muted)] sm:grid-cols-2">
-            <div className="border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-              <p className="font-mono text-[11px] font-bold uppercase text-[var(--accent)]">
-                1. Matchday Broadcast & Touchline
-              </p>
-              <p className="mt-1">
-                Review the pre-match scouting report and give a team talk before kick-off. Watch 2D
-                highlights at 1x/2x/4x speed, replay goals, adjust pressing, line, tempo, width, and
-                passing from the touchline (effects ramp in over 4 minutes), and use 5 subs across 3
-                in-play windows (half-time is free).
-              </p>
-            </div>
-            <div className="border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-              <p className="font-mono text-[11px] font-bold uppercase text-[var(--accent)]">
-                2. Interactive Tactics Board & Training
-              </p>
-              <p className="mt-1">
-                Drag and drop players directly onto pitch slots or tap any two players to swap. Set
-                individual player instructions and Monday training plans to develop players under 28.
-              </p>
-            </div>
-            <div className="border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-              <p className="font-mono text-[11px] font-bold uppercase text-[var(--accent)]">
-                3. Transfers, Loans & Contracts
-              </p>
-              <p className="mt-1">
-                Transfer windows open in July–August and January (free agents can sign anytime).
-                Scout targets to narrow OVR/POT ranges and manage contracts from player profiles.
-              </p>
-            </div>
-            <div className="border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-              <p className="font-mono text-[11px] font-bold uppercase text-[var(--accent)]">
-                4. Persistence, Cups & Database Editor
-              </p>
-              <p className="mt-1">
-                Careers and live matches in progress auto-save to IndexedDB so a browser refresh
-                never loses a match. Export JSON backups or customize clubs/players in the Database
-                Editor.
-              </p>
-            </div>
-          </div>
+          <SectionBar title="How to play" />
+          <ol className="grid gap-px bg-[var(--border)] sm:grid-cols-2">
+            {HOW_TO_PLAY.map(([title, body], i) => (
+              <li key={title} className="bg-[var(--surface)] p-4">
+                <p className="text-sm font-extrabold">
+                  <span className="mr-2 tabular-nums text-[var(--accent)]">{i + 1}</span>
+                  {title}
+                </p>
+                <p className="mt-1 max-w-prose text-[13px] leading-relaxed text-[var(--muted)]">{body}</p>
+              </li>
+            ))}
+          </ol>
         </Panel>
 
         <Panel>
           <SectionBar
-            eyebrow="Reference"
-            title="Plain-Language Glossary"
-            subtitle="Tap any dotted term with ? anywhere in the game for an instant tooltip."
+            title="Football words explained"
+            subtitle="Any underlined word with a ? in the game opens the same explanation."
             right={
               <input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter terms..."
+                placeholder="Search"
                 className="min-h-[44px] w-48 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs"
               />
             }
@@ -125,7 +103,7 @@ export function HelpScreen() {
           <dl className="grid gap-3 p-4 sm:grid-cols-2">
             {entries.map((entry) => (
               <div key={entry.term} className="border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-                <dt className="font-mono text-xs font-extrabold text-[var(--accent)]">{entry.term}</dt>
+                <dt className="text-xs font-extrabold text-[var(--accent)]">{entry.term}</dt>
                 <dd className="mt-1 text-xs leading-relaxed text-[var(--muted)]">{entry.explanation}</dd>
               </div>
             ))}

@@ -182,7 +182,7 @@ export function DatabaseEditorScreen() {
             </button>
             <div>
               <h1 className="text-sm font-extrabold uppercase tracking-wider">Database Editor</h1>
-              <p className="font-mono text-[10px] text-[var(--muted)]">
+              <p className="text-[11px] text-[var(--muted)]">
                 {workingDb.leagues.length}L · {workingDb.clubs.length}C ·{" "}
                 {workingDb.players.length.toLocaleString()}P
               </p>
@@ -191,18 +191,18 @@ export function DatabaseEditorScreen() {
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className={`px-2.5 py-1 font-mono text-[10px] font-bold uppercase ${
-                validation?.ok ? "bg-[var(--accent)]/20 text-[var(--accent)]" : "bg-rose-500/20 text-rose-400"
+              className={`px-2.5 py-1 text-[11px] font-bold uppercase ${
+                validation?.ok ? "bg-[var(--accent)]/20 text-[var(--accent)]" : "bg-[var(--danger)]/20 text-[var(--danger)]"
               }`}
             >
-              {validation?.ok ? "VALID" : `${validation?.errors.length ?? 0} ERR`}
+              {validation?.ok ? "No problems" : `${validation?.errors.length ?? 0} to fix`}
             </span>
 
             <input ref={fileInputRef} type="file" accept=".json,.txt" onChange={handleImportFile} className="hidden" />
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold"
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold"
             >
               Import
             </button>
@@ -210,7 +210,7 @@ export function DatabaseEditorScreen() {
               type="button"
               disabled={!validation?.ok}
               onClick={() => downloadJson(workingDb, "touchline-database.json")}
-              className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold disabled:opacity-40"
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold disabled:opacity-40"
             >
               Export Full
             </button>
@@ -223,14 +223,14 @@ export function DatabaseEditorScreen() {
                   "touchline-patch.json",
                 )
               }
-              className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold disabled:opacity-40"
+              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold disabled:opacity-40"
             >
               Export Patch
             </button>
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="min-h-[40px] border border-rose-500/50 px-2.5 text-xs font-bold text-rose-400"
+              className="min-h-[44px] border border-[var(--danger)]/50 px-2.5 text-xs font-bold text-[var(--danger)]"
             >
               Reset
             </button>
@@ -238,7 +238,7 @@ export function DatabaseEditorScreen() {
               type="button"
               disabled={!validation?.ok}
               onClick={handleApply}
-              className="min-h-[40px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)] disabled:opacity-40"
+              className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)] disabled:opacity-40"
             >
               Apply
             </button>
@@ -248,13 +248,13 @@ export function DatabaseEditorScreen() {
 
       <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-4">
         {importError && (
-          <div className="border-l-2 border-rose-500 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-400">
+          <div className="border-l-2 border-[var(--danger)] bg-[var(--danger)]/10 px-4 py-2.5 text-xs text-[var(--danger)]">
             {importError}
           </div>
         )}
 
         {validation && !validation.ok && (
-          <div className="border-l-2 border-rose-500 bg-rose-500/10 p-3.5 text-xs text-rose-400">
+          <div className="border-l-2 border-[var(--danger)] bg-[var(--danger)]/10 p-3.5 text-xs text-[var(--danger)]">
             <p className="font-bold">Validation issues detected:</p>
             <ul className="mt-1 list-disc pl-4">
               {validation.errors.slice(0, 6).map((err, i) => (
@@ -293,7 +293,7 @@ export function DatabaseEditorScreen() {
               <button
                 type="button"
                 onClick={handleCreatePlayer}
-                className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+                className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
               >
                 + New Player
               </button>
@@ -318,7 +318,7 @@ export function DatabaseEditorScreen() {
                       }`}
                     >
                       <p>{l.name}</p>
-                      <p className="font-mono text-[10px] text-[var(--muted)]">
+                      <p className="text-[11px] text-[var(--muted)]">
                         {l.id} · Tier {l.tier} · Rep {l.reputation}
                       </p>
                     </button>
@@ -329,11 +329,11 @@ export function DatabaseEditorScreen() {
 
             {activeLeague && (
               <Panel className="space-y-3 p-4 text-xs md:col-span-7">
-                <h2 className="font-mono text-xs font-extrabold uppercase text-[var(--accent)]">
+                <h2 className="text-xs font-extrabold uppercase text-[var(--accent)]">
                   Edit League ({activeLeague.id})
                 </h2>
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">League Name</label>
+                  <label className="block text-[11px] uppercase text-[var(--muted)]">League Name</label>
                   <input
                     type="text"
                     value={activeLeague.name}
@@ -345,7 +345,7 @@ export function DatabaseEditorScreen() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Tier</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Tier</label>
                     <input
                       type="number"
                       min={1}
@@ -362,7 +362,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Reputation</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Reputation</label>
                     <input
                       type="number"
                       min={1}
@@ -430,7 +430,7 @@ export function DatabaseEditorScreen() {
                       size={44}
                     />
                     <div>
-                      <h2 className="font-mono text-xs font-extrabold uppercase text-[var(--accent)]">
+                      <h2 className="text-xs font-extrabold uppercase text-[var(--accent)]">
                         Edit Club ({activeClub.id})
                       </h2>
                       <p className="text-[11px] text-[var(--muted)]">Crest and kits update live as you edit colors.</p>
@@ -444,7 +444,7 @@ export function DatabaseEditorScreen() {
 
                 <div className="grid grid-cols-3 gap-3">
                   <div className="col-span-2">
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Club Name</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Club Name</label>
                     <input
                       type="text"
                       value={activeClub.name}
@@ -455,7 +455,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Short</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Short</label>
                     <input
                       type="text"
                       maxLength={4}
@@ -474,7 +474,7 @@ export function DatabaseEditorScreen() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Stadium Name</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Stadium Name</label>
                     <input
                       type="text"
                       value={activeClub.stadium.name}
@@ -489,7 +489,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Capacity</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Capacity</label>
                     <input
                       type="number"
                       min={500}
@@ -512,7 +512,7 @@ export function DatabaseEditorScreen() {
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Reputation</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Reputation</label>
                     <input
                       type="number"
                       min={1}
@@ -529,7 +529,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Primary</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Primary</label>
                     <input
                       type="color"
                       value={activeClub.colors.primary}
@@ -544,7 +544,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Secondary</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Secondary</label>
                     <input
                       type="color"
                       value={activeClub.colors.secondary}
@@ -581,7 +581,7 @@ export function DatabaseEditorScreen() {
                       }`}
                     >
                       <span className="truncate">{p.firstName} {p.lastName}</span>
-                      <span className="ml-2 shrink-0 font-mono text-[10px] text-[var(--muted)]">
+                      <span className="ml-2 shrink-0 text-[11px] text-[var(--muted)]">
                         {p.positions.primary} · {p.clubId ? clubsById.get(p.clubId)?.shortName : "FA"}
                       </span>
                     </button>
@@ -593,13 +593,13 @@ export function DatabaseEditorScreen() {
             {activePlayer && (
               <Panel className="space-y-3 p-4 text-xs md:col-span-7">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-mono text-xs font-extrabold uppercase text-[var(--accent)]">
+                  <h2 className="text-xs font-extrabold uppercase text-[var(--accent)]">
                     Edit Player ({activePlayer.id})
                   </h2>
                   <button
                     type="button"
                     onClick={() => setConfirmDeletePlayerId(activePlayer.id)}
-                    className="min-h-[38px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400"
+                    className="min-h-[44px] border border-[var(--danger)]/50 px-3 text-xs font-bold text-[var(--danger)]"
                   >
                     Delete Player
                   </button>
@@ -607,7 +607,7 @@ export function DatabaseEditorScreen() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">First Name</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">First Name</label>
                     <input
                       type="text"
                       value={activePlayer.firstName}
@@ -618,7 +618,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Last Name</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Last Name</label>
                     <input
                       type="text"
                       value={activePlayer.lastName}
@@ -632,7 +632,7 @@ export function DatabaseEditorScreen() {
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Position</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Position</label>
                     <select
                       value={activePlayer.positions.primary}
                       onChange={(e) =>
@@ -650,7 +650,7 @@ export function DatabaseEditorScreen() {
                     </select>
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Potential</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Potential</label>
                     <input
                       type="number"
                       min={1}
@@ -667,7 +667,7 @@ export function DatabaseEditorScreen() {
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Value (€)</label>
+                    <label className="block text-[11px] uppercase text-[var(--muted)]">Value (€)</label>
                     <input
                       type="number"
                       min={0}
@@ -686,7 +686,7 @@ export function DatabaseEditorScreen() {
                 </div>
 
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[var(--muted)]">Club</label>
+                  <label className="block text-[11px] uppercase text-[var(--muted)]">Club</label>
                   <select
                     value={activePlayer.clubId ?? ""}
                     onChange={(e) =>

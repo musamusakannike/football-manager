@@ -6,6 +6,12 @@ import {
   IndexedDbSaveStorage,
   acceptJobOffer,
   advanceDay,
+  advanceToNextBeat,
+  calculatePlayerOverall,
+  getPlayerAvailability,
+  markNewsRead,
+  playerName,
+  resolveStoryChoice,
   advanceMatchToMinute,
   answerPressQuestion,
   applyMatchMentality,
@@ -43,6 +49,7 @@ import {
   type DatabaseFile,
   type FacilityKey,
   type FormationId,
+  type StoryTarget,
   type GameDatabase,
   type GameState,
   type Mentality,
@@ -63,14 +70,24 @@ export type ClubSubTab = "finances" | "staff" | "board" | "saves";
 export type ThemeMode = "light" | "dark";
 
 export interface TutorialSteps {
-  setTeam: boolean;
+  pickTeam: boolean;
+  setTactic: boolean;
+  decide: boolean;
   playMatch: boolean;
-  makeTransfer: boolean;
-  checkFinances: boolean;
+  /** Made a substitution or a touchline shout during a match. */
+  coach: boolean;
 }
 
+const FRESH_TUTORIAL: TutorialSteps = {
+  pickTeam: false,
+  setTactic: false,
+  decide: false,
+  playMatch: false,
+  coach: false,
+};
+
 const storage = new IndexedDbSaveStorage();
-const TUTORIAL_STORAGE_KEY = "fm-tutorial-state-v1";
+const TUTORIAL_STORAGE_KEY = "fm-tutorial-state-v2";
 const TIPS_STORAGE_KEY = "fm-seen-tips-v1";
 const ACTIVE_SLOT_STORAGE_KEY = "fm-active-slot-v1";
 const SOUND_STORAGE_KEY = "fm-sound-enabled-v1";
@@ -97,7 +114,7 @@ function savePersistedTips(tips: Record<string, boolean>): void {
 function loadPersistedTutorial(): { dismissed: boolean; steps: TutorialSteps } {
   const fallback = {
     dismissed: false,
-    steps: { setTeam: false, playMatch: false, makeTransfer: false, checkFinances: false },
+    steps: FRESH_TUTORIAL,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -178,6 +195,27 @@ function schedulePersistCareer(
   }
 }
 
+/** Lets the button show it is working before the simulation takes the main thread. */
+async function runCalendar(
+  set: (partial: Partial<GameStore>) => void,
+  get: () => GameStore,
+  advance: (state: GameState) => GameState,
+): Promise<void> {
+  const career = get().career;
+  if (!career || get().isAdvancing) return;
+  set({ isAdvancing: true });
+  await new Promise((resolve) => setTimeout(resolve, 32));
+  try {
+    // Answers given while waiting for the paint must not be lost.
+    const current = get().career;
+    if (current) set({ career: advance(current) });
+  } finally {
+    set({ isAdvancing: false });
+  }
+  // Persist immediately (including when opening a live match so refresh works from minute 0!)
+  schedulePersistCareer(get, true);
+}
+
 interface GameStore {
   baseDatabase: GameDatabase | null;
   isLoadingDb: boolean;
@@ -193,6 +231,10 @@ interface GameStore {
   clubSubTab: ClubSubTab;
   showDbEditor: boolean;
   showHelp: boolean;
+  /** Opens the market on the bids received instead of the player list. */
+  marketView: "market" | "offers";
+  /** True while the calendar is being simulated. */
+  isAdvancing: boolean;
   theme: ThemeMode;
   soundEnabled: boolean;
   selectedPlayerId: string | null;
@@ -213,6 +255,11 @@ interface GameStore {
   exitToMenu: () => void;
 
   continueDay: () => Promise<void>;
+  continueOneDay: () => Promise<void>;
+  answerStory: (newsId: string, choiceId: string) => void;
+  readStory: (newsId: string) => void;
+  openTarget: (target: StoryTarget) => void;
+  dismissCelebration: () => void;
   stepMatch: (minutes: number) => void;
   simMatchToEnd: () => void;
   setLiveMentality: (mentality: Mentality) => void;
@@ -291,18 +338,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   clubSubTab: "finances",
   showDbEditor: false,
   showHelp: false,
+  marketView: "market",
+  isAdvancing: false,
   theme: "dark",
   soundEnabled: false,
   selectedPlayerId: null,
   toast: null,
 
   tutorialDismissed: false,
-  tutorialSteps: {
-    setTeam: false,
-    playMatch: false,
-    makeTransfer: false,
-    checkFinances: false,
-  },
+  tutorialSteps: FRESH_TUTORIAL,
   seenScreenTips: {},
 
   initApp: async () => {
@@ -330,13 +374,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
         storage.listSlots().catch(() => [] as SaveSlotMetadata[]),
       ]);
 
-      // Automatically restore an active career with a live match in progress (survives page refresh!)
+      // Pick up exactly where the manager left off, including in the middle of a match
       let restoredCareer: GameState | null = null;
       let restoredSlotId: string | null = null;
       const persistedSlotId = getPersistedActiveSlot();
       if (persistedSlotId) {
         const envelope = await storage.load(persistedSlotId).catch(() => null);
-        if (envelope?.state?.liveMatch) {
+        if (envelope?.state) {
           restoredCareer = migrateGameState(envelope.state, envelope.saveSchemaVersion);
           restoredSlotId = persistedSlotId;
         }
@@ -350,7 +394,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           ? {
               career: restoredCareer,
               activeSlotId: restoredSlotId,
-              toast: "Live match resumed after refresh.",
+              toast: restoredCareer.liveMatch ? "Back to the match." : null,
             }
           : {}),
       });
@@ -392,7 +436,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       activeSlotId: slotId,
       activeTab: "home",
       selectedPlayerId: null,
-      toast: `Welcome to ${club?.name ?? "your new club"}!`,
+      toast: null,
     });
 
     try {
@@ -487,13 +531,60 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ career: null, activeSlotId: null, selectedPlayerId: null, activeTab: "home" });
   },
 
-  continueDay: async () => {
+  continueDay: () => runCalendar(set, get, advanceToNextBeat),
+  continueOneDay: () => runCalendar(set, get, advanceDay),
+
+  answerStory: (newsId, choiceId) => {
     const career = get().career;
     if (!career) return;
-    const next = advanceDay(career);
-    set({ career: next });
-    // Persist immediately (including when opening a live match so refresh works from minute 0!)
+    const kind = career.news.find((n) => n.id === newsId)?.kind;
+    const res = resolveStoryChoice(career, newsId, choiceId);
+    set({ career: res.state, toast: res.message });
+    if (res.ok && kind === "welcome") get().completeTutorialStep("decide");
     schedulePersistCareer(get, true);
+  },
+
+  readStory: (newsId) => {
+    const career = get().career;
+    if (!career) return;
+    const next = markNewsRead(career, newsId);
+    if (next === career) return;
+    set({ career: next });
+    schedulePersistCareer(get);
+  },
+
+  openTarget: (target) => {
+    const { setActiveTab } = get();
+    switch (target) {
+      case "squad":
+        set({ squadSubTab: "roster" });
+        return setActiveTab("squad");
+      case "tactics":
+        set({ squadSubTab: "tactics" });
+        return setActiveTab("squad");
+      case "training":
+        set({ squadSubTab: "training" });
+        return setActiveTab("squad");
+      case "market":
+      case "offers":
+        set({ marketView: target });
+        return setActiveTab("transfers");
+      case "table":
+      case "cups":
+        set({ leagueSubTab: target });
+        return setActiveTab("league");
+      case "board":
+      case "finances":
+        set({ clubSubTab: target });
+        return setActiveTab("club");
+    }
+  },
+
+  dismissCelebration: () => {
+    const career = get().career;
+    if (!career?.pulse.celebration) return;
+    set({ career: { ...career, pulse: { ...career.pulse, celebration: null } } });
+    schedulePersistCareer(get);
   },
 
   stepMatch: (minutes) => {
@@ -506,7 +597,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ? stepMatchMinute(career.liveMatch, playersById)
         : advanceMatchToMinute(career.liveMatch, target, playersById);
     set({ career: { ...career, liveMatch: nextLive } });
-    schedulePersistCareer(get, nextLive.status === "halftime" || nextLive.status === "finished");
+    schedulePersistCareer(get, ["halftime", "extra_time_break", "penalties", "finished"].includes(nextLive.status));
   },
 
   simMatchToEnd: () => {
@@ -555,6 +646,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const res = applyTouchlineShout(career.liveMatch, side, shout);
     if (!res.ok) return res;
     set({ career: { ...career, liveMatch: res.session } });
+    get().completeTutorialStep("coach");
     schedulePersistCareer(get, true);
     return { ok: true };
   },
@@ -584,6 +676,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const res = applyMatchSubstitution(career.liveMatch, side, outPlayerId, inPlayerId, playersById);
     if (!res.ok) return res;
     set({ career: { ...career, liveMatch: res.session } });
+    get().completeTutorialStep("coach");
     schedulePersistCareer(get, true);
     return { ok: true };
   },
@@ -603,7 +696,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
     set({ career: setUserTactics(career, normalizeTactics({ ...current, formation })) });
-    get().completeTutorialStep("setTeam");
+    get().completeTutorialStep("pickTeam");
     schedulePersistCareer(get);
   },
 
@@ -613,7 +706,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
     set({ career: setUserTactics(career, normalizeTactics({ ...current, mentality })) });
-    get().completeTutorialStep("setTeam");
+    get().completeTutorialStep("setTactic");
     schedulePersistCareer(get);
   },
 
@@ -624,15 +717,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return;
     const updated = normalizeTactics(applyPatchToTactics(current, patch));
     set({ career: setUserTactics(career, updated) });
-    get().completeTutorialStep("setTeam");
+    get().completeTutorialStep("setTactic");
     schedulePersistCareer(get);
   },
 
   pickBestXI: () => {
     const career = get().career;
     if (!career) return;
-    set({ career: pickBestUserXI(career), toast: "Picked your strongest available XI." });
-    get().completeTutorialStep("setTeam");
+    set({ career: pickBestUserXI(career), toast: "Your strongest available team is picked." });
+    get().completeTutorialStep("pickTeam");
     schedulePersistCareer(get);
   },
 
@@ -649,6 +742,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const bLineIdx = lineup.indexOf(playerBId);
     const aBenchIdx = bench.indexOf(playerAId);
     const bBenchIdx = bench.indexOf(playerBId);
+
+    // Nobody injured or suspended can be brought into the matchday squad. (Taking one out is fine.)
+    const comingIn = [
+      ...(aLineIdx !== -1 || aBenchIdx !== -1 ? [] : [playerAId]),
+      ...(bLineIdx !== -1 || bBenchIdx !== -1 ? [] : [playerBId]),
+      ...(aBenchIdx !== -1 && bLineIdx !== -1 ? [playerAId] : []),
+      ...(bBenchIdx !== -1 && aLineIdx !== -1 ? [playerBId] : []),
+    ];
+    for (const id of comingIn) {
+      const a = getPlayerAvailability(career.playerStateById[id], career.currentDate);
+      if (!a.available) {
+        const player = career.database.players.find((p) => p.id === id);
+        set({ toast: `${playerName(player)} cannot play. ${a.detail}` });
+        return;
+      }
+    }
 
     if (aLineIdx !== -1 && bLineIdx !== -1) {
       [lineup[aLineIdx], lineup[bLineIdx]] = [lineup[bLineIdx], lineup[aLineIdx]];
@@ -671,7 +780,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     set({ career: setUserTactics(career, normalizeTactics({ ...current, lineup, bench })) });
-    get().completeTutorialStep("setTeam");
+    get().completeTutorialStep("setTactic");
     schedulePersistCareer(get);
   },
 
@@ -679,7 +788,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const career = get().career;
     if (!career) return;
     set({ career: scoutPlayer(career, playerId), toast: "Scout report completed." });
-    get().completeTutorialStep("makeTransfer");
     schedulePersistCareer(get);
   },
 
@@ -698,8 +806,31 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const career = get().career;
     if (!career) return { ok: false, message: "No active career." };
     const res = submitTransferOffer(career, params);
-    set({ career: res.state, toast: res.message });
-    get().completeTutorialStep("makeTransfer");
+    const signed = res.ok && res.state.database.players.find((p) => p.id === params.playerId);
+    const isBigSigning =
+      signed &&
+      signed.clubId === career.userClubId &&
+      career.database.players.filter(
+        (p) =>
+          p.clubId === career.userClubId && calculatePlayerOverall(p) >= calculatePlayerOverall(signed),
+      ).length < 5;
+    set({
+      career: isBigSigning
+        ? {
+            ...res.state,
+            pulse: {
+              ...res.state.pulse,
+              celebration: {
+                id: `signing_${params.playerId}`,
+                kind: "signing",
+                title: `${playerName(signed)} signs!`,
+                detail: "Straight into your five best players. The shirts are already selling.",
+              },
+            },
+          }
+        : res.state,
+      toast: res.message,
+    });
     schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
@@ -797,7 +928,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       career: next,
       activeTab: "home",
-      toast: `Welcome to Season ${next.season}/${next.season + 1}!`,
+      toast: `Season ${next.season}/${next.season + 1} begins.`,
     });
     schedulePersistCareer(get, true);
   },
@@ -857,19 +988,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   replayTutorial: () => {
-    const fresh: TutorialSteps = {
-      setTeam: false,
-      playMatch: false,
-      makeTransfer: false,
-      checkFinances: false,
-    };
+    const fresh = FRESH_TUTORIAL;
     savePersistedTutorial({ dismissed: false, steps: fresh });
     set({
       tutorialDismissed: false,
       tutorialSteps: fresh,
       showHelp: false,
       activeTab: "home",
-      toast: "Guided First Week restarted!",
+      toast: "First week guide restarted.",
     });
   },
 
@@ -886,17 +1012,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setActiveTab: (activeTab) => {
     set({ activeTab });
-    if (activeTab === "club" && get().clubSubTab === "finances") {
-      get().completeTutorialStep("checkFinances");
-    }
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   },
   setSquadSubTab: (squadSubTab) => set({ squadSubTab }),
   setLeagueSubTab: (leagueSubTab) => set({ leagueSubTab }),
   setClubSubTab: (clubSubTab) => {
     set({ clubSubTab });
-    if (clubSubTab === "finances") {
-      get().completeTutorialStep("checkFinances");
-    }
   },
   setSelectedPlayerId: (selectedPlayerId) => set({ selectedPlayerId }),
 

@@ -605,6 +605,16 @@ export function getPositionFit(player: Player, targetPosition: Position): number
  * Computes a player's 1–99 overall rating for a given position (defaults to primary).
  */
 export function calculatePlayerOverall(player: Player, forPosition?: Position): number {
+  let byPosition = overallCache.get(player);
+  if (!byPosition) overallCache.set(player, (byPosition = {}));
+  const key = forPosition ?? "natural";
+  return (byPosition[key] ??= computePlayerOverall(player, forPosition));
+}
+
+/** Player records are never edited in place, so a rating can be remembered per record. */
+const overallCache = new WeakMap<Player, Partial<Record<Position | "natural", number>>>();
+
+function computePlayerOverall(player: Player, forPosition?: Position): number {
   const pos = forPosition ?? player.positions.primary;
   const attrs = player.attributes;
   if (!attrs) {

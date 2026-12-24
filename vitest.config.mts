@@ -7,6 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   test: {
     environment: "node",
+    // Some suites simulate hundreds of matches against the full shipped database.
+    testTimeout: 30_000,
   },
   resolve: {
     alias: {

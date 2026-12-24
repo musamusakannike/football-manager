@@ -1,30 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculatePlayerOverall, getAgeOnDate, getPositionGroup } from "@/engine";
+import { calculatePlayerOverall, getAgeOnDate, getPlayerAvailability, getPositionGroup, playerName, YELLOWS_PER_BAN } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { TONE_TEXT, formatMoney, readFitness, readMorale, readRatings } from "@/ui/readings";
 import { PlayerAvatar } from "./assets/ProceduralAssets";
 import { Panel } from "./ui/BroadcastPrimitives";
 import { TermHint } from "./TermHint";
 
 type PosFilter = "ALL" | "GK" | "DEF" | "MID" | "FWD";
-type SortBy = "ovr" | "age" | "fitness" | "value" | "goals";
+type SortBy = "role" | "ovr" | "age" | "fitness" | "value" | "goals";
 
+const ROLE_ORDER = { Starts: 0, Bench: 1, Reserve: 2 } as const;
 const GROUP_ORDER: Record<string, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
-
-function formatMoney(eur?: number): string {
-  if (!eur) return "—";
-  if (eur >= 1_000_000) return `€${(eur / 1_000_000).toFixed(1)}M`;
-  if (eur >= 1_000) return `€${Math.round(eur / 1_000)}K`;
-  return `€${eur}`;
-}
 
 export function SquadScreen() {
   const career = useGameStore((s) => s.career);
   const setSelectedPlayerId = useGameStore((s) => s.setSelectedPlayerId);
 
   const [posFilter, setPosFilter] = useState<PosFilter>("ALL");
-  const [sortBy, setSortBy] = useState<SortBy>("ovr");
+  const [sortBy, setSortBy] = useState<SortBy>("role");
   const [query, setQuery] = useState("");
 
   const userClub = career?.database.clubs.find((c) => c.id === career.userClubId);
@@ -43,11 +38,11 @@ export function SquadScreen() {
         const ovr = calculatePlayerOverall(player);
         const age = getAgeOnDate(player.dateOfBirth, career.currentDate);
         const ps = career.playerStateById[player.id];
-        const roleTag: "XI" | "SUB" | "RES" = starterSet.has(player.id)
-          ? "XI"
+        const roleTag: "Starts" | "Bench" | "Reserve" = starterSet.has(player.id)
+          ? "Starts"
           : benchSet.has(player.id)
-            ? "SUB"
-            : "RES";
+            ? "Bench"
+            : "Reserve";
 
         return {
           player,
@@ -56,7 +51,10 @@ export function SquadScreen() {
           age,
           fitness: Math.round(ps?.fitness ?? 100),
           morale: ps?.morale ?? 70,
-          injuryDays: ps?.injuryDays ?? 0,
+          availability: getPlayerAvailability(ps, career.currentDate),
+          form: readRatings(ps?.recentRatings ?? []),
+          oneBookingAway: ps?.yellowsTowardBan === YELLOWS_PER_BAN - 1,
+          leaving: career.pulse.leavingPlayerIds.includes(player.id),
           goals: ps?.seasonStats.goals ?? 0,
           assists: ps?.seasonStats.assists ?? 0,
           apps: ps?.seasonStats.appearances ?? 0,
@@ -72,6 +70,13 @@ export function SquadScreen() {
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === "role") {
+          return (
+            ROLE_ORDER[a.roleTag] - ROLE_ORDER[b.roleTag] ||
+            GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
+            b.ovr - a.ovr
+          );
+        }
         if (sortBy === "ovr") return b.ovr - a.ovr;
         if (sortBy === "age") return a.age - b.age;
         if (sortBy === "fitness") return b.fitness - a.fitness;
@@ -94,13 +99,13 @@ export function SquadScreen() {
                 key={g}
                 type="button"
                 onClick={() => setPosFilter(g)}
-                className={`min-h-[44px] px-3 font-mono text-xs font-bold transition ${
+                className={`min-h-[44px] px-2.5 text-xs font-bold transition ${
                   posFilter === g
                     ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                     : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                 }`}
               >
-                {g}
+                {{ ALL: "All", GK: "Keepers", DEF: "Defence", MID: "Midfield", FWD: "Attack" }[g]}
               </button>
             ))}
           </div>
@@ -110,7 +115,7 @@ export function SquadScreen() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search player..."
+              placeholder="Search player"
               className="min-h-[44px] flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs sm:w-44 sm:flex-none"
             />
             <select
@@ -119,11 +124,12 @@ export function SquadScreen() {
               onChange={(e) => setSortBy(e.target.value as SortBy)}
               className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-semibold"
             >
-              <option value="ovr">Sort: OVR</option>
-              <option value="value">Sort: Value</option>
-              <option value="fitness">Sort: Fitness</option>
-              <option value="age">Sort: Youngest</option>
-              <option value="goals">Sort: Goals</option>
+              <option value="role">Your team first</option>
+              <option value="ovr">Best players</option>
+              <option value="value">Most valuable</option>
+              <option value="fitness">Freshest</option>
+              <option value="age">Youngest</option>
+              <option value="goals">Top scorers</option>
             </select>
           </div>
         </div>
@@ -149,27 +155,39 @@ export function SquadScreen() {
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold">
                       <span
-                        className={`mr-1.5 inline-block px-1 py-0.5 font-mono text-[9px] font-extrabold ${
-                          row.roleTag === "XI"
+                        className={`mr-1.5 inline-block px-1 py-0.5 text-[11px] font-extrabold ${
+                          row.roleTag === "Starts"
                             ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                            : row.roleTag === "SUB"
+                            : row.roleTag === "Bench"
                               ? "bg-[var(--surface-2)] text-[var(--foreground)]"
                               : "text-[var(--muted)]"
                         }`}
                       >
                         {row.roleTag}
                       </span>
-                      {row.player.firstName} {row.player.lastName}
+                      {playerName(row.player)}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-[var(--muted)]">
-                      {row.player.positions.primary} · Age {row.age} · Fit {row.fitness}% · G/A {row.goals}/{row.assists}
-                      {row.injuryDays > 0 && <span className="ml-1 text-rose-400">· INJ {row.injuryDays}d</span>}
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                      {row.player.positions.primary}, {row.age}.{" "}
+                      {row.availability.available ? (
+                        <>
+                          <span className={TONE_TEXT[readFitness(row.fitness).tone]}>{readFitness(row.fitness).label}</span>
+                          {row.apps > 0 && `, ${row.form.label.toLowerCase()}`}
+                          {row.goals > 0 && `, ${row.goals} goal${row.goals === 1 ? "" : "s"}`}
+                        </>
+                      ) : (
+                        <span className="text-[var(--danger)]">{row.availability.detail}</span>
+                      )}
+                      {row.availability.available && row.oneBookingAway && (
+                        <span className="text-[var(--warning)]"> One yellow from a ban.</span>
+                      )}
+                      {row.leaving && <span className="text-[var(--warning)]"> Leaves in summer.</span>}
                     </p>
                   </div>
                 </div>
-                <div className="shrink-0 text-right font-mono">
+                <div className="shrink-0 text-right tabular-nums ">
                   <p className="text-sm font-black text-[var(--accent)]">{row.ovr}</p>
-                  <p className="text-[10px] text-[var(--muted)]">{formatMoney(row.player.marketValueEur)}</p>
+                  <p className="text-[11px] text-[var(--muted)]">{formatMoney(row.player.marketValueEur)}</p>
                 </div>
               </button>
             </li>
@@ -181,7 +199,7 @@ export function SquadScreen() {
       <Panel className="hidden md:block">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[var(--border)] bg-[var(--surface-2)] font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
+            <tr className="border-b border-[var(--border)] bg-[var(--surface-2)] text-[11px] text-[var(--muted)]">
               <th className="px-3 py-3">Role</th>
               <th className="px-3 py-3">Player</th>
               <th className="px-2 py-3 text-center">Pos</th>
@@ -189,7 +207,9 @@ export function SquadScreen() {
               <th className="px-2 py-3 text-center"><TermHint termKey="OVR" /></th>
               <th className="px-2 py-3 text-center"><TermHint termKey="POT" /></th>
               <th className="px-2 py-3 text-center"><TermHint termKey="Fitness" /></th>
-              <th className="px-2 py-3 text-center">G / A</th>
+              <th className="px-2 py-3 text-center"><TermHint termKey="Morale" /></th>
+              <th className="px-2 py-3 text-center">Last matches</th>
+              <th className="px-2 py-3 text-center">Goals / assists</th>
               <th className="px-3 py-3 text-right">Value</th>
             </tr>
           </thead>
@@ -202,10 +222,10 @@ export function SquadScreen() {
               >
                 <td className="px-3 py-2.5">
                   <span
-                    className={`inline-block px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                      row.roleTag === "XI"
+                    className={`inline-block px-1.5 py-0.5 text-[11px] font-bold ${
+                      row.roleTag === "Starts"
                         ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                        : row.roleTag === "SUB"
+                        : row.roleTag === "Bench"
                           ? "border border-[var(--border)] bg-[var(--surface-2)]"
                           : "text-[var(--muted)]"
                     }`}
@@ -221,37 +241,45 @@ export function SquadScreen() {
                       secondary={userClub?.colors.secondary}
                       size={28}
                     />
-                    <span className="font-bold">
-                      {row.player.firstName} {row.player.lastName}
-                    </span>
-                    {row.injuryDays > 0 && (
-                      <span className="bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400">
-                        INJ {row.injuryDays}d
+                    <button
+                      type="button"
+                      className="min-h-[44px] text-left font-bold hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    >
+                      {playerName(row.player)}
+                    </button>
+                    {!row.availability.available ? (
+                      <span
+                        title={row.availability.detail}
+                        className="bg-[var(--danger)]/15 px-1.5 py-0.5 text-[11px] font-bold text-[var(--danger)]"
+                      >
+                        {row.availability.short}
                       </span>
+                    ) : (
+                      row.oneBookingAway && (
+                        <span className="text-[11px] text-[var(--warning)]">One yellow from a ban</span>
+                      )
                     )}
+                    {row.leaving && <span className="text-[11px] text-[var(--warning)]">Leaves in summer</span>}
                   </div>
                 </td>
-                <td className="px-2 py-2.5 text-center font-mono font-bold">{row.player.positions.primary}</td>
-                <td className="px-2 py-2.5 text-center font-mono text-[var(--muted)]">{row.age}</td>
-                <td className="px-2 py-2.5 text-center font-mono font-extrabold text-[var(--accent)]">{row.ovr}</td>
-                <td className="px-2 py-2.5 text-center font-mono">{row.player.potential ?? "—"}</td>
-                <td className="px-2 py-2.5 text-center font-mono">
-                  <span
-                    className={
-                      row.fitness >= 80
-                        ? "text-[var(--accent)]"
-                        : row.fitness >= 60
-                          ? "text-amber-400"
-                          : "text-rose-400"
-                    }
-                  >
-                    {row.fitness}%
-                  </span>
+                <td className="px-2 py-2.5 text-center tabular-nums font-bold">{row.player.positions.primary}</td>
+                <td className="px-2 py-2.5 text-center tabular-nums text-[var(--muted)]">{row.age}</td>
+                <td className="px-2 py-2.5 text-center tabular-nums font-extrabold text-[var(--accent)]">{row.ovr}</td>
+                <td className="px-2 py-2.5 text-center tabular-nums ">{Math.max(row.ovr, row.player.potential ?? 0)}</td>
+                <td className="px-2 py-2.5 text-center tabular-nums ">
+                  <span className={TONE_TEXT[readFitness(row.fitness).tone]}>{readFitness(row.fitness).label}</span>{" "}
+                  <span className="text-[var(--muted)]">{row.fitness}%</span>
                 </td>
-                <td className="px-2 py-2.5 text-center font-mono text-[var(--muted)]">
+                <td className={`px-2 py-2.5 text-center ${TONE_TEXT[readMorale(row.morale).tone]}`}>
+                  {readMorale(row.morale).label}
+                </td>
+                <td className="px-2 py-2.5 text-center text-[var(--muted)]">
+                  {row.form.average === null ? "–" : `${row.form.label} (${row.form.average.toFixed(1)})`}
+                </td>
+                <td className="px-2 py-2.5 text-center tabular-nums text-[var(--muted)]">
                   {row.goals} / {row.assists}
                 </td>
-                <td className="px-3 py-2.5 text-right font-mono">{formatMoney(row.player.marketValueEur)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums ">{formatMoney(row.player.marketValueEur)}</td>
               </tr>
             ))}
           </tbody>

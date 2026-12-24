@@ -77,3 +77,18 @@ Provides O(1) indexed lookups via `ReadonlyMap`:
 3. **Namespaced `extensions` Bag**: Every entity supports an optional `extensions: Record<string, unknown>` bag for third-party modders or plugins.
 4. **Capability Flags**: Manifest `requires: string[]` allows future features to be declared. Older engine builds log warnings rather than crashing when unknown features are required.
 
+---
+
+## 4. Career Layer (`src/engine/career/`)
+
+| Module | Responsibility |
+| --- | --- |
+| `availability.ts` | Who can play and why, bans, daily recovery, lineup repair, AI rotation |
+| `injuries.ts` | Injury types, derived from the length of the layoff |
+| `occasion.ts` | What makes a fixture special (opening day, derby, final) |
+| `pulse.ts` | Story and career-pulse types, inbox helpers |
+| `events.ts` | Daily and post-match stories, choices and their effects, deadline clock |
+
+`advanceDay` moves one day. `advanceToNextBeat`, behind the Continue button, repeats it for up to 14 days and stops at the first story, decision, or match.
+
+The UI turns numbers into words in `src/ui/readings.ts`. Screens load on demand from `AppShell` and are fetched in the background once a career is open.

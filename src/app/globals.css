@@ -84,3 +84,57 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Celebrations: brief, skippable, and still under reduced motion. */
+@keyframes celebrateIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.celebrate-in {
+  animation: celebrateIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes confettiFall {
+  from {
+    transform: translateY(-10vh) rotate(0deg);
+  }
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+
+.confetti {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 14px;
+  animation: confettiFall 2.6s linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}
+
+@keyframes goalMoment {
+  from {
+    opacity: 0;
+    clip-path: inset(46% 0 46% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}
+
+.goal-moment {
+  animation: goalMoment 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}

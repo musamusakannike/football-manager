@@ -6,23 +6,19 @@ import {
   getAgeOnDate,
   getClubWeeklyWageTotal,
   getPositionGroup,
+  getTransferDeadline,
   isTransferWindowOpen,
   type Player,
   type TransferDealType,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { formatDate, formatMoney } from "@/ui/readings";
 import { Panel, SectionBar, SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TermHint } from "./TermHint";
 
 type TransfersSubTab = "market" | "shortlist" | "offers" | "history";
 type PosFilter = "ALL" | "GK" | "DEF" | "MID" | "FWD";
-
-function formatMoney(eur: number): string {
-  if (eur >= 1_000_000) return `€${(eur / 1_000_000).toFixed(1)}M`;
-  if (eur >= 1_000) return `€${Math.round(eur / 1_000)}K`;
-  return `€${eur}`;
-}
 
 export function TransfersScreen() {
   const career = useGameStore((s) => s.career);
@@ -32,7 +28,7 @@ export function TransfersScreen() {
   const submitBidAction = useGameStore((s) => s.submitBidAction);
   const respondOfferAction = useGameStore((s) => s.respondOfferAction);
 
-  const [subTab, setSubTab] = useState<TransfersSubTab>("market");
+  const [subTab, setSubTab] = useState<TransfersSubTab>(() => useGameStore.getState().marketView);
   const [query, setQuery] = useState("");
   const [posFilter, setPosFilter] = useState<PosFilter>("ALL");
   const [freeAgentsOnly, setFreeAgentsOnly] = useState(false);
@@ -80,6 +76,7 @@ export function TransfersScreen() {
 
   if (!career) return null;
 
+  const deadline = getTransferDeadline(career.currentDate);
   const windowOpen = isTransferWindowOpen(career.currentDate);
   const budget = career.transfers.budgetsByClubId[career.userClubId] ?? {
     transferBudgetEur: 0,
@@ -129,7 +126,7 @@ export function TransfersScreen() {
     players.length === 0 ? (
       <Panel className="p-6 text-center text-xs text-[var(--muted)]">
         <p className="font-semibold text-[var(--foreground)]">No players match your current filters.</p>
-        <p className="mt-1">Try widening your maximum fee, clearing the search query, or unchecking Free Agents.</p>
+        <p className="mt-1">Try widening your maximum fee, clearing the search query, or unticking Without a club.</p>
         <button
           type="button"
           onClick={() => {
@@ -158,27 +155,27 @@ export function TransfersScreen() {
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
+                  <span className="border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent)]">
                     {player.positions.primary}
                   </span>
                   <button
                     type="button"
                     onClick={() => setSelectedPlayerId(player.id)}
-                    className="truncate text-sm font-bold hover:text-[var(--accent)]"
+                    className="min-h-[44px] truncate text-left text-sm font-bold hover:text-[var(--accent)]"
                   >
                     {player.firstName} {player.lastName}
                   </button>
                 </div>
-                <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
                   {club ? club.name : "Free Agent"} · Age {age} ·{" "}
                   {report ? (
                     <span className="font-bold text-[var(--accent)]">
                       OVR {report.estimatedOvrMin}–{report.estimatedOvrMax}
                     </span>
                   ) : (
-                    "Unscouted"
+                    "Not scouted"
                   )}{" "}
-                  · {player.clubId === null ? "FREE" : formatMoney(player.marketValueEur ?? 0)}
+                  · {player.clubId === null ? "free" : formatMoney(player.marketValueEur ?? 0)}
                 </p>
               </div>
 
@@ -197,16 +194,16 @@ export function TransfersScreen() {
                   onClick={() => toggleShortlistAction(player.id)}
                   className={`min-h-[44px] border px-3 text-xs font-bold ${
                     isShortlisted
-                      ? "border-amber-500 bg-amber-500/15 text-amber-400"
+                      ? "border-[var(--warning)] bg-[var(--warning)]/15 text-[var(--warning)]"
                       : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                   }`}
                 >
-                  {isShortlisted ? "Listed" : "Watch"}
+                  {isShortlisted ? "Watching" : "Watch"}
                 </button>
                 <button
                   type="button"
                   onClick={() => openBidModal(player)}
-                  className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
+                  className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-contrast)] hover:brightness-110"
                 >
                   {player.clubId === null ? "Sign" : "Bid"}
                 </button>
@@ -223,28 +220,32 @@ export function TransfersScreen() {
       {/* Telemetry Strip */}
       <div className="grid gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
         <div className="bg-[var(--surface)] p-3.5">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            <TermHint termKey="TransferWindow" label="Transfer Window" />
+          <p className="text-xs font-semibold text-[var(--muted)]">
+            <TermHint termKey="TransferWindow" label="Transfer window" />
           </p>
           <p className="mt-1 flex items-center gap-2 text-sm font-extrabold">
-            <span className={`inline-block h-2.5 w-2.5 ${windowOpen ? "bg-[var(--accent)]" : "bg-rose-500"}`} />
-            {windowOpen ? "OPEN (Summer / Winter)" : "CLOSED (Free Agents Only)"}
+            <span className={`inline-block h-2.5 w-2.5 ${windowOpen ? "bg-[var(--accent)]" : "bg-[var(--danger)]"}`} />
+            {deadline
+              ? career.pulse.deadlineHour !== null
+                ? `Deadline day, ${career.pulse.deadlineHour}:00`
+                : `Open until ${formatDate(deadline)}`
+              : "Closed until the next window"}
           </p>
         </div>
         <div className="bg-[var(--surface)] p-3.5">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            Transfer Budget
+          <p className="text-xs font-semibold text-[var(--muted)]">
+            You can spend
           </p>
-          <p className="mt-1 font-mono text-lg font-black text-[var(--accent)] tabular-nums">
+          <p className="mt-1 tabular-nums text-lg font-black text-[var(--accent)]">
             {formatMoney(budget.transferBudgetEur)}
           </p>
         </div>
         <div className="bg-[var(--surface)] p-3.5">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            <TermHint termKey="Wage" label="Weekly Wage Headroom" />
+          <p className="text-xs font-semibold text-[var(--muted)]">
+            <TermHint termKey="Wage" label="Room for wages" />
           </p>
-          <p className="mt-1 font-mono text-sm font-bold tabular-nums">
-            {formatMoney(weeklyWageFree)}/wk{" "}
+          <p className="mt-1 tabular-nums text-sm font-bold">
+            {formatMoney(weeklyWageFree)} a week{" "}
             <span className="font-normal text-[var(--muted)]">
               ({formatMoney(weeklyWageUsed)}/{formatMoney(budget.weeklyWageBudgetEur)})
             </span>
@@ -272,7 +273,7 @@ export function TransfersScreen() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search player or club..."
+                placeholder="Search player or club"
                 className="min-h-[44px] flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs sm:w-48 sm:flex-none"
               />
               <div className="flex border border-[var(--border)]">
@@ -281,7 +282,7 @@ export function TransfersScreen() {
                     key={p}
                     type="button"
                     onClick={() => setPosFilter(p)}
-                    className={`min-h-[44px] px-2.5 font-mono text-xs font-bold ${
+                    className={`min-h-[44px] px-2.5 text-xs font-bold ${
                       posFilter === p
                         ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : "bg-[var(--surface-2)] text-[var(--muted)]"
@@ -298,11 +299,11 @@ export function TransfersScreen() {
                   onChange={(e) => setFreeAgentsOnly(e.target.checked)}
                   className="accent-[var(--accent)]"
                 />
-                Free Agents
+                Without a club
               </label>
               {!freeAgentsOnly && (
-                <label className="flex items-center gap-2 font-mono text-xs text-[var(--muted)]">
-                  MAX €{maxFeeM}M
+                <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                  Up to €{maxFeeM}M
                   <input
                     type="range"
                     min={1}
@@ -332,10 +333,10 @@ export function TransfersScreen() {
       {subTab === "offers" && (
         <div className="grid gap-4 md:grid-cols-2">
           <Panel>
-            <SectionBar eyebrow="Incoming" title={`Bids for Your Players (${incomingOffers.length})`} />
+            <SectionBar title={`Bids for your players (${incomingOffers.length})`} />
             <div className="p-4 text-xs">
               {incomingOffers.length === 0 ? (
-                <p className="text-[var(--muted)]">No pending bids from AI clubs right now.</p>
+                <p className="text-[var(--muted)]">No bids at the moment. Players in good form attract them.</p>
               ) : (
                 <ul className="space-y-2.5">
                   {incomingOffers.map((off) => {
@@ -346,15 +347,26 @@ export function TransfersScreen() {
                         <p className="text-sm font-bold">{p ? `${p.firstName} ${p.lastName}` : off.playerId}</p>
                         <p className="mt-0.5 text-[var(--muted)]">
                           From <strong className="text-[var(--foreground)]">{buyer?.name ?? off.toClubId}</strong>:{" "}
-                          <strong className="font-mono text-[var(--accent)]">{formatMoney(off.feeEur)}</strong>
+                          <strong className="tabular-nums text-[var(--accent)]">{formatMoney(off.feeEur)}</strong>
                         </p>
+                        {p && (
+                          <p className="mt-0.5 text-[var(--muted)]">
+                            Worth about {formatMoney(p.marketValueEur ?? 0)}.{" "}
+                            {off.feeEur >= (p.marketValueEur ?? 0) * 1.1
+                              ? "This is a very good price."
+                              : off.feeEur >= (p.marketValueEur ?? 0) * 0.95
+                                ? "A fair price."
+                                : "Below the market price."}
+                            {career.tacticsByClubId[career.userClubId]?.lineup.includes(p.id) ? " One of your starters." : ""}
+                          </p>
+                        )}
                         <div className="mt-2.5 flex gap-2">
                           <button
                             type="button"
                             onClick={() => setConfirmAcceptOfferId(off.id)}
                             className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
                           >
-                            Accept & Sell
+                            Accept and sell
                           </button>
                           <button
                             type="button"
@@ -373,10 +385,10 @@ export function TransfersScreen() {
           </Panel>
 
           <Panel>
-            <SectionBar eyebrow="Outgoing" title={`Your Recent Bids (${outgoingOffers.length})`} />
+            <SectionBar title={`Your bids (${outgoingOffers.length})`} />
             <div className="p-4 text-xs">
               {outgoingOffers.length === 0 ? (
-                <p className="text-[var(--muted)]">No bids submitted yet.</p>
+                <p className="text-[var(--muted)]">You have not made a bid yet.</p>
               ) : (
                 <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
                   {outgoingOffers.slice(0, 12).map((off) => {
@@ -388,17 +400,17 @@ export function TransfersScreen() {
                             {p ? `${p.firstName} ${p.lastName}` : off.playerId} ({off.type})
                           </span>
                           <span
-                            className={`px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                            className={`px-1.5 py-0.5 text-[11px] font-bold capitalize ${
                               off.status === "completed"
                                 ? "bg-[var(--accent)]/20 text-[var(--accent)]"
-                                : "bg-rose-500/20 text-rose-400"
+                                : "bg-[var(--danger)]/20 text-[var(--danger)]"
                             }`}
                           >
                             {off.status}
                           </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[11px] text-[var(--muted)]">
-                          Fee {formatMoney(off.feeEur)} · Wage {formatMoney(off.proposedWageEur)}/wk
+                        <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                          Fee {formatMoney(off.feeEur)} · Wage {formatMoney(off.proposedWageEur)} a week
                           {off.reason ? ` — ${off.reason}` : ""}
                         </p>
                       </li>
@@ -413,10 +425,10 @@ export function TransfersScreen() {
 
       {subTab === "history" && (
         <Panel>
-          <SectionBar eyebrow="Transfer Wire" title="Completed Deals" />
+          <SectionBar title="Completed deals" />
           <div className="p-4 text-xs">
             {career.transfers.completedTransfers.length === 0 ? (
-              <p className="text-center text-[var(--muted)]">No completed transfers yet.</p>
+              <p className="text-center text-[var(--muted)]">Nobody has moved yet.</p>
             ) : (
               <ul className="divide-y divide-[var(--border)]">
                 {career.transfers.completedTransfers.map((tr) => (
@@ -424,16 +436,16 @@ export function TransfersScreen() {
                     <div>
                       <p className="font-bold">
                         {tr.playerName}{" "}
-                        <span className="ml-1 border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                        <span className="ml-1 border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[11px] uppercase">
                           {tr.type}
                         </span>
                       </p>
                       <p className="text-[11px] text-[var(--muted)]">
                         {tr.fromClubName} → <strong className="text-[var(--foreground)]">{tr.toClubName}</strong> ·{" "}
-                        {tr.date}
+                        {formatDate(tr.date)}
                       </p>
                     </div>
-                    <span className="font-mono font-extrabold text-[var(--accent)]">
+                    <span className="tabular-nums font-extrabold text-[var(--accent)]">
                       {tr.feeEur === 0 ? "FREE" : formatMoney(tr.feeEur)}
                     </span>
                   </li>
@@ -456,13 +468,13 @@ export function TransfersScreen() {
             className="w-full max-w-md border border-[var(--border-strong)] bg-[var(--surface)] p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
-              Transfer Negotiation
+            <p className="text-xs font-semibold text-[var(--accent)]">
+              Make an offer
             </p>
             <h3 className="mt-1 text-base font-black">
               {bidTarget.firstName} {bidTarget.lastName}
             </h3>
-            <p className="mt-0.5 font-mono text-xs text-[var(--muted)]">
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
               {bidTarget.positions.primary} ·{" "}
               {bidTarget.clubId === null ? "Free Agent" : formatMoney(bidTarget.marketValueEur ?? 0)} · OVR{" "}
               {career.transfers.scoutReportsByPlayerId[bidTarget.id] ? calculatePlayerOverall(bidTarget) : "?"}
@@ -483,13 +495,13 @@ export function TransfersScreen() {
                             : Math.round(bidTarget.marketValueEur ?? 1_000_000),
                         );
                       }}
-                      className={`min-h-[44px] font-bold uppercase ${
+                      className={`min-h-[44px] font-bold ${
                         dealType === t
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)]"
                       }`}
                     >
-                      {t === "transfer" ? "Permanent" : "Season Loan"}
+                      {t === "transfer" ? "Permanent" : "Loan for the season"}
                     </button>
                   ))}
                 </div>
@@ -497,8 +509,8 @@ export function TransfersScreen() {
 
               {bidTarget.clubId !== null && (
                 <div>
-                  <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
-                    {dealType === "loan" ? "Loan Fee (€)" : "Transfer Fee (€)"}
+                  <label className="block text-xs font-semibold text-[var(--muted)]">
+                    {dealType === "loan" ? "Loan Fee (€)" : "Fee to the club (€)"}
                   </label>
                   <input
                     type="number"
@@ -506,7 +518,7 @@ export function TransfersScreen() {
                     step={100000}
                     value={feeInput}
                     onChange={(e) => setFeeInput(Math.max(0, Number(e.target.value)))}
-                    className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
+                    className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 tabular-nums text-sm"
                   />
                 </div>
               )}
@@ -514,8 +526,8 @@ export function TransfersScreen() {
               {dealType === "transfer" ? (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
-                      Weekly Wage (€)
+                    <label className="block text-xs font-semibold text-[var(--muted)]">
+                      Wage each week (€)
                     </label>
                     <input
                       type="number"
@@ -523,12 +535,12 @@ export function TransfersScreen() {
                       step={1000}
                       value={wageInput}
                       onChange={(e) => setWageInput(Math.max(1000, Number(e.target.value)))}
-                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-sm"
+                      className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 tabular-nums text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
-                      Contract Years
+                    <label className="block text-xs font-semibold text-[var(--muted)]">
+                      Contract length
                     </label>
                     <select
                       value={yearsInput}
@@ -543,8 +555,8 @@ export function TransfersScreen() {
                 </div>
               ) : (
                 <div>
-                  <label className="block font-mono text-[10px] font-bold uppercase text-[var(--muted)]">
-                    Wage Share: {loanWageShare}%
+                  <label className="block text-xs font-semibold text-[var(--muted)]">
+                    You pay {loanWageShare}% of the wages
                   </label>
                   <input
                     type="range"
@@ -559,7 +571,7 @@ export function TransfersScreen() {
               )}
 
               {bidFeedback && (
-                <p className="border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2 text-rose-400">
+                <p className="border-l-2 border-[var(--danger)] bg-[var(--danger)]/10 px-3 py-2 text-[var(--danger)]">
                   {bidFeedback}
                 </p>
               )}
@@ -575,9 +587,9 @@ export function TransfersScreen() {
                 <button
                   type="button"
                   onClick={handleSubmitBid}
-                  className="min-h-[44px] bg-[var(--accent)] px-4 font-extrabold uppercase text-[var(--accent-contrast)]"
+                  className="min-h-[44px] bg-[var(--accent)] px-4 font-extrabold text-[var(--accent-contrast)]"
                 >
-                  Submit Offer
+                  Send offer
                 </button>
               </div>
             </div>
@@ -587,9 +599,9 @@ export function TransfersScreen() {
 
       <ConfirmDialog
         open={Boolean(confirmAcceptOfferId)}
-        title="Accept Transfer Bid?"
-        message="This permanently sells the player and adds the fee to your transfer budget."
-        confirmLabel="Confirm Sale"
+        title="Sell this player?"
+        message="The player leaves today and the fee goes into your transfer budget. Selling one of your best five players upsets the squad."
+        confirmLabel="Sell"
         onConfirm={() => {
           if (confirmAcceptOfferId) respondOfferAction(confirmAcceptOfferId, true);
           setConfirmAcceptOfferId(null);

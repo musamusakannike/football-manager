@@ -2,10 +2,20 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { formatDate } from "@/ui/readings";
 import { ClubCrest, ClubKit, StadiumBackdrop } from "./assets/ProceduralAssets";
 import { ArrowRightIcon, DatabaseIcon, HelpIcon, MoonIcon, SunIcon } from "./ui/Icons";
 import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
+
+/** What taking this club feels like, from its place in the league's pecking order. */
+function difficulty(rank: number, total: number): string {
+  const share = total > 1 ? rank / (total - 1) : 0;
+  if (share <= 0.2) return "Easier start: strong squad, big budget. The board expects trophies.";
+  if (share <= 0.55) return "Medium: a good squad with room to grow. The board wants a top-half finish.";
+  if (share <= 0.8) return "Hard: a small budget and a season-long scrap. Patience from the board.";
+  return "Very hard: one of the weakest squads. Survival would be a triumph.";
+}
 
 export function StartScreen() {
   const baseDatabase = useGameStore((s) => s.baseDatabase);
@@ -65,16 +75,16 @@ export function StartScreen() {
       <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center border border-[var(--accent)] bg-[var(--surface-2)] font-mono text-xs font-black text-[var(--accent)]">
+            <div className="flex h-9 w-9 items-center justify-center border border-[var(--accent)] bg-[var(--surface-2)] text-xs font-black text-[var(--accent)]">
               TM
             </div>
             <div>
-              <h1 className="text-sm font-extrabold uppercase tracking-wider sm:text-base">
+              <h1 className="text-sm font-extrabold tracking-tight sm:text-base">
                 Touchline Football Manager
               </h1>
-              <p className="font-mono text-[11px] text-[var(--muted)]">
-                {leagues.length} LEAGUES · {baseDatabase?.clubs.size ?? 0} CLUBS ·{" "}
-                {baseDatabase?.players.size.toLocaleString() ?? 0} PLAYERS
+              <p className="text-[11px] text-[var(--muted)]">
+                {leagues.length} leagues, {baseDatabase?.clubs.size ?? 0} clubs,{" "}
+                {baseDatabase?.players.size.toLocaleString() ?? 0} players
               </p>
             </div>
           </div>
@@ -116,9 +126,8 @@ export function StartScreen() {
           accentColor={selectedClub?.colors.primary ?? "var(--accent)"}
         >
           <SectionBar
-            eyebrow="2026/27 Season"
-            title="Take Charge of a Club"
-            subtitle="Enter your name, pick a competition, and step onto the touchline."
+            title="Take charge of a club"
+            subtitle="Pick a club and you are in charge within seconds. The first week is guided."
           />
 
           <div className="space-y-4 p-4">
@@ -126,9 +135,9 @@ export function StartScreen() {
               <div>
                 <label
                   htmlFor="manager-name"
-                  className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]"
+                  className="block text-xs font-semibold text-[var(--muted)]"
                 >
-                  Manager Name
+                  Your name
                 </label>
                 <input
                   id="manager-name"
@@ -143,9 +152,9 @@ export function StartScreen() {
               <div>
                 <label
                   htmlFor="league-select"
-                  className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]"
+                  className="block text-xs font-semibold text-[var(--muted)]"
                 >
-                  Competition ({leagues.length})
+                  League
                 </label>
                 <select
                   id="league-select"
@@ -158,7 +167,7 @@ export function StartScreen() {
                 >
                   {leagues.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.name} (Rep {l.reputation})
+                      {l.name}
                     </option>
                   ))}
                 </select>
@@ -186,9 +195,8 @@ export function StartScreen() {
                     />
                     <div className="min-w-0">
                       <p className="truncate text-base font-extrabold">{selectedClub.name}</p>
-                      <p className="font-mono text-[11px] text-[var(--muted)]">
-                        {selectedClub.stadium.name} ({selectedClub.stadium.capacity.toLocaleString()}) · REP{" "}
-                        {selectedClub.reputation}
+                      <p className="text-[11px] text-[var(--muted)]">
+                        {difficulty(clubsInLeague.indexOf(selectedClub), clubsInLeague.length)}
                       </p>
                     </div>
                   </div>
@@ -211,9 +219,9 @@ export function StartScreen() {
                     <button
                       type="button"
                       onClick={() => startNewCareer(managerName, selectedClub.id)}
-                      className="flex min-h-[46px] items-center gap-1.5 bg-[var(--accent)] px-5 text-xs font-extrabold uppercase tracking-wider text-[var(--accent-contrast)] transition hover:brightness-110"
+                      className="flex min-h-[46px] items-center gap-1.5 bg-[var(--accent)] px-5 text-xs font-extrabold text-[var(--accent-contrast)] transition hover:brightness-110"
                     >
-                      <span>Start Career</span>
+                      <span>Start career</span>
                       <ArrowRightIcon size={15} />
                     </button>
                   </div>
@@ -223,8 +231,8 @@ export function StartScreen() {
 
             {/* Club Selector Grid */}
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                Select Club ({clubsInLeague.length})
+              <p className="text-xs font-semibold text-[var(--muted)]">
+                Choose from {clubsInLeague.length} clubs, strongest first
               </p>
               <div className="mt-1.5 grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
                 {clubsInLeague.map((club) => {
@@ -250,8 +258,8 @@ export function StartScreen() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs font-bold">{club.name}</span>
-                        <span className="block truncate font-mono text-[10px] text-[var(--muted)]">
-                          REP {club.reputation} · {club.stadium.name}
+                        <span className="block truncate text-[11px] text-[var(--muted)]">
+                          {club.stadium.name}, {club.stadium.capacity.toLocaleString()} seats
                         </span>
                       </span>
                     </button>
@@ -263,10 +271,9 @@ export function StartScreen() {
         </Panel>
 
         {/* Saved Careers */}
-        <Panel className="lg:col-span-5">
+        <Panel className={`self-start lg:col-span-5 ${saveSlots.length > 0 ? "max-lg:order-first" : ""}`}>
           <SectionBar
-            eyebrow="IndexedDB Storage"
-            title="Saved Careers"
+            title={saveSlots.length > 0 ? "Continue a career" : "Saved careers"}
             right={
               <>
                 <input
@@ -279,9 +286,9 @@ export function StartScreen() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[40px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
+                  className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
                 >
-                  Import JSON
+                  Load a backup
                 </button>
               </>
             }
@@ -289,7 +296,7 @@ export function StartScreen() {
 
           <div className="p-4">
             {importError && (
-              <p className="mb-3 border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+              <p className="mb-3 border-l-2 border-[var(--danger)] bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]">
                 {importError}
               </p>
             )}
@@ -298,7 +305,7 @@ export function StartScreen() {
               <div className="border border-dashed border-[var(--border)] p-6 text-center">
                 <p className="text-sm font-bold">No saved careers yet</p>
                 <p className="mt-1 text-xs text-[var(--muted)]">
-                  Start a new career on the left or import an exported v1/v2 save file.
+                  Start one here. It saves itself as you play.
                 </p>
               </div>
             ) : (
@@ -307,22 +314,22 @@ export function StartScreen() {
                   <li key={slot.slotId} className="flex flex-wrap items-center justify-between gap-2 p-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{slot.saveName}</p>
-                      <p className="font-mono text-[11px] text-[var(--muted)]">
-                        {slot.clubName} · {slot.currentDate} · S{slot.season}
+                      <p className="text-[11px] text-[var(--muted)]">
+                        {slot.clubName}, {formatDate(slot.currentDate, true)}
                       </p>
                     </div>
                     <div className="flex shrink-0 gap-1.5">
                       <button
                         type="button"
                         onClick={() => loadCareer(slot.slotId)}
-                        className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+                        className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
                       >
-                        Load
+                        Continue
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(slot.slotId)}
-                        className="min-h-[44px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
+                        className="min-h-[44px] border border-[var(--danger)]/50 px-3 text-xs font-bold text-[var(--danger)] hover:bg-[var(--danger)]/10"
                       >
                         Delete
                       </button>
@@ -338,7 +345,7 @@ export function StartScreen() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Saved Career?"
-        message="This permanently removes the save from browser IndexedDB storage. Export it first if you want a backup."
+        message="This permanently removes the save from this browser. Export it first if you want a backup."
         confirmLabel="Delete Save"
         destructive
         onConfirm={() => {

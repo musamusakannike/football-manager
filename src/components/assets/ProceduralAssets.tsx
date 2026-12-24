@@ -106,6 +106,8 @@ export function ClubCrest({
       </g>
 
       <path d={shieldPath} fill="none" stroke={secondary} strokeWidth="2.6" />
+      {/* Keeps white or black crests visible on both themes */}
+      <path d={shieldPath} fill="none" stroke="#64748B" strokeWidth="1" />
 
       <text
         x="32"
@@ -263,21 +265,24 @@ export function StadiumBackdrop({
   capacity,
   primary,
   weather = "clear",
+  compact = false,
 }: {
   stadiumName: string;
   capacity: number;
   primary: string;
   weather?: WeatherCondition;
+  /** A low strip for screens where the content matters more than the scene. */
+  compact?: boolean;
 }) {
   const tiers = capacity >= 50000 ? 3 : capacity >= 25000 ? 2 : 1;
 
   return (
     <svg
       viewBox="0 0 640 130"
-      className="h-24 w-full border border-[var(--border)] bg-[#090D15] sm:h-28"
+      className={`w-full bg-[#090D15] ${compact ? "h-14 sm:h-20 lg:h-full lg:min-h-40" : "h-24 sm:h-36"}`}
       role="img"
       aria-label={`${stadiumName} stadium backdrop`}
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio="xMidYMax slice"
     >
       {/* Night sky */}
       <rect x="0" y="0" width="640" height="130" fill="#0B101B" />
@@ -300,6 +305,23 @@ export function StadiumBackdrop({
         <path d="M60 66 L580 66 L600 94 L40 94 Z" fill="#131A29" stroke="#28334A" strokeWidth="1" />
       )}
       <path d="M30 88 L610 88 L630 112 L10 112 Z" fill="#1B2436" stroke="#2E3B54" strokeWidth="1" />
+
+      {/* Crowd, some of it in club colours */}
+      {Array.from({ length: tiers * 42 }).map((_, i) => {
+        const tier = i % tiers;
+        const seat = hashString(`${stadiumName}${i}`);
+        return (
+          <rect
+            key={i}
+            x={72 + (seat % 496)}
+            y={(tier === 0 ? 93 : tier === 1 ? 72 : 54) + ((seat >>> 9) % 14)}
+            width="2.4"
+            height="2.4"
+            fill={i % 3 === 0 ? primary : "#94A3B8"}
+            fillOpacity={i % 3 === 0 ? 0.9 : 0.35}
+          />
+        );
+      })}
 
       {/* Club primary fascia ribbon */}
       <rect x="40" y="86" width="560" height="4" fill={primary} />

@@ -7,93 +7,93 @@ export interface GlossaryEntry {
 export const GLOSSARY: Record<string, GlossaryEntry> = {
   OVR: {
     term: "Overall (OVR)",
-    short: "Current match ability (1–99)",
+    short: "How good a player is right now, out of 99",
     explanation:
-      "A summary of how effective this player is in their role right now, weighted from their 16 core attributes.",
+      "One number for how good a player is today. In this league 95 is world class, 90 is a star, and 80 is a solid squad player. It drops when someone plays out of position.",
   },
   POT: {
     term: "Potential (POT)",
-    short: "Future ceiling (1–99)",
+    short: "How good a player could become",
     explanation:
-      "The highest overall ability this player can reach with playing time and training. Younger players have more room to grow.",
+      "The best overall a player can reach. Young players climb towards it by training and playing.",
   },
   Fitness: {
     term: "Fitness",
-    short: "Match energy (0–100%)",
+    short: "How fresh the legs are, 0 to 100%",
     explanation:
-      "How fresh a player is. Below ~65% fitness, players lose pace and accuracy, commit more errors, and face higher injury risk.",
+      "Matches use it up, rest brings it back in about a week. Below 80% a player is tired: slower, less accurate, and easier to injure.",
   },
   Morale: {
     term: "Morale",
-    short: "Confidence & happiness (0–100)",
+    short: "How happy a player is, 0 to 100",
     explanation:
-      "Wins, team talks, touchline shouts, and press answers lift morale; defeats lower it. High morale sharpens composure and finishing.",
+      "Winning, starting matches, and kind words raise it. Defeats and broken promises lower it. Happy players keep calm in front of goal.",
   },
   Mentality: {
     term: "Mentality",
-    short: "Risk vs. caution balance",
+    short: "How much risk the team takes",
     explanation:
-      "Controls how aggressively your team pushes forward. Attacking creates higher xG at the cost of space behind; Defensive protects leads.",
+      "Attacking sends more players forward and creates more chances, but leaves space behind. Defending protects a lead, but you will see less of the ball.",
   },
   Pressing: {
-    term: "Pressing Intensity",
-    short: "How high and hard you hunt the ball",
+    term: "Pressing",
+    short: "How hard you chase the ball",
     explanation:
-      "High Press and Gegenpress force dangerous turnovers near the opponent's box, but drain stamina faster, raise foul/card risk, and expose space behind.",
+      "Pressing high wins the ball near their goal, but tires legs, brings more cards, and leaves gaps if they play through it.",
   },
   DefensiveLine: {
-    term: "Defensive Line",
-    short: "Height of your back line",
+    term: "Back line",
+    short: "How far up the pitch your defenders stand",
     explanation:
-      "A High Line compresses midfield and springs offside traps, but pacey strikers can sprint behind it. A Deep Line protects behind but invites pressure.",
+      "High squeezes the other team, but quick forwards can run in behind. Deep protects that space, but invites pressure.",
   },
   PassingStyle: {
-    term: "Passing Style",
-    short: "Short build-up vs. direct verticality",
+    term: "Passing",
+    short: "Short and patient, or long and quick",
     explanation:
-      "Short passing keeps possession and crafts patient chances (risky against high presses). Direct passing bypasses presses quickly to hit fast runners.",
+      "Short keeps the ball and waits for a gap. Direct skips the midfield and suits fast forwards, but loses the ball more often.",
   },
   Tempo: {
     term: "Tempo",
-    short: "Speed of ball circulation",
+    short: "How quickly you move the ball",
     explanation:
-      "Fast tempo creates more attacking sequences and stretches defenses, at the cost of lower pass accuracy and extra fatigue.",
+      "Fast makes more attacks and more mistakes. Slow saves legs and keeps the ball.",
   },
   Width: {
-    term: "Tactical Width",
-    short: "Horizontal spacing across the pitch",
+    term: "Width",
+    short: "How spread out the team is",
     explanation:
-      "Wide stretches back threes and boosts crosses/headers; Narrow packs the midfield and improves central combinations.",
+      "Wide suits wingers and crosses. Narrow packs the middle.",
   },
   SubWindows: {
-    term: "Substitution Windows",
-    short: "5 subs across 3 in-play windows (HT free)",
+    term: "Substitutions",
+    short: "Five changes, three stoppages",
     explanation:
-      "You can make up to 5 substitutions across 3 in-play stoppages. Making multiple subs at the same minute uses 1 window, and half-time subs are free.",
+      "You can make five substitutions, but only stop play three times to do it. Two at once use one stoppage. Half-time is free.",
   },
   Momentum: {
-    term: "Match Momentum",
-    short: "Live flow of dominance (-100 to +100)",
+    term: "Momentum",
+    short: "Which team is on top at the moment",
     explanation:
-      "Goals, shots, woodwork, and shouts swing momentum in your favor, temporarily boosting duel composure and attacking rhythm.",
+      "Chances, goals, and shouts swing it. The team on top wins more duels for a while.",
   },
   xG: {
-    term: "Expected Goals (xG)",
-    short: "Quality of chances created",
+    term: "Expected goals (xG)",
+    short: "How good the chances were",
     explanation:
-      "Measures how likely each shot is to become a goal based on pitch coordinates, distance, angle, and situation (e.g. penalty = 0.76 xG).",
+      "Each shot gets a score for how often it would go in. A penalty is about 0.8, a long shot about 0.03. Add them up to see who made the better chances.",
   },
   Fit: {
-    term: "Positional Fit",
-    short: "How natural the role is",
+    term: "Position",
+    short: "How natural the position is",
     explanation:
-      "Players perform at 100% in their primary position, ~92% in secondary positions, and lower if played out of position.",
+      "Players are at their best in their own position, a little weaker in a second one, and much weaker anywhere else.",
   },
   Form: {
-    term: "Recent Form",
-    short: "Last 5 league results",
+    term: "Form",
+    short: "The last five league results",
     explanation:
-      "Shows the club's most recent five league matches from oldest to newest: W (Win), D (Draw), L (Loss).",
+      "Oldest on the left. W is a win, D a draw, L a loss.",
   },
   Wage: {
     term: "Weekly Wage",
@@ -102,68 +102,86 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
       "What the club pays this player every week in Euros until their contract expires.",
   },
   TransferWindow: {
-    term: "Transfer Window",
-    short: "Months when club-to-club signings are open",
+    term: "Transfer window",
+    short: "When clubs can buy and sell",
     explanation:
-      "Clubs can buy or loan players from other clubs during July–August (summer) and January (winter). Free agents can be signed anytime.",
+      "Open in July and August, and again in January. The last day is deadline day. Players without a club can sign at any time.",
   },
   Loan: {
-    term: "Season Loan",
-    short: "Temporary signing for the current season",
+    term: "Loan",
+    short: "Borrow a player for the season",
     explanation:
-      "Borrow a player from another club by paying a smaller loan fee and covering a share of their weekly wage. They return at season rollover.",
+      "Pay a small fee and part of the wages. The player goes back to their club in the summer.",
   },
   BoardConfidence: {
-    term: "Board Confidence",
-    short: "Club ownership approval (0–100%)",
+    term: "Board mood",
+    short: "What your bosses think of you",
     explanation:
-      "Reflects how pleased the board is with your results and press handling. High confidence (78%+) attracts job offers from top clubs.",
+      "Results and press answers move it. If it falls too low the board sets you a points target. When it is very high, other clubs offer you jobs.",
+  },
+  Sharpness: {
+    term: "Match sharpness",
+    short: "How used to playing a player is",
+    explanation:
+      "Goes up by playing, fades when a player sits out. A rusty player is a little slower to react, even with fresh legs.",
+  },
+  Suspension: {
+    term: "Suspension",
+    short: "Banned from playing because of cards",
+    explanation:
+      "Five yellow cards cost one match. Two yellows in one match also cost one. A straight red costs three. A banned player cannot be picked until the ban is served.",
+  },
+  ExtraTime: {
+    term: "Extra time and penalties",
+    short: "How a level cup match is settled",
+    explanation:
+      "A cup match that is level after 90 minutes gets 30 more. Still level? Five penalties each, then one each until someone misses.",
   },
 };
 
 export const SCREEN_TIPS: Record<string, { title: string; body: string }> = {
   home: {
-    title: "Broadcast Manager Hub",
-    body: "Track your next match, board mood, squad injuries, and inbox at a glance. Press Continue to advance days or Play Matchday when a fixture arrives.",
+    title: "Your desk",
+    body: "The green button always moves the game on. Everything else can wait.",
   },
   squad_roster: {
-    title: "Squad Roster",
-    body: "Filter by position or sort by OVR, Fitness, Morale, or Value. Tap any player to inspect their 16 attributes, injury status, or contract.",
+    title: "Your players",
+    body: "Red means a player cannot play, and says why. Tap a name to see fitness, mood, and contract.",
   },
   squad_tactics: {
-    title: "Interactive Tactics Board",
-    body: "Drag players directly onto pitch slots — or tap any two players to swap them. Fine-tune Pressing, Tempo, Width, Defensive Line, Passing, and individual player roles.",
+    title: "Your team",
+    body: "Tap two players to swap them. Start with mentality and leave the rest until you want it.",
   },
   squad_training: {
-    title: "Training & Youth Academy",
-    body: "Training runs every Monday and helps players under 28 grow. Promote promising academy youngsters onto affordable €2K/wk senior deals.",
+    title: "Training",
+    body: "Pick one focus and leave it. Lower the intensity before a busy week.",
   },
   transfers: {
-    title: "Transfers & Scouting",
-    body: "Scout players to narrow down their true OVR and POT, add targets to your Shortlist, and submit permanent or loan bids during open windows (Jul–Aug, Jan).",
+    title: "Buying and selling",
+    body: "Scout a player first to see how good they really are. Offers for your own players wait under Offers.",
   },
   league_table: {
-    title: "League Standings",
-    body: "Track points, goal difference, qualification/relegation zones, and last-5 form across all 10 leagues.",
+    title: "The table",
+    body: "Win for three points, draw for one. Your club is highlighted.",
   },
   league_cups: {
-    title: "Knockout Cups",
-    body: "Compete in your Domestic National Cup and the Continental Champions Trophy. Drawn knockout ties are decided by penalty shootouts.",
+    title: "Cups",
+    body: "Lose and you are out. Level after 90 minutes means extra time, then penalties.",
   },
   club_finances: {
-    title: "Finances & Facilities",
-    body: "Wages and sponsor income settle every Monday, while home matches bring gate receipts. Invest spare cash in Training, Academy, or Stadium upgrades.",
+    title: "Money",
+    body: "Wages go out and sponsor money comes in every Monday. Home matches bring ticket money.",
   },
   club_staff: {
-    title: "Backroom Staff",
-    body: "Higher-rated Coaches boost training growth, Physios speed up fitness & injury recovery, and Youth Coaches improve future academy prospects.",
+    title: "Your staff",
+    body: "One person per job. Better people cost more each week.",
   },
   club_board: {
-    title: "Board, Job Offers & History",
-    body: "Keep board confidence high through results and press conferences to attract top club offers. At the end of May, trigger Season Rollover.",
+    title: "The board",
+    body: "Results raise their mood. Your past seasons and trophies are kept here too.",
   },
   club_saves: {
-    title: "Saves & Database Tools",
-    body: "Careers and live matches auto-save in IndexedDB (even mid-match!). Export portable JSON backups or open the Database Editor anytime.",
+    title: "Saves",
+    body: "The game saves itself, even in the middle of a match.",
   },
 };

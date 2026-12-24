@@ -17,9 +17,9 @@ const FOCUS_OPTIONS: ReadonlyArray<{ id: TrainingFocus; label: string; desc: str
 ];
 
 const INTENSITY_OPTIONS: ReadonlyArray<{ id: TrainingIntensity; label: string; desc: string }> = [
-  { id: "light", label: "Light", desc: "Zero fitness cost, steady growth" },
-  { id: "medium", label: "Medium", desc: "Balanced growth & mild fatigue" },
-  { id: "high", label: "High", desc: "Fastest growth, higher Monday fatigue" },
+  { id: "light", label: "Light", desc: "Legs stay fresh. Slower progress." },
+  { id: "medium", label: "Medium", desc: "A little tiring, solid progress." },
+  { id: "high", label: "High", desc: "Fastest progress. Tired legs and more injuries." },
 ];
 
 export function TrainingYouthScreen() {
@@ -38,15 +38,14 @@ export function TrainingYouthScreen() {
     <div className="space-y-4">
       <Panel>
         <SectionBar
-          eyebrow="Monday Development Cycle"
-          title="Weekly Training Plan"
-          subtitle={`Training Ground Lv.${ops.facilities.training}/5 · Coach Rating: ${coach?.rating ?? "None"}`}
+          title="Weekly training"
+          subtitle={`Runs every Monday. ${coach ? `${coach.name} (rated ${coach.rating}) leads it` : "No coach hired, so progress is slow"}, at a level ${ops.facilities.training} training ground.`}
         />
 
         <div className="space-y-4 p-4 text-xs">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-              Training Focus
+            <p className="text-xs font-semibold text-[var(--muted)]">
+              What to work on
             </p>
             <div className="mt-1.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
               {FOCUS_OPTIONS.map((opt) => {
@@ -55,6 +54,7 @@ export function TrainingYouthScreen() {
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setTrainingPlanAction(opt.id, ops.trainingIntensity)}
                     className={`min-h-[60px] border p-3 text-left transition ${
                       active
@@ -71,8 +71,8 @@ export function TrainingYouthScreen() {
           </div>
 
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-              Session Intensity
+            <p className="text-xs font-semibold text-[var(--muted)]">
+              How hard
             </p>
             <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
               {INTENSITY_OPTIONS.map((opt) => {
@@ -81,6 +81,7 @@ export function TrainingYouthScreen() {
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setTrainingPlanAction(ops.trainingFocus, opt.id)}
                     className={`min-h-[56px] border p-3 text-left transition ${
                       active
@@ -100,14 +101,13 @@ export function TrainingYouthScreen() {
 
       <Panel>
         <SectionBar
-          eyebrow="Academy Intake"
-          title={`Youth Prospects (${ops.youthProspects.length})`}
-          subtitle={`Academy Lv.${ops.facilities.academy}/5 · Youth Coach Rating: ${youthCoach?.rating ?? "None"}`}
+          title={`Young players (${ops.youthProspects.length})`}
+          subtitle={`Level ${ops.facilities.academy} academy${youthCoach ? `, run by ${youthCoach.name} (rated ${youthCoach.rating})` : ", with no youth coach"}. New players arrive each summer.`}
         />
         <div className="p-4">
           {ops.youthProspects.length === 0 ? (
             <p className="text-xs text-[var(--muted)]">
-              All current academy prospects have been promoted. Fresh prospects arrive at season rollover.
+              You have promoted everyone. A new group arrives next summer.
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -127,17 +127,17 @@ export function TrainingYouthScreen() {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="bg-[var(--accent)] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[var(--accent-contrast)]">
+                          <span className="bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-extrabold text-[var(--accent-contrast)]">
                             {prospect.position}
                           </span>
-                          <span className="font-mono text-[10px] text-[var(--muted)]">
-                            AGE {age} · {prospect.preferredFoot}
+                          <span className="text-[11px] text-[var(--muted)]">
+                            Age {age}, {prospect.preferredFoot} foot
                           </span>
                         </div>
                         <p className="mt-1 truncate text-sm font-bold">
                           {prospect.firstName} {prospect.lastName}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[var(--muted)]">
+                        <p className="mt-0.5 text-[11px] text-[var(--muted)]">
                           <TermHint termKey="OVR" /> <strong className="text-[var(--foreground)]">{prospect.estimatedOvr}</strong> ·{" "}
                           <TermHint termKey="POT" /> <strong className="text-[var(--accent)]">{prospect.potential}</strong>
                         </p>
@@ -147,9 +147,9 @@ export function TrainingYouthScreen() {
                     <button
                       type="button"
                       onClick={() => setPromoteId(prospect.id)}
-                      className="mt-3 min-h-[44px] w-full bg-[var(--accent)] px-3 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110"
+                      className="mt-3 min-h-[44px] w-full bg-[var(--accent)] px-3 text-xs font-extrabold text-[var(--accent-contrast)] hover:brightness-110"
                     >
-                      Promote (€2K/wk)
+                      Promote for €2K a week
                     </button>
                   </div>
                 );
@@ -161,7 +161,7 @@ export function TrainingYouthScreen() {
 
       <ConfirmDialog
         open={Boolean(promoteId)}
-        title="Promote Academy Prospect?"
+        title="Promote to the first team?"
         message="This signs the youth player to a 3-year first-team contract (€2,000/wk) and adds them to your senior squad."
         confirmLabel="Promote Player"
         onConfirm={() => {

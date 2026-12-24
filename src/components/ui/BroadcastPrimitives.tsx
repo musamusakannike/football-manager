@@ -20,24 +20,18 @@ export function Panel({ children, className = "", accentColor }: PanelProps) {
 }
 
 interface SectionBarProps {
-  eyebrow?: string;
   title: ReactNode;
   subtitle?: ReactNode;
   right?: ReactNode;
   className?: string;
 }
 
-export function SectionBar({ eyebrow, title, subtitle, right, className = "" }: SectionBarProps) {
+export function SectionBar({ title, subtitle, right, className = "" }: SectionBarProps) {
   return (
     <div
       className={`flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3 ${className}`}
     >
       <div className="min-w-0">
-        {eyebrow && (
-          <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
-            {eyebrow}
-          </p>
-        )}
         <h2 className="text-sm font-extrabold tracking-tight sm:text-base">{title}</h2>
         {subtitle && <p className="mt-0.5 text-xs text-[var(--muted)]">{subtitle}</p>}
       </div>
@@ -124,7 +118,7 @@ export function SegmentedTabs<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`min-h-[44px] border-b-2 px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+            className={`min-h-[44px] border-b-2 px-3.5 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
               active
                 ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"
                 : "border-transparent text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
@@ -132,7 +126,7 @@ export function SegmentedTabs<T extends string>({
           >
             {item.label}
             {typeof item.count === "number" && (
-              <span className="ml-1.5 font-mono text-[10px] opacity-80">({item.count})</span>
+              <span className="ml-1.5 text-[11px] opacity-80">({item.count})</span>
             )}
           </button>
         );
@@ -149,20 +143,20 @@ export function FormStrip({
   size?: "xs" | "sm";
 }) {
   if (form.length === 0) {
-    return <span className="font-mono text-xs text-[var(--muted)]">—</span>;
+    return <span className="text-xs text-[var(--muted)]">—</span>;
   }
-  const dim = size === "xs" ? "h-5 w-5 text-[10px]" : "h-6 w-6 text-[11px]";
+  const dim = size === "xs" ? "h-5 w-5 text-[11px]" : "h-6 w-6 text-[11px]";
   return (
     <div className="flex items-center gap-1">
       {form.map((f, idx) => (
         <span
           key={idx}
-          className={`flex ${dim} items-center justify-center font-mono font-extrabold ${
+          className={`flex ${dim} items-center justify-center tabular-nums font-extrabold ${
             f === "W"
               ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
               : f === "D"
-                ? "bg-amber-500 text-[#0B0E14]"
-                : "bg-rose-600 text-white"
+                ? "bg-[var(--warning)] text-[#0B0E14]"
+                : "bg-[var(--danger)] text-white"
           }`}
         >
           {f}
@@ -187,13 +181,13 @@ export function HairlineMeter({
       ? pct >= 72
         ? "bg-[var(--accent)]"
         : pct >= 48
-          ? "bg-amber-500"
-          : "bg-rose-500"
+          ? "bg-[var(--warning)]"
+          : "bg-[var(--danger)]"
       : tone === "accent"
         ? "bg-[var(--accent)]"
         : tone === "warning"
-          ? "bg-amber-500"
-          : "bg-rose-500";
+          ? "bg-[var(--warning)]"
+          : "bg-[var(--danger)]";
   return (
     <div className="h-1.5 w-full overflow-hidden bg-[var(--surface-2)]">
       <div className={`h-full transition-all ${resolvedColor}`} style={{ width: `${pct}%` }} />

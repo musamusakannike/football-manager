@@ -1,9 +1,10 @@
 import type { DatabaseFile } from "../data/schemas/database";
 import type { Player } from "../data/schemas/player";
 import { getAgeOnDate, type IsoDate } from "../core/calendar";
-import { createRng } from "../core/prng";
+import { createRng, type SeededRng } from "../core/prng";
 import { calculatePlayerOverall, pickBestXI } from "../core/tactics";
 import type { GameState, NewsItem } from "../game/types";
+import { getUnavailablePlayerIds, playerName as fullName, repairLineup } from "../career/availability";
 import type {
   ClubTransferBudget,
   CompletedTransferRecord,
@@ -19,6 +20,13 @@ import type {
 export function isTransferWindowOpen(isoDate: IsoDate): boolean {
   const month = Number(isoDate.slice(5, 7));
   return month === 7 || month === 8 || month === 1;
+}
+
+/** Last day of the window that is open on this date, or null when it is closed. */
+export function getTransferDeadline(isoDate: IsoDate): IsoDate | null {
+  if (!isTransferWindowOpen(isoDate)) return null;
+  const year = isoDate.slice(0, 4);
+  return isoDate.slice(5, 7) === "01" ? `${year}-01-31` : `${year}-08-31`;
 }
 
 export function createInitialTransferState(db: DatabaseFile): TransferState {
@@ -76,9 +84,14 @@ function refreshClubTacticsAfterSquadChange(state: GameState, clubId: string): G
 
   if (lineupValid && benchValid) return state;
 
-  const rebuilt = pickBestXI(squad, tactics.formation, {
-    mentality: tactics.mentality,
-  });
+  // The user's other choices are theirs to keep: only the hole left behind is filled.
+  const rebuilt =
+    clubId === state.userClubId && tactics.lineup.length === 11
+      ? repairLineup(squad, tactics, state.playerStateById).tactics
+      : pickBestXI(squad, tactics.formation, {
+          ...tactics,
+          unavailablePlayerIds: getUnavailablePlayerIds(squad, state.playerStateById),
+        });
 
   return {
     ...state,
@@ -111,7 +124,9 @@ export function scoutPlayer(state: GameState, playerId: string): GameState {
   const rng = createRng(`scout:${state.seed}:${playerId}`);
   const trueOvr = calculatePlayerOverall(player);
   const truePot = player.potential ?? trueOvr;
-  const uncertainty = rng.int(2, 4);
+  // A chief scout narrows the guess.
+  const scoutRating = state.clubOps.staff.find((s) => s.role === "scout")?.rating ?? 0;
+  const uncertainty = Math.max(1, rng.int(2, 4) - (scoutRating >= 80 ? 2 : scoutRating > 0 ? 1 : 0));
 
   const estimatedOvrMin = Math.max(1, trueOvr - uncertainty);
   const estimatedOvrMax = Math.min(99, trueOvr + uncertainty);
@@ -500,6 +515,10 @@ export function renewPlayerContract(
       ...state,
       database: { ...state.database, players: updatedPlayers },
       playerStateById: nextPlayerStates,
+      pulse: {
+        ...state.pulse,
+        leavingPlayerIds: state.pulse.leavingPlayerIds.filter((id) => id !== playerId),
+      },
     },
     message: `${player.firstName} ${player.lastName} signed a new ${clampedYears}-year contract until ${state.season + clampedYears}.`,
   };
@@ -578,9 +597,23 @@ export function respondToIncomingOffer(
     o.id === offerId ? { ...o, status: "completed" as const } : o,
   );
 
+  // Selling one of the five best players unsettles everyone who stays.
+  const squadByOvr = state.database.players
+    .filter((p) => p.clubId === state.userClubId)
+    .sort((a, b) => calculatePlayerOverall(b) - calculatePlayerOverall(a));
+  const isStar = squadByOvr.slice(0, 5).some((p) => p.id === player.id);
+  const playerStateById = { ...state.playerStateById };
+  if (isStar) {
+    for (const p of squadByOvr) {
+      const ps = playerStateById[p.id];
+      if (ps && p.id !== player.id) playerStateById[p.id] = { ...ps, morale: Math.max(20, ps.morale - 4) };
+    }
+  }
+
   const nextState = executeCompletedDeal(
     {
       ...state,
+      playerStateById,
       transfers: { ...state.transfers, offers: nextOffers },
     },
     {
@@ -597,8 +630,79 @@ export function respondToIncomingOffer(
   return {
     ok: true,
     state: nextState,
-    message: `Accepted €${(offer.feeEur / 1_000_000).toFixed(1)}M offer for ${player.firstName} ${player.lastName}.`,
+    message: `Accepted €${(offer.feeEur / 1_000_000).toFixed(1)}M offer for ${player.firstName} ${player.lastName}.${isStar ? " Losing a key player costs the squad 4 morale." : ""}`,
   };
+}
+
+/** Clubs shop at their own level: a much bigger or much smaller club is not a believable buyer. */
+const MAX_REPUTATION_GAP = 9;
+
+export interface IncomingBid {
+  state: GameState;
+  offerId: string;
+  playerName: string;
+  buyerName: string;
+  feeEur: number;
+}
+
+/**
+ * Creates one believable bid for a user player: the buyer can afford the fee, plays at a similar
+ * level, and would actually pick the player. Returns null when nobody fits.
+ */
+export function createIncomingBid(state: GameState, rng: SeededRng, feeMultiplier: number): IncomingBid | null {
+  const pending = state.transfers.offers.filter(
+    (o) => o.status === "pending" && o.fromClubId === state.userClubId,
+  );
+  if (pending.length >= 3) return null;
+  const squad = state.database.players.filter((p) => p.clubId === state.userClubId);
+  if (squad.length <= 16) return null;
+
+  const onLoan = new Set(state.transfers.activeLoans.map((l) => l.playerId));
+  const alreadyBid = new Set(pending.map((o) => o.playerId));
+  const targets = squad.filter((p) => !onLoan.has(p.id) && !alreadyBid.has(p.id));
+  const userRep = state.database.clubs.find((c) => c.id === state.userClubId)?.reputation ?? 65;
+  const clubs = state.database.clubs.filter(
+    (c) => c.id !== state.userClubId && Math.abs(c.reputation - userRep) <= MAX_REPUTATION_GAP,
+  );
+
+  for (let attempt = 0; attempt < 6 && targets.length > 0 && clubs.length > 0; attempt++) {
+    const target = rng.pick(targets);
+    const buyer = rng.pick(clubs);
+    const fee = Math.max(
+      250_000,
+      Math.round(((target.marketValueEur ?? 1_000_000) * feeMultiplier) / 50_000) * 50_000,
+    );
+    if (fee > (state.transfers.budgetsByClubId[buyer.id]?.transferBudgetEur ?? 0)) continue;
+    const lineup = state.tacticsByClubId[buyer.id]?.lineup ?? [];
+    const weakestStarter = Math.min(
+      ...state.database.players.filter((p) => lineup.includes(p.id)).map((p) => calculatePlayerOverall(p)),
+    );
+    if (calculatePlayerOverall(target) < weakestStarter) continue;
+
+    const offer: TransferOffer = {
+      id: `inc_${state.currentDate}_${target.id}_${state.transfers.offers.length + 1}`,
+      type: "transfer",
+      playerId: target.id,
+      fromClubId: state.userClubId,
+      toClubId: buyer.id,
+      feeEur: fee,
+      proposedWageEur: Math.round((target.contract?.weeklyWageEur ?? 10_000) * 1.15),
+      proposedYears: 4,
+      status: "pending",
+      createdDate: state.currentDate,
+    };
+    return {
+      state: {
+        ...state,
+        transfers: { ...state.transfers, offers: [offer, ...state.transfers.offers].slice(0, 60) },
+      },
+      offerId: offer.id,
+      playerName: fullName(target),
+      buyerName: buyer.name,
+      feeEur: fee,
+    };
+  }
+  return null;
 }
 
 /**
@@ -606,7 +710,19 @@ export function respondToIncomingOffer(
  * including occasional incoming offers for the user's players.
  */
 export function runDailyAiTransferActivity(state: GameState): GameState {
-  if (!isTransferWindowOpen(state.currentDate)) return state;
+  if (!isTransferWindowOpen(state.currentDate)) {
+    // Bids do not outlive the window they were made in.
+    if (!state.transfers.offers.some((o) => o.status === "pending")) return state;
+    return {
+      ...state,
+      transfers: {
+        ...state.transfers,
+        offers: state.transfers.offers.map((o) =>
+          o.status === "pending" ? { ...o, status: "withdrawn" as const, reason: "The window closed." } : o,
+        ),
+      },
+    };
+  }
 
   const rng = createRng(`ai-transfers:${state.seed}:${state.currentDate}`);
   let nextState = state;
@@ -616,7 +732,10 @@ export function runDailyAiTransferActivity(state: GameState): GameState {
     const aiClubs = nextState.database.clubs.filter((c) => c.id !== nextState.userClubId);
     if (aiClubs.length >= 2) {
       const buyer = rng.pick(aiClubs);
-      const seller = rng.pick(aiClubs.filter((c) => c.id !== buyer.id));
+      const sellers = aiClubs.filter(
+        (c) => c.id !== buyer.id && Math.abs(c.reputation - buyer.reputation) <= MAX_REPUTATION_GAP,
+      );
+      const seller = rng.pick(sellers.length > 0 ? sellers : aiClubs.filter((c) => c.id !== buyer.id));
       const buyerBudget = nextState.transfers.budgetsByClubId[buyer.id];
 
       if (buyerBudget && buyerBudget.transferBudgetEur >= 1_000_000) {
@@ -644,51 +763,22 @@ export function runDailyAiTransferActivity(state: GameState): GameState {
     }
   }
 
-  // ~10% chance per open window day of an incoming AI bid for a user player (cap at 3 pending)
-  const pendingIncoming = nextState.transfers.offers.filter(
-    (o) => o.status === "pending" && o.fromClubId === nextState.userClubId,
-  );
-  if (pendingIncoming.length < 3 && rng.chance(0.1)) {
-    const userSquad = nextState.database.players.filter((p) => p.clubId === nextState.userClubId);
-    const aiClubs = nextState.database.clubs.filter((c) => c.id !== nextState.userClubId);
-    if (userSquad.length > 16 && aiClubs.length > 0) {
-      const target = rng.pick(userSquad);
-      const buyer = rng.pick(aiClubs);
-      const fee = Math.max(
-        250_000,
-        Math.round(((target.marketValueEur ?? 1_000_000) * (0.95 + rng.next() * 0.3)) / 50_000) * 50_000,
-      );
-
-      const incomingOffer: TransferOffer = {
-        id: `inc_${nextState.currentDate}_${target.id}_${nextState.transfers.offers.length + 1}`,
-        type: "transfer",
-        playerId: target.id,
-        fromClubId: nextState.userClubId,
-        toClubId: buyer.id,
-        feeEur: fee,
-        proposedWageEur: Math.round((target.contract?.weeklyWageEur ?? 10_000) * 1.15),
-        proposedYears: 4,
-        status: "pending",
-        createdDate: nextState.currentDate,
-      };
-
+  // ~10% chance per open window day of a bid for a user player (deadline day has its own clock)
+  if (nextState.currentDate !== getTransferDeadline(nextState.currentDate) && rng.chance(0.1)) {
+    const bid = createIncomingBid(nextState, rng, 0.95 + rng.next() * 0.3);
+    if (bid) {
       const newsItem: NewsItem = {
-        id: `news_${incomingOffer.id}`,
+        id: `news_${bid.offerId}`,
         date: nextState.currentDate,
         category: "transfer",
-        headline: `Transfer bid received for ${target.firstName} ${target.lastName}`,
-        body: `${buyer.name} have submitted a €${(fee / 1_000_000).toFixed(1)}M offer for ${target.firstName} ${target.lastName}. Review it in the Transfers tab.`,
+        kind: "bid",
+        priority: "urgent",
+        headline: `${bid.buyerName} want ${bid.playerName}`,
+        body: `They have offered €${(bid.feeEur / 1_000_000).toFixed(1)}M. Selling frees up wages and adds the fee to your transfer budget, but you will need cover.`,
         read: false,
+        link: { label: "Answer the bid", target: "offers" },
       };
-
-      nextState = {
-        ...nextState,
-        transfers: {
-          ...nextState.transfers,
-          offers: [incomingOffer, ...nextState.transfers.offers].slice(0, 60),
-        },
-        news: [newsItem, ...nextState.news].slice(0, 100),
-      };
+      nextState = { ...bid.state, news: [newsItem, ...bid.state.news].slice(0, 100) };
     }
   }
 

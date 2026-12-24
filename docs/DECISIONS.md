@@ -171,3 +171,48 @@ Running log of foundational architectural and design decisions for the Football 
 - **Consequences:** Zero binary audio asset overhead, instant zero-latency matchday audio feedback when opted in, and respectful silent default.
 
 
+
+---
+
+## ADR 17: Cup Ties Are Settled on the Pitch
+
+- **Status**: Accepted
+- **Context**: Level knockout ties were decided by a hidden random draw after the match.
+- **Decision**: The match engine plays 30 minutes of extra time and then a kick-by-kick shootout (`src/engine/match/shootout.ts`). Takers are ordered by composure and finishing, the odds depend on taker and keeper, and each kick is an event with its own highlight. The bracket reads the winner from the match result.
+- **Consequences**: AI ties use exactly the same code. Only saves made before v3, with a level tie already stored, get a shootout generated for them.
+
+---
+
+## ADR 18: Career Stories Are Data With a Price
+
+- **Status**: Accepted
+- **Context**: The weeks between matches were silent, and news had no effect on play.
+- **Decision**: `src/engine/career/events.ts` adds stories to the inbox. Each has a headline, context, and an `effect` line, plus optional choices whose trade-off is shown before the manager commits. State lives in `GameState.pulse`: promises, board review, pledge, deadline clock, cooldowns. Randomness is seeded from the career seed and the date.
+- **Consequences**: Unanswered choices fall back to a stated default when they expire. New story kinds must provide an effect line and a cooldown.
+
+---
+
+## ADR 19: One Source of Truth for Availability
+
+- **Status**: Accepted
+- **Context**: Injuries were a bare number of days and cards had no consequences.
+- **Decision**: `getPlayerAvailability` in `src/engine/career/availability.ts` is the only place that decides whether a player can be picked, and it returns the sentence the UI shows. Five yellows or a second yellow cost one match, a straight red three.
+- **Consequences**: Every screen gives the same reason. Unavailable players in the user's team are replaced before kick-off and reported in the inbox. AI clubs also rest tired players.
+
+---
+
+## ADR 20: Save Schema Version 3
+
+- **Status**: Accepted
+- **Context**: Bans, injury types, sharpness, recent ratings, stories, and shootouts need to be stored.
+- **Decision**: `CURRENT_SAVE_SCHEMA_VERSION` is 3. `migrateGameState` fills missing fields with neutral defaults and never overwrites or drops known or unknown data. Fixtures already in a save keep their dates and venues.
+- **Consequences**: v1 and v2 saves open directly. Exports from v3 are not meant for older builds.
+
+---
+
+## ADR 21: Results Are Hidden Until Their Highlight Ends
+
+- **Status**: Accepted
+- **Context**: The scoreboard changed before the goal was shown, which spoiled it.
+- **Decision**: The engine is always ahead of the picture. While a new highlight plays, the match screen withholds that event and later ones from the score, ticker, feed, and shootout board. The pitch owns its animation loop and reports when a highlight finishes.
+- **Consequences**: Skipping a highlight reveals its result at once. Replays hide nothing.

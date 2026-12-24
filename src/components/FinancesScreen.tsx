@@ -3,21 +3,14 @@
 import { useState } from "react";
 import { getClubWeeklyWageTotal, getFacilityUpgradeCost, type FacilityKey } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { formatDate, formatMoney } from "@/ui/readings";
 import { HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-function formatMoney(eur: number): string {
-  const sign = eur < 0 ? "-" : "";
-  const abs = Math.abs(eur);
-  if (abs >= 1_000_000) return `${sign}€${(abs / 1_000_000).toFixed(2)}M`;
-  if (abs >= 1_000) return `${sign}€${Math.round(abs / 1_000)}K`;
-  return `${sign}€${abs}`;
-}
-
 const FACILITY_INFO: ReadonlyArray<{ key: FacilityKey; title: string; effect: string }> = [
-  { key: "training", title: "Training Ground", effect: "Boosts weekly player attribute growth." },
-  { key: "academy", title: "Youth Academy", effect: "Raises future academy prospect quality." },
-  { key: "stadium", title: "Stadium", effect: "Adds +3,500 seats and increases matchday gate revenue." },
+  { key: "training", title: "Training Ground", effect: "Players under 28 improve faster every week." },
+  { key: "academy", title: "Youth Academy", effect: "Next summer brings better young players." },
+  { key: "stadium", title: "Stadium", effect: "3,500 more seats, so more ticket money at home." },
 ];
 
 export function FinancesScreen() {
@@ -38,34 +31,34 @@ export function FinancesScreen() {
       {/* Financial Telemetry Strip */}
       <div className="grid gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
         <div className="bg-[var(--surface)] p-4">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            Club Cash Balance
+          <p className="text-xs font-semibold text-[var(--muted)]">
+            Cash in the bank
           </p>
           <p
-            className={`mt-1 font-mono text-2xl font-black tabular-nums ${
-              ops.cashBalanceEur >= 0 ? "text-[var(--accent)]" : "text-rose-400"
+            className={`mt-1 tabular-nums text-2xl font-black ${
+              ops.cashBalanceEur >= 0 ? "text-[var(--accent)]" : "text-[var(--danger)]"
             }`}
           >
             {formatMoney(ops.cashBalanceEur)}
           </p>
         </div>
         <div className="bg-[var(--surface)] p-4">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            Weekly Sponsor Income
+          <p className="text-xs font-semibold text-[var(--muted)]">
+            Sponsors pay each week
           </p>
-          <p className="mt-1 font-mono text-xl font-extrabold text-[var(--accent)] tabular-nums">
+          <p className="mt-1 tabular-nums text-xl font-extrabold text-[var(--accent)]">
             +{formatMoney(sponsorWeekly)}/wk
           </p>
         </div>
         <div className="bg-[var(--surface)] p-4">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            Weekly Wage Bill
+          <p className="text-xs font-semibold text-[var(--muted)]">
+            Wages cost each week
           </p>
-          <p className="mt-1 font-mono text-xl font-extrabold text-rose-400 tabular-nums">
+          <p className="mt-1 tabular-nums text-xl font-extrabold text-[var(--danger)]">
             -{formatMoney(playerWages + staffWages)}/wk
           </p>
-          <p className="mt-0.5 font-mono text-[10px] text-[var(--muted)]">
-            Net (excl. gate): {netWeekly >= 0 ? "+" : ""}
+          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+            Before ticket sales: {netWeekly >= 0 ? "+" : ""}
             {formatMoney(netWeekly)}/wk
           </p>
         </div>
@@ -73,7 +66,7 @@ export function FinancesScreen() {
 
       {/* Club Infrastructure */}
       <Panel>
-        <SectionBar eyebrow="Infrastructure" title="Club Facilities" />
+        <SectionBar title="Build the club" />
         <div className="grid gap-3 p-4 md:grid-cols-3">
           {FACILITY_INFO.map((fac) => {
             const level = ops.facilities[fac.key];
@@ -87,8 +80,8 @@ export function FinancesScreen() {
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-bold">{fac.title}</p>
-                    <span className="font-mono text-xs font-extrabold text-[var(--accent)]">
-                      LV {level}/5
+                    <span className="text-xs font-extrabold text-[var(--accent)]">
+                      Level {level} of 5
                     </span>
                   </div>
                   <div className="mt-2">
@@ -101,9 +94,9 @@ export function FinancesScreen() {
                   type="button"
                   disabled={maxed || ops.cashBalanceEur < cost}
                   onClick={() => setUpgradeTarget(fac.key)}
-                  className="mt-4 min-h-[44px] w-full bg-[var(--accent)] px-3 text-xs font-extrabold uppercase text-[var(--accent-contrast)] hover:brightness-110 disabled:opacity-40"
+                  className="mt-4 min-h-[44px] w-full bg-[var(--accent)] px-3 text-xs font-extrabold text-[var(--accent-contrast)] hover:brightness-110 disabled:opacity-40"
                 >
-                  {maxed ? "Max Level" : `Upgrade (${formatMoney(cost)})`}
+                  {maxed ? "Fully built" : `Upgrade for ${formatMoney(cost)}`}
                 </button>
               </div>
             );
@@ -114,17 +107,17 @@ export function FinancesScreen() {
       {/* Commercial Sponsors */}
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
-          <SectionBar eyebrow="Commercial" title={`Active Sponsors (${ops.sponsors.length}/3)`} />
+          <SectionBar title={`Your sponsors (${ops.sponsors.length} of 3)`} />
           <ul className="divide-y divide-[var(--border)] p-4 text-xs">
             {ops.sponsors.map((sp) => (
               <li key={sp.id} className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div>
                   <p className="font-bold">{sp.name}</p>
-                  <p className="font-mono text-[10px] uppercase text-[var(--muted)]">
-                    {sp.tier} partner · Exp {sp.expiresSeason}
+                  <p className="text-[11px] text-[var(--muted)]">
+                    {sp.tier} partner until {sp.expiresSeason}
                   </p>
                 </div>
-                <span className="font-mono font-extrabold text-[var(--accent)]">
+                <span className="tabular-nums font-extrabold text-[var(--accent)]">
                   {formatMoney(sp.annualValueEur)}/yr
                 </span>
               </li>
@@ -133,17 +126,17 @@ export function FinancesScreen() {
         </Panel>
 
         <Panel>
-          <SectionBar eyebrow="Offers" title="Available Sponsor Deals" />
+          <SectionBar title="Sponsor offers" />
           <div className="p-4 text-xs">
             {ops.availableSponsorOffers.length === 0 ? (
-              <p className="text-[var(--muted)]">No new sponsor offers available right now.</p>
+              <p className="text-[var(--muted)]">No new offers right now.</p>
             ) : (
               <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
                 {ops.availableSponsorOffers.map((sp) => (
                   <li key={sp.id} className="flex items-center justify-between gap-2 p-3">
                     <div>
                       <p className="font-bold">{sp.name}</p>
-                      <p className="font-mono text-[10px] text-[var(--muted)]">
+                      <p className="text-[11px] text-[var(--muted)]">
                         {formatMoney(sp.annualValueEur)}/yr · Until {sp.expiresSeason}
                       </p>
                     </div>
@@ -151,7 +144,7 @@ export function FinancesScreen() {
                       type="button"
                       disabled={ops.sponsors.length >= 3}
                       onClick={() => signSponsorAction(sp.id)}
-                      className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold uppercase text-[var(--accent-contrast)] disabled:opacity-40"
+                      className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)] disabled:opacity-40"
                     >
                       Sign
                     </button>
@@ -165,11 +158,11 @@ export function FinancesScreen() {
 
       {/* Ledger */}
       <Panel>
-        <SectionBar eyebrow="Accounting" title="Recent Transactions" />
+        <SectionBar title="Money in and out" />
         <div className="p-4 text-xs">
           {ops.ledger.length === 0 ? (
             <p className="text-[var(--muted)]">
-              Weekly wages, sponsor payments, and home matchday gate receipts will appear here.
+              Wages, sponsor money, and ticket sales appear here every week.
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border)]">
@@ -177,13 +170,13 @@ export function FinancesScreen() {
                 <li key={tx.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{tx.description}</p>
-                    <p className="font-mono text-[10px] uppercase text-[var(--muted)]">
-                      {tx.date} · {tx.category}
+                    <p className="text-[11px] text-[var(--muted)]">
+                      {formatDate(tx.date)}
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 font-mono font-extrabold tabular-nums ${
-                      tx.type === "income" ? "text-[var(--accent)]" : "text-rose-400"
+                    className={`shrink-0 tabular-nums font-extrabold ${
+                      tx.type === "income" ? "text-[var(--accent)]" : "text-[var(--danger)]"
                     }`}
                   >
                     {tx.type === "income" ? "+" : "-"}
@@ -198,13 +191,13 @@ export function FinancesScreen() {
 
       <ConfirmDialog
         open={Boolean(upgradeTarget)}
-        title="Upgrade Club Facility?"
+        title="Start building?"
         message={
           upgradeTarget
-            ? `Spend ${formatMoney(getFacilityUpgradeCost(upgradeTarget, ops.facilities[upgradeTarget]))} to upgrade ${upgradeTarget} to Level ${ops.facilities[upgradeTarget] + 1}?`
+            ? `Spend ${formatMoney(getFacilityUpgradeCost(upgradeTarget, ops.facilities[upgradeTarget]))} to take the ${upgradeTarget} to level ${ops.facilities[upgradeTarget] + 1}? The money leaves the bank today.`
             : ""
         }
-        confirmLabel="Confirm Upgrade"
+        confirmLabel="Start building"
         onConfirm={() => {
           if (upgradeTarget) upgradeFacilityAction(upgradeTarget);
           setUpgradeTarget(null);

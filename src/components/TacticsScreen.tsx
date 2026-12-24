@@ -13,6 +13,7 @@ import {
   TEMPO_LEVELS,
   WIDTH_LEVELS,
   calculatePlayerOverall,
+  getPlayerAvailability,
   getPositionFit,
   normalizeTactics,
   type FormationId,
@@ -20,8 +21,11 @@ import {
   type PlayerInstruction,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { TONE_TEXT, readFitness } from "@/ui/readings";
 import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { TermHint } from "./TermHint";
+
+const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 export function TacticsScreen() {
   const career = useGameStore((s) => s.career);
@@ -106,12 +110,11 @@ export function TacticsScreen() {
       {/* Top Action Bar */}
       <Panel accentColor={clubPrimary}>
         <SectionBar
-          eyebrow="Tactics Control Board"
-          title={`Starting XI · ${tactics.formation} (Avg OVR ${avgXiOvr})`}
+          title={`Your team, ${tactics.formation}`}
           subtitle={
             swapSourceId
-              ? "Tap another pitch slot, bench player, or reserve to complete the swap."
-              : "Drag and drop players directly on the pitch — or tap any two players to swap."
+              ? `${playersById.get(swapSourceId)?.lastName ?? "Player"} selected. Now tap who to swap with.`
+              : `Tap two players to swap them, or drag. The number is how good each is in that position (average ${avgXiOvr}).`
           }
           right={
             <>
@@ -121,7 +124,7 @@ export function TacticsScreen() {
                   onClick={() => setSwapSourceId(null)}
                   className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold"
                 >
-                  Cancel Swap
+                  Cancel
                 </button>
               )}
               <button
@@ -130,9 +133,9 @@ export function TacticsScreen() {
                   setSwapSourceId(null);
                   pickBestXI();
                 }}
-                className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold uppercase tracking-wider text-[var(--accent-contrast)] hover:brightness-110"
+                className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-contrast)] hover:brightness-110"
               >
-                Pick Best XI
+                Pick the best team
               </button>
             </>
           }
@@ -177,12 +180,14 @@ export function TacticsScreen() {
                 const coord = coords[idx] ?? { x: 50, y: 50 };
                 // Map engine coords (x: 0 own goal -> 100 opp goal) to vertical board, clamped so GK/ST badges never clip
                 const leftPct = Math.max(10, Math.min(90, coord.y));
-                const topPct = Math.max(11, Math.min(86, 100 - coord.x));
+                // Outfield rows are squeezed upwards a little so the keeper's badge has room of its own.
+                const topPct = idx === 0 ? 90 : Math.max(9, 7 + (93 - coord.x) * 0.88);
                 const fit = player ? getPositionFit(player, slotPos) : 0;
                 const roleOvr = player ? calculatePlayerOverall(player, slotPos) : 0;
                 const ps = pid ? career.playerStateById[pid] : undefined;
                 const fitness = Math.round(ps?.fitness ?? 100);
-                const injured = (ps?.injuryDays ?? 0) > 0;
+                const out = getPlayerAvailability(ps, career.currentDate);
+                const injured = !out.available;
                 const isSelected = pid === swapSourceId;
                 const isDragOver = pid === dragOverId;
 
@@ -206,6 +211,16 @@ export function TacticsScreen() {
                       setDragOverId(null);
                     }}
                     onClick={() => pid && handlePlayerTap(pid)}
+                    aria-pressed={isSelected}
+                    title={
+                      out.available
+                        ? fit >= 0.99
+                          ? "Natural position"
+                          : fit >= 0.84
+                            ? "Can play here, slightly weaker"
+                            : "Out of position, much weaker"
+                        : out.detail
+                    }
                     style={{
                       left: `${leftPct}%`,
                       top: `${topPct}%`,
@@ -216,7 +231,7 @@ export function TacticsScreen() {
                     }`}
                   >
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 font-mono text-xs font-black shadow-md transition ${
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-black shadow-md transition ${
                         isSelected || isDragOver
                           ? "ring-2 ring-[#00E5A0] ring-offset-1 ring-offset-[#0B0E14]"
                           : ""
@@ -229,29 +244,47 @@ export function TacticsScreen() {
                     >
                       {roleOvr}
                     </span>
-                    <span className="mt-0.5 max-w-[74px] truncate bg-[#0B0E14]/90 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    <span className="mt-0.5 max-w-[74px] truncate bg-[#0B0E14]/90 px-1.5 py-0.5 text-[11px] font-bold text-white">
                       {player ? player.lastName : slotPos}
                     </span>
-                    <span className="flex items-center gap-1 bg-[#0B0E14]/80 px-1 font-mono text-[9px]">
+                    <span className="flex items-center gap-1 bg-[#0B0E14]/80 px-1 text-[11px]">
                       <span
                         className={
                           fit >= 0.99
                             ? "text-[#00E5A0]"
                             : fit >= 0.84
-                              ? "text-amber-400"
-                              : "text-rose-400"
+                              ? "text-[#FBBF24]"
+                              : "text-[#FF8FA3]"
                         }
                       >
                         {slotPos}
                       </span>
-                      <span className={fitness < 65 ? "text-rose-400" : "text-slate-300"}>
-                        {injured ? "INJ" : `${fitness}%`}
+                      <span className={injured || fitness < 68 ? "text-[#FF8FA3]" : "text-slate-300"}>
+                        {injured ? out.short : `${fitness}%`}
                       </span>
                     </span>
                   </button>
                 );
               })}
             </div>
+            {(() => {
+              const missing = tactics.lineup
+                .map((id) => ({ p: playersById.get(id), a: getPlayerAvailability(career.playerStateById[id], career.currentDate) }))
+                .filter((x) => x.p && !x.a.available);
+              return missing.length > 0 ? (
+                <ul className="mt-2 space-y-1 border-l-4 border-[var(--danger)] bg-[var(--surface-2)] px-3 py-2 text-[13px]">
+                  {missing.map(({ p, a }) => (
+                    <li key={p!.id}>
+                      <strong>{p!.lastName}</strong> cannot play. <span className="text-[var(--muted)]">{a.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-xs text-[var(--muted)]">
+                  Position colours: green is natural, yellow is a stretch, red is out of position.
+                </p>
+              );
+            })()}
           </div>
 
           {/* Right Column: Team Instructions */}
@@ -259,7 +292,7 @@ export function TacticsScreen() {
             <div>
               <label
                 htmlFor="tactics-formation"
-                className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]"
+                className="block text-xs font-semibold text-[var(--muted)]"
               >
                 Formation
               </label>
@@ -267,7 +300,7 @@ export function TacticsScreen() {
                 id="tactics-formation"
                 value={tactics.formation}
                 onChange={(e) => setFormation(e.target.value as FormationId)}
-                className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-xs font-bold"
+                className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold"
               >
                 {FORMATION_IDS.map((fId) => (
                   <option key={fId} value={fId}>
@@ -279,10 +312,10 @@ export function TacticsScreen() {
 
             <div>
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                <span className="text-xs font-semibold text-[var(--muted)]">
                   <TermHint termKey="Mentality" />
                 </span>
-                <span className="font-mono text-[10px] text-[var(--accent)]">
+                <span className="text-[11px] text-[var(--accent)]">
                   {TACTICAL_TRADE_OFFS.mentality[tactics.mentality].label}
                 </span>
               </div>
@@ -292,28 +325,29 @@ export function TacticsScreen() {
                     key={m}
                     type="button"
                     onClick={() => setMentality(m as Mentality)}
-                    className={`min-h-[44px] px-1 text-[10px] font-bold ${
+                    className={`min-h-[44px] px-1 text-[11px] font-bold ${
                       tactics.mentality === m
                         ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                     }`}
                   >
-                    {["V.Def", "Def", "Bal", "Atk", "V.Atk"][idx]}
+                    {["Defend deep", "Careful", "Balanced", "Attack", "All out"][idx]}
                   </button>
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-[var(--muted)]">
-                {TACTICAL_TRADE_OFFS.mentality[tactics.mentality].upside} —{" "}
-                {TACTICAL_TRADE_OFFS.mentality[tactics.mentality].downside}.
+                {TACTICAL_TRADE_OFFS.mentality[tactics.mentality].upside}.{" "}
+                <span className="text-[var(--warning)]">Price:</span>{" "}
+                {lower(TACTICAL_TRADE_OFFS.mentality[tactics.mentality].downside)}.
               </p>
             </div>
 
             <div>
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                <span className="text-xs font-semibold text-[var(--muted)]">
                   <TermHint termKey="Pressing" label="Pressing" />
                 </span>
-                <span className="font-mono text-[10px] text-[var(--accent)]">
+                <span className="text-[11px] text-[var(--accent)]">
                   {TACTICAL_TRADE_OFFS.pressing[tactics.pressing].label}
                 </span>
               </div>
@@ -329,19 +363,20 @@ export function TacticsScreen() {
                         : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
                     }`}
                   >
-                    {p === "gegenpress" ? "Gegen" : p}
+                    {{ low: "Sit off", balanced: "Balanced", high: "High", gegenpress: "Non-stop" }[p]}
                   </button>
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-[var(--muted)]">
-                {TACTICAL_TRADE_OFFS.pressing[tactics.pressing].upside} —{" "}
-                {TACTICAL_TRADE_OFFS.pressing[tactics.pressing].downside}.
+                {TACTICAL_TRADE_OFFS.pressing[tactics.pressing].upside}.{" "}
+                <span className="text-[var(--warning)]">Price:</span>{" "}
+                {lower(TACTICAL_TRADE_OFFS.pressing[tactics.pressing].downside)}.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                <span className="block text-xs font-semibold text-[var(--muted)]">
                   <TermHint termKey="Tempo" />
                 </span>
                 <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -350,7 +385,7 @@ export function TacticsScreen() {
                       key={tp}
                       type="button"
                       onClick={() => updateClubTacticsPatch({ tempo: tp })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         tactics.tempo === tp
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)]"
@@ -360,10 +395,14 @@ export function TacticsScreen() {
                     </button>
                   ))}
                 </div>
+                <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">
+                  {TACTICAL_TRADE_OFFS.tempo[tactics.tempo].upside}. <span className="text-[var(--warning)]">Price:</span>{" "}
+                  {lower(TACTICAL_TRADE_OFFS.tempo[tactics.tempo].downside)}.
+                </p>
               </div>
 
               <div>
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                <span className="block text-xs font-semibold text-[var(--muted)]">
                   <TermHint termKey="Width" />
                 </span>
                 <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -372,21 +411,25 @@ export function TacticsScreen() {
                       key={w}
                       type="button"
                       onClick={() => updateClubTacticsPatch({ width: w })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         tactics.width === w
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)]"
                       }`}
                     >
-                      {w === "balanced" ? "Bal" : w}
+                      {w === "balanced" ? "Normal" : w}
                     </button>
                   ))}
                 </div>
+                <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">
+                  {TACTICAL_TRADE_OFFS.width[tactics.width].upside}. <span className="text-[var(--warning)]">Price:</span>{" "}
+                  {lower(TACTICAL_TRADE_OFFS.width[tactics.width].downside)}.
+                </p>
               </div>
 
               <div>
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                  <TermHint termKey="DefensiveLine" label="Def. Line" />
+                <span className="block text-xs font-semibold text-[var(--muted)]">
+                  <TermHint termKey="DefensiveLine" label="Back line" />
                 </span>
                 <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
                   {DEFENSIVE_LINES.map((dl) => (
@@ -394,20 +437,24 @@ export function TacticsScreen() {
                       key={dl}
                       type="button"
                       onClick={() => updateClubTacticsPatch({ defensiveLine: dl })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         tactics.defensiveLine === dl
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)]"
                       }`}
                     >
-                      {dl === "standard" ? "Std" : dl}
+                      {dl === "standard" ? "Normal" : dl}
                     </button>
                   ))}
                 </div>
+                <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">
+                  {TACTICAL_TRADE_OFFS.defensiveLine[tactics.defensiveLine].upside}. <span className="text-[var(--warning)]">Price:</span>{" "}
+                  {lower(TACTICAL_TRADE_OFFS.defensiveLine[tactics.defensiveLine].downside)}.
+                </p>
               </div>
 
               <div>
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                <span className="block text-xs font-semibold text-[var(--muted)]">
                   <TermHint termKey="PassingStyle" label="Passing" />
                 </span>
                 <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
@@ -416,7 +463,7 @@ export function TacticsScreen() {
                       key={ps}
                       type="button"
                       onClick={() => updateClubTacticsPatch({ passingStyle: ps })}
-                      className={`min-h-[44px] px-1 text-[10px] font-bold capitalize ${
+                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
                         tactics.passingStyle === ps
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "bg-[var(--surface-2)] text-[var(--muted)]"
@@ -426,13 +473,17 @@ export function TacticsScreen() {
                     </button>
                   ))}
                 </div>
+                <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">
+                  {TACTICAL_TRADE_OFFS.passingStyle[tactics.passingStyle].upside}. <span className="text-[var(--warning)]">Price:</span>{" "}
+                  {lower(TACTICAL_TRADE_OFFS.passingStyle[tactics.passingStyle].downside)}.
+                </p>
               </div>
             </div>
 
             {/* Individual Player Instruction */}
             <div className="border-t border-[var(--border)] pt-3">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                Player Role Instruction
+              <p className="text-xs font-semibold text-[var(--muted)]">
+                One player, one job
               </p>
               <select
                 aria-label="Select starter for instruction"
@@ -444,7 +495,7 @@ export function TacticsScreen() {
                   const p = playersById.get(pid);
                   return (
                     <option key={pid} value={pid}>
-                      {slots[idx]} — {p ? `${p.firstName} ${p.lastName}` : pid}
+                      {slots[idx]}, {p ? `${p.firstName} ${p.lastName}` : pid}
                     </option>
                   );
                 })}
@@ -462,7 +513,7 @@ export function TacticsScreen() {
                             playerInstruction: { playerId: activeRolePlayerId, instruction: instr },
                           })
                         }
-                        className={`min-h-[40px] border px-1.5 text-[10px] font-bold ${
+                        className={`min-h-[44px] border px-1.5 text-[11px] font-bold ${
                           active
                             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
                             : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)]"
@@ -474,6 +525,10 @@ export function TacticsScreen() {
                   })}
                 </div>
               )}
+              <p className="mt-1.5 text-[11px] leading-snug text-[var(--muted)]">
+                {TACTICAL_TRADE_OFFS.playerInstructions[currentInstruction].upside}. <span className="text-[var(--warning)]">Price:</span>{" "}
+                {lower(TACTICAL_TRADE_OFFS.playerInstructions[currentInstruction].downside)}.
+              </p>
             </div>
           </div>
         </div>
@@ -483,9 +538,8 @@ export function TacticsScreen() {
       <div className="grid gap-4 lg:grid-cols-12">
         <Panel className="lg:col-span-6">
           <SectionBar
-            eyebrow="Matchday Bench"
-            title={`Substitutes (${tactics.bench.length}/7)`}
-            subtitle="Drag onto any pitch node or tap to swap."
+            title={`Bench (${tactics.bench.length} of 7)`}
+            subtitle="You can bring on five of them during a match."
           />
           <ul className="divide-y divide-[var(--border)]">
             {tactics.bench.map((pid) => {
@@ -494,7 +548,7 @@ export function TacticsScreen() {
               const isSelected = pid === swapSourceId;
               const ovr = calculatePlayerOverall(player);
               const fit = Math.round(career.playerStateById[pid]?.fitness ?? 100);
-              const injured = (career.playerStateById[pid]?.injuryDays ?? 0) > 0;
+              const out = getPlayerAvailability(career.playerStateById[pid], career.currentDate);
               return (
                 <li
                   key={pid}
@@ -519,22 +573,22 @@ export function TacticsScreen() {
                     onClick={() => handlePlayerTap(pid)}
                     className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
-                    <span className="w-9 shrink-0 border border-[var(--border)] bg-[var(--surface-2)] py-0.5 text-center font-mono text-[10px] font-bold text-[var(--accent)]">
+                    <span className="w-9 shrink-0 border border-[var(--border)] bg-[var(--surface-2)] py-0.5 text-center text-[11px] font-bold text-[var(--accent)]">
                       {player.positions.primary}
                     </span>
                     <span className="truncate font-semibold">
                       {player.firstName} {player.lastName}
                     </span>
                   </button>
-                  <div className="flex shrink-0 items-center gap-2 font-mono">
-                    <span className={injured ? "text-rose-400" : "text-[var(--muted)]"}>
-                      {injured ? "INJ" : `${fit}%`}
+                  <div className="flex shrink-0 items-center gap-2 tabular-nums ">
+                    <span title={out.detail} className={`text-[11px] ${out.available ? TONE_TEXT[readFitness(fit).tone] : "text-[var(--danger)]"}`}>
+                      {out.available ? readFitness(fit).label : out.short}
                     </span>
                     <span className="w-7 text-right font-extrabold">{ovr}</span>
                     <button
                       type="button"
                       onClick={() => setSelectedPlayerId(player.id)}
-                      className="min-h-[36px] border border-[var(--border)] px-2 text-[10px] font-bold hover:border-[var(--accent)]"
+                      className="min-h-[44px] border border-[var(--border)] px-2 text-[11px] font-bold hover:border-[var(--accent)]"
                     >
                       Info
                     </button>
@@ -546,12 +600,12 @@ export function TacticsScreen() {
         </Panel>
 
         <Panel className="lg:col-span-6">
-          <SectionBar eyebrow="Squad Depth" title={`Reserves (${reserves.length})`} />
+          <SectionBar title={`Not in the squad (${reserves.length})`} subtitle="Tap one, then tap who they replace." />
           <ul className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto">
             {reserves.map((player) => {
               const isSelected = player.id === swapSourceId;
               const ovr = calculatePlayerOverall(player);
-              const injured = (career.playerStateById[player.id]?.injuryDays ?? 0) > 0;
+              const out = getPlayerAvailability(career.playerStateById[player.id], career.currentDate);
               return (
                 <li
                   key={player.id}
@@ -576,20 +630,22 @@ export function TacticsScreen() {
                     onClick={() => handlePlayerTap(player.id)}
                     className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
-                    <span className="w-9 shrink-0 font-mono text-[10px] font-bold text-[var(--muted)]">
+                    <span className="w-9 shrink-0 text-[11px] font-bold text-[var(--muted)]">
                       {player.positions.primary}
                     </span>
                     <span className="truncate font-medium">
                       {player.firstName} {player.lastName}
                     </span>
                   </button>
-                  <div className="flex shrink-0 items-center gap-2 font-mono">
-                    {injured && <span className="text-[10px] font-bold text-rose-400">INJ</span>}
+                  <div className="flex shrink-0 items-center gap-2 tabular-nums ">
+                    {!out.available && (
+                      <span title={out.detail} className="text-[11px] font-bold text-[var(--danger)]">{out.short}</span>
+                    )}
                     <span className="w-7 text-right font-bold">{ovr}</span>
                     <button
                       type="button"
                       onClick={() => setSelectedPlayerId(player.id)}
-                      className="min-h-[36px] border border-[var(--border)] px-2 text-[10px] font-bold hover:border-[var(--accent)]"
+                      className="min-h-[44px] border border-[var(--border)] px-2 text-[11px] font-bold hover:border-[var(--accent)]"
                     >
                       Info
                     </button>

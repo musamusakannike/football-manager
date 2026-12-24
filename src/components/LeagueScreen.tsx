@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { computeLeagueTable } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
+import { formatDate } from "@/ui/readings";
 import { ClubCrest } from "./assets/ProceduralAssets";
 import { FormStrip, Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { TermHint } from "./TermHint";
@@ -49,10 +50,15 @@ export function LeagueScreen() {
   if (!career) return null;
 
   const totalClubs = table.length;
+  const league = career.database.leagues.find((l) => l.id === effectiveLeagueId);
+  const hasLowerDivision = career.database.leagues.some(
+    (l) => l.nationId === league?.nationId && l.tier === (league?.tier ?? 0) + 1,
+  );
+  const dropPlaces = hasLowerDivision ? Math.min(3, Math.floor(totalClubs / 4)) : 0;
   const getZoneClass = (pos: number) => {
-    if (pos === 1) return "border-l-3 border-l-amber-400";
+    if (pos === 1) return "border-l-3 border-l-[var(--warning)]";
     if (pos <= 4) return "border-l-3 border-l-[var(--accent)]";
-    if (pos > totalClubs - 3 && totalClubs >= 8) return "border-l-3 border-l-rose-500";
+    if (pos > totalClubs - dropPlaces) return "border-l-3 border-l-[var(--danger)]";
     return "border-l-3 border-l-transparent";
   };
 
@@ -60,9 +66,12 @@ export function LeagueScreen() {
     <div className="space-y-4">
       <Panel>
         <SectionBar
-          eyebrow={`Season ${career.season}/${career.season + 1}`}
-          title="League Standings"
-          subtitle="Gold: Leader · Mint: Top 4 · Crimson: Relegation Zone"
+          title={`League table, ${career.season}/${career.season + 1}`}
+          subtitle={
+            dropPlaces > 0
+              ? `Win 3 points, draw 1. The bottom ${dropPlaces} go down a division.`
+              : "Win 3 points, draw 1. Level teams are split by goal difference."
+          }
           right={
             <select
               aria-label="Select league"
@@ -92,7 +101,7 @@ export function LeagueScreen() {
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="w-5 shrink-0 font-mono text-[11px] font-bold text-[var(--muted)]">
+                  <span className="w-5 shrink-0 text-[11px] font-bold text-[var(--muted)]">
                     {row.position}
                   </span>
                   {club && (
@@ -107,13 +116,13 @@ export function LeagueScreen() {
                   )}
                   <div className="min-w-0">
                     <p className="truncate font-bold">{row.clubName}</p>
-                    <p className="font-mono text-[10px] text-[var(--muted)]">
-                      {row.played}P · {row.won}W {row.drawn}D {row.lost}L · GD{" "}
+                    <p className="text-[11px] text-[var(--muted)]">
+                      Played {row.played}, won {row.won}, goal diff{" "}
                       {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 font-mono text-base font-black tabular-nums">{row.points}</span>
+                <span className="shrink-0 tabular-nums text-base font-black">{row.points}</span>
               </li>
             );
           })}
@@ -122,7 +131,7 @@ export function LeagueScreen() {
         {/* Desktop Standings Table (md+) */}
         <table className="hidden w-full border-collapse text-left text-xs md:table">
           <thead>
-            <tr className="border-b border-[var(--border)] bg-[var(--surface-2)] font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
+            <tr className="border-b border-[var(--border)] bg-[var(--surface-2)] text-[11px] text-[var(--muted)]">
               <th className="px-3 py-3 text-center">#</th>
               <th className="px-3 py-3">Club</th>
               <th className="px-2 py-3 text-center">P</th>
@@ -145,7 +154,7 @@ export function LeagueScreen() {
                     isUser ? "bg-[var(--accent)]/10 font-bold" : "hover:bg-[var(--surface-hover)]"
                   }`}
                 >
-                  <td className="px-3 py-2.5 text-center font-mono text-[var(--muted)]">{row.position}</td>
+                  <td className="px-3 py-2.5 text-center tabular-nums text-[var(--muted)]">{row.position}</td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
                       {club && (
@@ -160,20 +169,20 @@ export function LeagueScreen() {
                       )}
                       <span className="font-semibold">{row.clubName}</span>
                       {isUser && (
-                        <span className="bg-[var(--accent)] px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase text-[var(--accent-contrast)]">
+                        <span className="bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-extrabold text-[var(--accent-contrast)]">
                           YOU
                         </span>
                       )}
                     </div>
                   </td>
-                  <td className="px-2 py-2.5 text-center font-mono">{row.played}</td>
-                  <td className="px-2 py-2.5 text-center font-mono">{row.won}</td>
-                  <td className="px-2 py-2.5 text-center font-mono">{row.drawn}</td>
-                  <td className="px-2 py-2.5 text-center font-mono">{row.lost}</td>
-                  <td className="px-2 py-2.5 text-center font-mono">
+                  <td className="px-2 py-2.5 text-center tabular-nums ">{row.played}</td>
+                  <td className="px-2 py-2.5 text-center tabular-nums ">{row.won}</td>
+                  <td className="px-2 py-2.5 text-center tabular-nums ">{row.drawn}</td>
+                  <td className="px-2 py-2.5 text-center tabular-nums ">{row.lost}</td>
+                  <td className="px-2 py-2.5 text-center tabular-nums ">
                     {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
                   </td>
-                  <td className="px-2 py-2.5 text-center font-mono text-sm font-black">{row.points}</td>
+                  <td className="px-2 py-2.5 text-center tabular-nums text-sm font-black">{row.points}</td>
                   <td className="px-3 py-2.5">
                     <div className="flex justify-end">
                       <FormStrip form={row.form} size="xs" />
@@ -189,23 +198,23 @@ export function LeagueScreen() {
       {/* Results & Upcoming */}
       <div className="grid gap-4 md:grid-cols-2">
         <Panel>
-          <SectionBar eyebrow="Scoreboard" title="Latest Results" />
+          <SectionBar title="Latest results" />
           <div className="p-3.5 text-xs">
             {recentResults.length === 0 ? (
-              <p className="text-[var(--muted)]">No completed matches yet.</p>
+              <p className="text-[var(--muted)]">Results appear here after the first round.</p>
             ) : (
               <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
                 {recentResults.map(({ fixture, result, homeName, awayName }) => (
                   <li key={fixture.id} className="flex items-center justify-between px-3 py-2">
-                    <span className="font-mono text-[10px] text-[var(--muted)]">R{fixture.round}</span>
+                    <span className="text-[11px] text-[var(--muted)]">Round {fixture.round}</span>
                     <span className="font-semibold">
                       {homeName}{" "}
-                      <span className="mx-1.5 border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 font-mono font-extrabold">
+                      <span className="mx-1.5 border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 tabular-nums font-extrabold">
                         {result.homeGoals}–{result.awayGoals}
                       </span>{" "}
                       {awayName}
                     </span>
-                    <span className="font-mono text-[10px] text-[var(--muted)]">{fixture.date}</span>
+                    <span className="text-[11px] text-[var(--muted)]">{formatDate(fixture.date)}</span>
                   </li>
                 ))}
               </ul>
@@ -214,7 +223,7 @@ export function LeagueScreen() {
         </Panel>
 
         <Panel>
-          <SectionBar eyebrow="Schedule" title="Next Fixtures" />
+          <SectionBar title="Next fixtures" />
           <div className="p-3.5 text-xs">
             {upcoming.length === 0 ? (
               <p className="text-[var(--muted)]">No scheduled matches remaining.</p>
@@ -225,8 +234,8 @@ export function LeagueScreen() {
                     <span className="truncate font-medium">
                       {homeName} vs {awayName}
                     </span>
-                    <span className="shrink-0 font-mono text-[10px] text-[var(--muted)]">
-                      R{fixture.round} · {fixture.date}
+                    <span className="shrink-0 text-[11px] text-[var(--muted)]">
+                      {formatDate(fixture.date)}
                     </span>
                   </li>
                 ))}

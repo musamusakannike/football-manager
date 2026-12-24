@@ -5,6 +5,7 @@ import { getAgeOnDate, getDayOfWeek } from "../core/calendar";
 import { createRng } from "../core/prng";
 import { calculatePlayerOverall } from "../core/tactics";
 import { getClubWeeklyWageTotal } from "../transfers/transfers";
+import { createInitialPlayerState } from "../career/availability";
 import type { GameState, NewsItem } from "../game/types";
 import type {
   ClubOperationsState,
@@ -488,21 +489,7 @@ export function promoteYouthProspect(state: GameState, prospectId: string): Club
       },
       playerStateById: {
         ...state.playerStateById,
-        [newPlayer.id]: {
-          fitness: 100,
-          morale: 82,
-          sharpness: 75,
-          injuryDays: 0,
-          seasonStats: {
-            appearances: 0,
-            goals: 0,
-            assists: 0,
-            cleanSheets: 0,
-            yellowCards: 0,
-            redCards: 0,
-            ratingSum: 0,
-          },
-        },
+        [newPlayer.id]: createInitialPlayerState({ morale: 82, sharpness: 75 }),
       },
       clubOps: {
         ...state.clubOps,
@@ -551,6 +538,11 @@ export function runDailyClubOperations(state: GameState): GameState {
   const physioRating = ops.staff.find((s) => s.role === "physio")?.rating ?? 60;
   const extraPhysioRecovery = physioRating >= 80 ? 3 : physioRating >= 68 ? 2 : 1;
 
+  // An assistant keeps players who are out of the team closer to match pace.
+  const assistantRating = ops.staff.find((s) => s.role === "assistant")?.rating ?? 0;
+  const extraSharpness =
+    getDayOfWeek(state.currentDate) !== 1 || assistantRating === 0 ? 0 : assistantRating >= 80 ? 5 : 3;
+
   // Apply small physio fitness bonus to user squad
   const nextPlayerStates = { ...state.playerStateById };
   const userSquad = state.database.players.filter((p) => p.clubId === state.userClubId);
@@ -560,6 +552,10 @@ export function runDailyClubOperations(state: GameState): GameState {
       nextPlayerStates[p.id] = {
         ...ps,
         fitness: Math.min(100, ps.fitness + extraPhysioRecovery),
+        sharpness:
+          extraSharpness > 0 && ps.daysSincePlayed > 7 && ps.injuryDays === 0
+            ? Math.max(ps.sharpness, Math.min(80, ps.sharpness + extraSharpness))
+            : ps.sharpness,
       };
     }
   }

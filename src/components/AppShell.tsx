@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, type CSSProperties } from "react";
 import { useGameStore, type MainTab } from "@/store/gameStore";
 import { ClubCrest } from "./assets/ProceduralAssets";
@@ -18,21 +19,57 @@ import {
 import { SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { StartScreen } from "./StartScreen";
 import { HomeScreen } from "./HomeScreen";
-import { SquadScreen } from "./SquadScreen";
-import { TacticsScreen } from "./TacticsScreen";
-import { TrainingYouthScreen } from "./TrainingYouthScreen";
-import { TransfersScreen } from "./TransfersScreen";
-import { LeagueScreen } from "./LeagueScreen";
-import { CupsScreen } from "./CupsScreen";
-import { ClubScreen } from "./ClubScreen";
-import { FinancesScreen } from "./FinancesScreen";
-import { StaffScreen } from "./StaffScreen";
-import { BoardHistoryScreen } from "./BoardHistoryScreen";
-import { LiveMatchScreen } from "./LiveMatchScreen";
-import { PlayerProfileModal } from "./PlayerProfileModal";
-import { DatabaseEditorScreen } from "./DatabaseEditorScreen";
-import { HelpScreen } from "./HelpScreen";
 import { ScreenTipBanner } from "./ScreenTipBanner";
+import { CelebrationOverlay } from "./CelebrationOverlay";
+import { formatDate } from "@/ui/readings";
+
+function ScreenLoading() {
+  return (
+    <p role="status" className="border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--muted)]">
+      Opening…
+    </p>
+  );
+}
+
+// Only the start screen and the Hub ship with the first load. The rest arrive on demand, and are
+// fetched ahead of time once the career is open (see the idle preload below).
+const loadSquad = () => import("./SquadScreen").then((m) => m.SquadScreen);
+const loadTactics = () => import("./TacticsScreen").then((m) => m.TacticsScreen);
+const loadTraining = () => import("./TrainingYouthScreen").then((m) => m.TrainingYouthScreen);
+const loadTransfers = () => import("./TransfersScreen").then((m) => m.TransfersScreen);
+const loadLeague = () => import("./LeagueScreen").then((m) => m.LeagueScreen);
+const loadCups = () => import("./CupsScreen").then((m) => m.CupsScreen);
+const loadClub = () => import("./ClubScreen").then((m) => m.ClubScreen);
+const loadFinances = () => import("./FinancesScreen").then((m) => m.FinancesScreen);
+const loadStaff = () => import("./StaffScreen").then((m) => m.StaffScreen);
+const loadBoard = () => import("./BoardHistoryScreen").then((m) => m.BoardHistoryScreen);
+const loadLive = () => import("./LiveMatchScreen").then((m) => m.LiveMatchScreen);
+const loadProfile = () => import("./PlayerProfileModal").then((m) => m.PlayerProfileModal);
+
+const SquadScreen = dynamic(loadSquad, { loading: ScreenLoading });
+const TacticsScreen = dynamic(loadTactics, { loading: ScreenLoading });
+const TrainingYouthScreen = dynamic(loadTraining, { loading: ScreenLoading });
+const TransfersScreen = dynamic(loadTransfers, { loading: ScreenLoading });
+const LeagueScreen = dynamic(loadLeague, { loading: ScreenLoading });
+const CupsScreen = dynamic(loadCups, { loading: ScreenLoading });
+const ClubScreen = dynamic(loadClub, { loading: ScreenLoading });
+const FinancesScreen = dynamic(loadFinances, { loading: ScreenLoading });
+const StaffScreen = dynamic(loadStaff, { loading: ScreenLoading });
+const BoardHistoryScreen = dynamic(loadBoard, { loading: ScreenLoading });
+const LiveMatchScreen = dynamic(loadLive, { loading: ScreenLoading });
+const PlayerProfileModal = dynamic(loadProfile);
+const DatabaseEditorScreen = dynamic(
+  () => import("./DatabaseEditorScreen").then((m) => m.DatabaseEditorScreen),
+  { loading: ScreenLoading },
+);
+const HelpScreen = dynamic(() => import("./HelpScreen").then((m) => m.HelpScreen), {
+  loading: ScreenLoading,
+});
+
+const PRELOAD = [
+  loadLive, loadTactics, loadSquad, loadProfile, loadLeague, loadTransfers,
+  loadTraining, loadCups, loadFinances, loadStaff, loadBoard, loadClub,
+];
 
 const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string; Icon: typeof HomeIcon }> = [
   { id: "home", label: "Hub", Icon: HomeIcon },
@@ -75,6 +112,14 @@ export function AppShell() {
     }
   }, [theme]);
 
+  const hasCareer = career !== null;
+  const hasSelectedPlayer = useGameStore((s) => s.selectedPlayerId !== null);
+  useEffect(() => {
+    if (!hasCareer) return;
+    const timer = setTimeout(() => PRELOAD.forEach((load) => void load().catch(() => {})), 1200);
+    return () => clearTimeout(timer);
+  }, [hasCareer]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 3500);
@@ -85,8 +130,8 @@ export function AppShell() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-[var(--foreground)]">
         <div className="h-9 w-9 animate-spin border-2 border-[var(--accent)] border-t-transparent" />
-        <p className="mt-4 font-mono text-xs uppercase tracking-widest text-[var(--muted)]">
-          Initializing Touchline World Database...
+        <p role="status" className="mt-4 text-sm text-[var(--muted)]">
+          Getting the clubs and players ready…
         </p>
       </div>
     );
@@ -95,8 +140,16 @@ export function AppShell() {
   if (dbError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-center">
-        <p className="text-base font-extrabold text-rose-500">Database Initialization Failed</p>
-        <p className="mt-2 max-w-md text-xs text-[var(--muted)]">{dbError}</p>
+        <p className="text-base font-extrabold text-rose-500">The game could not load its clubs and players</p>
+        <p className="mt-2 max-w-md text-[13px] text-[var(--muted)]">Check your connection and try again. Your saved careers are safe.</p>
+        <button
+          type="button"
+          onClick={() => initApp()}
+          className="mt-4 min-h-[44px] bg-[var(--accent)] px-5 text-xs font-extrabold text-[var(--accent-contrast)]"
+        >
+          Try again
+        </button>
+        <p className="mt-4 max-w-md font-mono text-[11px] text-[var(--muted)]">{dbError}</p>
       </div>
     );
   }
@@ -157,8 +210,8 @@ export function AppShell() {
               <p className="truncate text-sm font-extrabold tracking-tight leading-tight">
                 {userClub?.name}
               </p>
-              <p className="font-mono text-[11px] text-[var(--muted)] tabular-nums">
-                {career.currentDate} · S{career.season}/{String(career.season + 1).slice(-2)}
+              <p className="truncate text-[11px] text-[var(--muted)] tabular-nums">
+                {career.managerName} · {formatDate(career.currentDate, true)}
               </p>
             </div>
           </div>
@@ -227,7 +280,7 @@ export function AppShell() {
           <LiveMatchScreen />
         ) : (
           <>
-            <ScreenTipBanner tipKey={currentTipKey} />
+            {activeTab !== "home" && <ScreenTipBanner tipKey={currentTipKey} />}
             {activeTab === "home" && <HomeScreen />}
             {activeTab === "squad" && (
               <div className="space-y-4">
@@ -236,9 +289,9 @@ export function AppShell() {
                   value={squadSubTab}
                   onChange={setSquadSubTab}
                   items={[
-                    { id: "roster", label: "Roster" },
-                    { id: "tactics", label: "Tactics Board" },
-                    { id: "training", label: "Training & Youth" },
+                    { id: "roster", label: "Players" },
+                    { id: "tactics", label: "Tactics" },
+                    { id: "training", label: "Training" },
                   ]}
                 />
                 {squadSubTab === "roster" && <SquadScreen />}
@@ -254,8 +307,8 @@ export function AppShell() {
                   value={leagueSubTab}
                   onChange={setLeagueSubTab}
                   items={[
-                    { id: "table", label: "Standings & Schedule" },
-                    { id: "cups", label: "Knockout Cups" },
+                    { id: "table", label: "Table" },
+                    { id: "cups", label: "Cups" },
                   ]}
                 />
                 {leagueSubTab === "table" ? <LeagueScreen /> : <CupsScreen />}
@@ -270,7 +323,7 @@ export function AppShell() {
                   items={[
                     { id: "finances", label: "Finances" },
                     { id: "staff", label: "Staff" },
-                    { id: "board", label: "Board & History" },
+                    { id: "board", label: "Board" },
                     { id: "saves", label: "Saves" },
                   ]}
                 />
@@ -314,13 +367,14 @@ export function AppShell() {
         </nav>
       )}
 
-      <PlayerProfileModal />
+      {hasSelectedPlayer && <PlayerProfileModal />}
+      {!inLiveMatch && <CelebrationOverlay />}
 
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-3 z-50 border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--foreground)] shadow-lg ring-1 ring-[var(--border)] md:bottom-5 md:right-5"
+          className="fixed inset-x-3 bottom-[76px] z-50 border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--foreground)] shadow-lg ring-1 ring-[var(--border)] sm:left-auto sm:right-5 sm:max-w-md md:bottom-5"
         >
           {toast}
         </div>

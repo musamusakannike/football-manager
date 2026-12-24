@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { formatDate } from "@/ui/readings";
 import { ClubCrest, ClubKit } from "./assets/ProceduralAssets";
 import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -33,7 +34,7 @@ export function ClubScreen() {
 
   const handleSaveNew = async () => {
     const slotId = activeSlotId ?? `career_${Date.now()}`;
-    const label = saveName.trim() || `${userClub?.name ?? "Career"} — ${career.currentDate}`;
+    const label = saveName.trim() || `${userClub?.name ?? "Career"}, ${formatDate(career.currentDate, true)}`;
     await saveCareer(slotId, label);
     setSaveName("");
   };
@@ -78,9 +79,8 @@ export function ClubScreen() {
             )}
             <div>
               <h2 className="text-lg font-black">{userClub?.name}</h2>
-              <p className="font-mono text-[11px] text-[var(--muted)]">
-                {userLeague?.name} · {userClub?.stadium.name} ({userClub?.stadium.capacity.toLocaleString()}) · REP{" "}
-                {userClub?.reputation}
+              <p className="text-[11px] text-[var(--muted)]">
+                {userLeague?.name} · {userClub?.stadium.name} ({userClub?.stadium.capacity.toLocaleString()})
               </p>
               <p className="mt-0.5 text-xs text-[var(--muted)]">
                 Manager: <strong className="text-[var(--foreground)]">{career.managerName}</strong>
@@ -113,7 +113,7 @@ export function ClubScreen() {
             <button
               type="button"
               onClick={() => setConfirmExit(true)}
-              className="min-h-[44px] border border-rose-500/50 px-3.5 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
+              className="min-h-[44px] border border-[var(--danger)]/50 px-3.5 text-xs font-bold text-[var(--danger)] hover:bg-[var(--danger)]/10"
             >
               Exit to Menu
             </button>
@@ -124,9 +124,8 @@ export function ClubScreen() {
       {/* Saves & Backups */}
       <Panel>
         <SectionBar
-          eyebrow="Save Management"
-          title="Saves & Portable Backups (v2 Schema)"
-          subtitle="Careers and in-progress matches auto-save in IndexedDB. Old v1 saves migrate automatically."
+          title="Saves and backups"
+          subtitle="The game saves itself in this browser, even mid-match. Download a backup to move it to another device."
         />
         <div className="space-y-4 p-4">
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -134,13 +133,13 @@ export function ClubScreen() {
               type="text"
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
-              placeholder={`${userClub?.name ?? "Career"} — ${career.currentDate}`}
+              placeholder={`${userClub?.name ?? "Career"}, ${formatDate(career.currentDate, true)}`}
               className="min-h-[44px] flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm"
             />
             <button
               type="button"
               onClick={handleSaveNew}
-              className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold uppercase text-[var(--accent-contrast)]"
+              className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-contrast)]"
             >
               Save Now
             </button>
@@ -149,7 +148,7 @@ export function ClubScreen() {
               onClick={handleExport}
               className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold"
             >
-              Export JSON
+              Download backup
             </button>
             <input
               ref={fileInputRef}
@@ -163,12 +162,12 @@ export function ClubScreen() {
               onClick={() => fileInputRef.current?.click()}
               className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold"
             >
-              Import JSON
+              Load a backup
             </button>
           </div>
 
           {importError && (
-            <p className="border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+            <p className="border-l-2 border-[var(--danger)] bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]">
               {importError}
             </p>
           )}
@@ -184,13 +183,13 @@ export function ClubScreen() {
                     <p className="truncate text-sm font-bold">
                       {slot.saveName}
                       {slot.slotId === activeSlotId && (
-                        <span className="ml-2 bg-[var(--accent)]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
-                          ACTIVE
+                        <span className="ml-2 bg-[var(--accent)]/20 px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent)]">
+                          Playing now
                         </span>
                       )}
                     </p>
-                    <p className="font-mono text-[11px] text-[var(--muted)]">
-                      {slot.clubName} · {slot.currentDate} · v{slot.saveSchemaVersion}
+                    <p className="text-[11px] text-[var(--muted)]">
+                      {slot.clubName}, {formatDate(slot.currentDate, true)}
                     </p>
                   </div>
                   <div className="flex gap-1.5">
@@ -204,7 +203,7 @@ export function ClubScreen() {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(slot.slotId)}
-                      className="min-h-[44px] border border-rose-500/50 px-3 text-xs font-bold text-rose-400 hover:bg-rose-500/10"
+                      className="min-h-[44px] border border-[var(--danger)]/50 px-3 text-xs font-bold text-[var(--danger)] hover:bg-[var(--danger)]/10"
                     >
                       Delete
                     </button>
@@ -231,7 +230,7 @@ export function ClubScreen() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Save Slot?"
-        message="This permanently removes this save from browser IndexedDB storage."
+        message="This permanently removes this save from this browser."
         confirmLabel="Delete"
         destructive
         onConfirm={() => {

@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   FORMATIONS,
+  hashString,
+  type HighlightStep,
   type LiveMatchSession,
   type LiveTeamState,
   type MatchEvent,
@@ -10,23 +12,30 @@ import {
   type Player,
 } from "@/engine";
 
-export interface PitchOverlayBanner {
-  kind: "goal" | "card" | "sub" | "var" | "injury";
-  title: string;
-  subtitle: string;
-  accent?: string;
-}
-
 interface Pitch2DProps {
   session: LiveMatchSession;
   playersById: ReadonlyMap<string, Player>;
-  activeHighlight: MatchEvent | null;
-  highlightStepIndex: number;
-  highlightProgress: number; // 0..1 within current step
-  overlayBanner?: PitchOverlayBanner | null;
+  /** The move being shown. Null means open play. */
+  highlight?: MatchEvent | null;
+  /** Playback speed of the highlight. */
+  rate?: number;
+  onHighlightEnd?: () => void;
   mode?: "live" | "lineup";
-  compact?: boolean;
+  /** Banners shown over the pitch. */
+  children?: ReactNode;
 }
+
+interface Token {
+  playerId: string;
+  num: number;
+  x: number;
+  y: number;
+  isGk: boolean;
+  pinned?: boolean;
+}
+
+const GK_HOME = "#FACC15";
+const GK_AWAY = "#38BDF8";
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
@@ -44,17 +53,15 @@ function colorDistance(a: string, b: string): number {
 
 function contrastText(hex: string): string {
   const [r, g, b] = hexToRgb(hex);
-  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-  return luma > 155 ? "#0B0E14" : "#F8FAFC";
+  return 0.299 * r + 0.587 * g + 0.114 * b > 155 ? "#0B0E14" : "#F8FAFC";
 }
 
+/** The away side changes shirts when both would look the same. */
 function resolveKitColors(home: LiveTeamState, away: LiveTeamState) {
   const homePrimary = home.colors?.primary ?? "#10B981";
   const homeSecondary = home.colors?.secondary ?? "#FFFFFF";
   let awayPrimary = away.colors?.primary ?? "#3B82F6";
   let awaySecondary = away.colors?.secondary ?? "#FFFFFF";
-
-  // Prevent kit clash on the pitch
   if (colorDistance(homePrimary, awayPrimary) < 110) {
     if (colorDistance(homePrimary, awaySecondary) >= 110) {
       [awayPrimary, awaySecondary] = [awaySecondary, awayPrimary];
@@ -63,490 +70,534 @@ function resolveKitColors(home: LiveTeamState, away: LiveTeamState) {
       awaySecondary = homePrimary;
     }
   }
-
-  return {
-    homePrimary,
-    homeSecondary,
-    awayPrimary,
-    awaySecondary,
-  };
+  return { homePrimary, homeSecondary, awayPrimary, awaySecondary };
 }
 
-function computeTeamPlayerPositions(
+const MENTALITY_SHIFT = {
+  very_attacking: 6,
+  attacking: 3,
+  balanced: 0,
+  defensive: -3,
+  very_defensive: -6,
+} as const;
+
+/** Where each player stands for the current shape, tactics, and ball position. */
+function teamTokens(
   team: LiveTeamState,
   side: "home" | "away",
   ball: PitchPoint,
   inPossession: boolean,
   mode: "live" | "lineup",
-): Array<{ playerId: string; num: number; x: number; y: number; isGk: boolean }> {
-  const def = FORMATIONS[team.tactics.formation];
-  const coords = def.coords;
+  shootout: boolean,
+): Token[] {
+  const coords = FORMATIONS[team.tactics.formation].coords;
   const lineShift =
     team.tactics.defensiveLine === "high" ? 5.5 : team.tactics.defensiveLine === "deep" ? -5.5 : 0;
-  const widthScale =
-    team.tactics.width === "wide" ? 1.1 : team.tactics.width === "narrow" ? 0.86 : 1.0;
-  const mentalityShift =
-    team.tactics.mentality === "very_attacking"
-      ? 6
-      : team.tactics.mentality === "attacking"
-        ? 3
-        : team.tactics.mentality === "defensive"
-          ? -3
-          : team.tactics.mentality === "very_defensive"
-            ? -6
-            : 0;
+  const widthScale = team.tactics.width === "wide" ? 1.1 : team.tactics.width === "narrow" ? 0.86 : 1;
+  const push = MENTALITY_SHIFT[team.tactics.mentality] + (inPossession ? 5.5 : -4.5);
+  const tokens: Token[] = [];
 
-  const result: Array<{ playerId: string; num: number; x: number; y: number; isGk: boolean }> = [];
-
-  for (let i = 0; i < team.onPitchIds.length; i++) {
-    const pid = team.onPitchIds[i];
-    if (team.sentOffIds.includes(pid) || team.injuredIds.includes(pid)) continue;
+  team.onPitchIds.forEach((playerId, i) => {
+    if (team.sentOffIds.includes(playerId) || team.injuredIds.includes(playerId)) return;
     const base = coords[i] ?? { x: 50, y: 50 };
     const isGk = i === 0;
+    const num = i + 1;
+
+    if (shootout) {
+      // Everyone waits on halfway. All kicks are taken at the right-hand goal.
+      const x = isGk ? (side === "home" ? 80 : 97.5) : side === "home" ? 46 : 52;
+      const y = isGk ? (side === "home" ? 14 : 50) : 14 + i * 6.6;
+      tokens.push({ playerId, num, x, y, isGk });
+      return;
+    }
 
     if (mode === "lineup") {
-      // Static mirrored half-field lineup layout
-      const rx = isGk ? 6 : 8 + base.x * 0.44;
-      const x = side === "home" ? rx : 100 - rx;
-      const y = side === "home" ? base.y : 100 - base.y;
-      result.push({ playerId: pid, num: i + 1, x, y, isGk });
-      continue;
+      const rx = isGk ? 5 : 7 + base.x * 0.45;
+      tokens.push({
+        playerId,
+        num,
+        x: side === "home" ? rx : 100 - rx,
+        y: side === "home" ? base.y : 100 - base.y,
+        isGk,
+      });
+      return;
     }
 
-    // Dynamic formation shift with ball & tactics
-    const ballRelX = side === "home" ? ball.x : 100 - ball.x;
-    const ballRelY = side === "home" ? ball.y : 100 - ball.y;
-
-    let relX = base.x;
-    let relY = 50 + (base.y - 50) * widthScale;
-
+    const ballX = side === "home" ? ball.x : 100 - ball.x;
+    const ballY = side === "home" ? ball.y : 100 - ball.y;
+    let x = base.x;
+    let y = 50 + (base.y - 50) * widthScale;
     if (isGk) {
-      relX = Math.max(4, Math.min(16, 6 + (ballRelX - 50) * 0.1 + (lineShift > 0 ? 2 : 0)));
-      relY = 50 + (ballRelY - 50) * 0.14;
+      x = Math.max(3.5, Math.min(16, 6 + (ballX - 50) * 0.1 + (lineShift > 0 ? 2 : 0)));
+      y = 50 + (ballY - 50) * 0.14;
     } else {
-      const possPush = inPossession ? 5.5 : -4.5;
-      const ballPullX = (ballRelX - 50) * 0.34;
-      const ballPullY = (ballRelY - 50) * 0.22;
-      relX = Math.max(10, Math.min(93, base.x + ballPullX + lineShift + mentalityShift + possPush));
-      relY = Math.max(7, Math.min(93, relY + ballPullY));
+      x = Math.max(9, Math.min(94, base.x + (ballX - 50) * 0.34 + lineShift + push));
+      y = Math.max(6, Math.min(94, y + (ballY - 50) * 0.22));
     }
-
-    const x = side === "home" ? relX : 100 - relX;
-    const y = side === "home" ? relY : 100 - relY;
-    result.push({ playerId: pid, num: i + 1, x, y, isGk });
-  }
-
-  return result;
+    tokens.push({
+      playerId,
+      num,
+      x: side === "home" ? x : 100 - x,
+      y: side === "home" ? y : 100 - y,
+      isGk,
+    });
+  });
+  return tokens;
 }
 
-export function Pitch2D({
-  session,
-  playersById,
-  activeHighlight,
-  highlightStepIndex,
-  highlightProgress,
-  overlayBanner,
-  mode = "live",
-  compact = false,
-}: Pitch2DProps) {
+/** Nudges players apart so two shirts never sit on top of each other. */
+function separate(tokens: Token[], minX: number, minY: number): void {
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < tokens.length; i++) {
+      for (let j = i + 1; j < tokens.length; j++) {
+        const a = tokens[i];
+        const b = tokens[j];
+        const dx = (b.x - a.x) / minX;
+        const dy = (b.y - a.y) / minY;
+        const d = Math.hypot(dx, dy);
+        if (d >= 1) continue;
+        const ux = d > 0.01 ? dx / d : 0;
+        const uy = d > 0.01 ? dy / d : 1;
+        const gap = (1 - d) / (a.pinned || b.pinned ? 1 : 2);
+        if (!a.pinned) {
+          a.x -= ux * gap * minX;
+          a.y -= uy * gap * minY;
+        }
+        if (!b.pinned) {
+          b.x += ux * gap * minX;
+          b.y += uy * gap * minY;
+        }
+      }
+    }
+  }
+}
+
+const SHOT_ACTIONS = new Set(["shot", "header", "penalty", "goal", "woodwork", "own_goal"]);
+
+interface View {
+  w: number;
+  h: number;
+  padX: number;
+  padY: number;
+}
+
+/** Turf, lines, goals, and crowd. Drawn once per size and reused every frame. */
+function paintStadium(session: LiveMatchSession, view: View, dpr: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = view.w * dpr;
+  canvas.height = view.h * dpr;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.scale(dpr, dpr);
+  const { w, h, padX, padY } = view;
+  const pw = w - padX * 2;
+  const ph = h - padY * 2;
+  const px = (x: number) => padX + (x / 100) * pw;
+  const py = (y: number) => padY + (y / 100) * ph;
+  const { weather, attendance, capacity } = session.environment;
+
+  ctx.fillStyle = "#0D1218";
+  ctx.fillRect(0, 0, w, h);
+
+  // Crowd: fuller stands for bigger gates, mostly in home colours with an away corner.
+  const homeCol = session.home.colors?.primary ?? "#10B981";
+  const awayCol = session.away.colors?.primary ?? "#3B82F6";
+  const full = Math.max(0.25, Math.min(1, attendance / Math.max(1, capacity)));
+  const seat = 5;
+  for (let y = 2; y < h; y += seat) {
+    for (let x = 2; x < w; x += seat) {
+      if (x > padX - 9 && x < w - padX + 5 && y > padY - 9 && y < h - padY + 5) continue;
+      const n = hashString(`${x}:${y}`);
+      if ((n % 100) / 100 > full) continue;
+      const awayEnd = x > w * 0.8 && y < padY;
+      const pick = (n >>> 7) % 5;
+      ctx.globalAlpha = pick < 2 ? 0.8 : 0.3;
+      ctx.fillStyle = pick < 2 ? (awayEnd ? awayCol : homeCol) : "#94A3B8";
+      ctx.fillRect(x, y, 2.6, 2.6);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // Turf
+  const [dark, light] =
+    weather === "rain" ? ["#124A2D", "#175536"] : weather === "snow" ? ["#4E7A61", "#5B8870"] : ["#17573A", "#1E6645"];
+  ctx.fillStyle = dark;
+  ctx.fillRect(padX - 6, padY - 6, pw + 12, ph + 12);
+  const stripe = pw / 12;
+  ctx.fillStyle = light;
+  for (let i = 1; i < 12; i += 2) ctx.fillRect(padX + i * stripe, padY - 6, stripe + 0.5, ph + 12);
+
+  // Lines
+  ctx.strokeStyle = "rgba(241,245,249,0.78)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(padX, padY, pw, ph);
+  ctx.beginPath();
+  ctx.moveTo(px(50), padY);
+  ctx.lineTo(px(50), padY + ph);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px(50), py(50), ph * 0.145, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const penW = pw * 0.16;
+  const penH = ph * 0.56;
+  const sixW = pw * 0.055;
+  const sixH = ph * 0.26;
+  const goalH = ph * 0.14;
+  for (const left of [true, false]) {
+    const edge = left ? padX : padX + pw;
+    const dir = left ? 1 : -1;
+    ctx.strokeRect(left ? edge : edge - penW, py(50) - penH / 2, penW, penH);
+    ctx.strokeRect(left ? edge : edge - sixW, py(50) - sixH / 2, sixW, sixH);
+    ctx.fillStyle = "rgba(255,255,255,0.14)";
+    ctx.fillRect(left ? edge - 9 : edge, py(50) - goalH / 2, 9, goalH);
+    ctx.strokeRect(left ? edge - 9 : edge, py(50) - goalH / 2, 9, goalH);
+    ctx.fillStyle = "rgba(241,245,249,0.9)";
+    ctx.beginPath();
+    ctx.arc(edge + dir * pw * 0.11, py(50), 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(edge + dir * pw * 0.11, py(50), ph * 0.12, left ? -0.66 : Math.PI - 0.66, left ? 0.66 : Math.PI + 0.66);
+    ctx.stroke();
+  }
+  return canvas;
+}
+
+export function Pitch2D(props: Pitch2DProps) {
+  const { session, highlight = null, mode = "live", children } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const smoothedPlayersRef = useRef<Map<string, { x: number; y: number }>>(new Map());
-  const smoothedBallRef = useRef<{ x: number; y: number }>({ x: 50, y: 50 });
+  const latest = useRef(props);
+  const wake = useRef<() => void>(() => {});
 
-  const kits = useMemo(
-    () => resolveKitColors(session.home, session.away),
-    [session.home, session.away],
-  );
-
-  // Compute target ball & actor coordinates from real engine state / active highlight sequence
-  const { targetBall, activeActorId, targetActorId, currentStep } = useMemo(() => {
-    if (mode === "lineup") {
-      return {
-        targetBall: { x: 50, y: 50 },
-        activeActorId: undefined,
-        targetActorId: undefined,
-        currentStep: null,
-      };
-    }
-
-    const seq = activeHighlight?.sequence;
-    if (seq && seq.length > 0) {
-      const step = seq[Math.min(seq.length - 1, Math.max(0, highlightStepIndex))];
-      const t = Math.max(0, Math.min(1, highlightProgress));
-      // Ease out cubic for smooth ball motion
-      const eased = 1 - Math.pow(1 - t, 2.2);
-      const bx = step.from.x + (step.to.x - step.from.x) * eased;
-      const by = step.from.y + (step.to.y - step.from.y) * eased;
-      return {
-        targetBall: { x: bx, y: by },
-        activeActorId: step.playerId,
-        targetActorId: step.targetPlayerId,
-        currentStep: step,
-      };
-    }
-
-    return {
-      targetBall: session.ballCoord,
-      activeActorId: undefined,
-      targetActorId: undefined,
-      currentStep: null,
-    };
-  }, [activeHighlight, highlightStepIndex, highlightProgress, mode, session.ballCoord]);
+  // The canvas animates itself. React only hands it new match state, so the rest of the screen
+  // does not re-render sixty times a second.
+  useEffect(() => {
+    latest.current = props;
+    wake.current();
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
 
-    const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
-    const logicalW = 760;
-    const logicalH = 470;
-    if (canvas.width !== logicalW * dpr || canvas.height !== logicalH * dpr) {
-      canvas.width = logicalW * dpr;
-      canvas.height = logicalH * dpr;
-    }
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pos = new Map<string, PitchPoint>();
+    let ball: PitchPoint = { x: 50, y: 50 };
+    let cam = { x: 50, y: 50, zoom: 1 };
+    let view: View = { w: 0, h: 0, padX: 0, padY: 0 };
+    let stadium: HTMLCanvasElement | null = null;
+    let raf = 0;
+    let last = 0;
+    let playing: MatchEvent | null = null;
+    let stepIndex = 0;
+    let stepStart = 0;
 
-    const padX = 28;
-    const padY = 20;
-    const pitchW = logicalW - padX * 2;
-    const pitchH = logicalH - padY * 2;
-    const px = (x: number) => padX + (x / 100) * pitchW;
-    const py = (y: number) => padY + (y / 100) * pitchH;
-
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const lerpFactor = reducedMotion || mode === "lineup" ? 1 : 0.34;
-
-    // 1. Background stadium apron & mowed pitch stripes
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#0D1512";
-    ctx.fillRect(0, 0, logicalW, logicalH);
-
-    const stripes = 12;
-    const stripeW = pitchW / stripes;
-    for (let i = 0; i < stripes; i++) {
-      ctx.fillStyle = i % 2 === 0 ? "#185936" : "#1D663E";
-      ctx.fillRect(padX + i * stripeW, padY, stripeW + 0.5, pitchH);
-    }
-
-    // Subtle rain streaks if rainy/snowy
-    if (session.environment.weather === "rain" || session.environment.weather === "snow") {
-      ctx.strokeStyle =
-        session.environment.weather === "snow"
-          ? "rgba(255,255,255,0.16)"
-          : "rgba(186,230,253,0.12)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 28; i++) {
-        const rx = ((i * 73 + session.minute * 19) % logicalW);
-        const ry = ((i * 41 + Math.round(highlightProgress * 60)) % logicalH);
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(rx - 5, ry + 11);
-        ctx.stroke();
-      }
-    }
-
-    // 2. Crisp pitch lines
-    ctx.strokeStyle = "rgba(241, 245, 249, 0.72)";
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(padX, padY, pitchW, pitchH);
-
-    // Halfway line & center circle
-    ctx.beginPath();
-    ctx.moveTo(px(50), padY);
-    ctx.lineTo(px(50), padY + pitchH);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(px(50), py(50), pitchH * 0.145, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(241, 245, 249, 0.85)";
-    ctx.beginPath();
-    ctx.arc(px(50), py(50), 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Penalty boxes & 6-yard boxes & goals
-    const penW = pitchW * 0.16;
-    const penH = pitchH * 0.56;
-    const sixW = pitchW * 0.055;
-    const sixH = pitchH * 0.26;
-    const goalW = 11;
-    const goalH = pitchH * 0.14;
-
-    // Left (Home)
-    ctx.strokeRect(padX, py(50) - penH / 2, penW, penH);
-    ctx.strokeRect(padX, py(50) - sixH / 2, sixW, sixH);
-    ctx.fillStyle = "rgba(255,255,255,0.08)";
-    ctx.fillRect(padX - goalW, py(50) - goalH / 2, goalW, goalH);
-    ctx.strokeRect(padX - goalW, py(50) - goalH / 2, goalW, goalH);
-    ctx.beginPath();
-    ctx.arc(px(11), py(50), 2.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(px(11), py(50), pitchH * 0.12, -0.66, 0.66);
-    ctx.stroke();
-
-    // Right (Away)
-    ctx.strokeRect(padX + pitchW - penW, py(50) - penH / 2, penW, penH);
-    ctx.strokeRect(padX + pitchW - sixW, py(50) - sixH / 2, sixW, sixH);
-    ctx.fillStyle = "rgba(255,255,255,0.08)";
-    ctx.fillRect(padX + pitchW, py(50) - goalH / 2, goalW, goalH);
-    ctx.strokeRect(padX + pitchW, py(50) - goalH / 2, goalW, goalH);
-    ctx.beginPath();
-    ctx.arc(px(89), py(50), 2.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(px(89), py(50), pitchH * 0.12, Math.PI - 0.66, Math.PI + 0.66);
-    ctx.stroke();
-
-    // Club side watermarks
-    ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
-    ctx.fillStyle = "rgba(255,255,255,0.38)";
-    ctx.textAlign = "left";
-    ctx.fillText(session.home.shortName ?? session.home.clubName.slice(0, 3).toUpperCase(), padX + 8, padY + 14);
-    ctx.textAlign = "right";
-    ctx.fillText(session.away.shortName ?? session.away.clubName.slice(0, 3).toUpperCase(), padX + pitchW - 8, padY + 14);
-
-    // 3. Highlight pass/shot trajectory trail
-    if (currentStep && mode === "live") {
-      ctx.save();
-      ctx.setLineDash(
-        currentStep.action === "shot" || currentStep.action === "header" || currentStep.action === "penalty"
-          ? []
-          : [5, 4],
-      );
-      ctx.strokeStyle =
-        currentStep.action === "goal" || currentStep.action === "shot" || currentStep.action === "penalty"
-          ? "rgba(0, 229, 160, 0.85)"
-          : "rgba(248, 250, 252, 0.55)";
-      ctx.lineWidth = currentStep.action === "shot" || currentStep.action === "goal" ? 2.4 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(px(currentStep.from.x), py(currentStep.from.y));
-      ctx.lineTo(px(targetBall.x), py(targetBall.y));
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 4. Compute & draw 22 players
-    const homePoss = session.possessionSide === "home";
-    const homePlayers = computeTeamPlayerPositions(session.home, "home", targetBall, homePoss, mode);
-    const awayPlayers = computeTeamPlayerPositions(session.away, "away", targetBall, !homePoss, mode);
-
-    const drawTeam = (
-      list: ReturnType<typeof computeTeamPlayerPositions>,
-      team: LiveTeamState,
-      fillHex: string,
-      ringHex: string,
-      gkHex: string,
-    ) => {
-      for (const item of list) {
-        let tx = item.x;
-        let ty = item.y;
-
-        // Pin active highlight actors directly to real engine step coordinates!
-        if (currentStep && mode === "live") {
-          if (item.playerId === activeActorId) {
-            if (currentStep.action === "carry") {
-              tx = targetBall.x;
-              ty = targetBall.y;
-            } else if (currentStep.action === "save") {
-              tx = currentStep.from.x;
-              ty = currentStep.from.y;
-            } else {
-              tx = currentStep.from.x;
-              ty = currentStep.from.y;
-            }
-          } else if (item.playerId === targetActorId) {
-            tx = currentStep.to.x;
-            ty = currentStep.to.y;
-          }
-        }
-
-        const prev = smoothedPlayersRef.current.get(item.playerId) ?? { x: tx, y: ty };
-        const nx = prev.x + (tx - prev.x) * lerpFactor;
-        const ny = prev.y + (ty - prev.y) * lerpFactor;
-        smoothedPlayersRef.current.set(item.playerId, { x: nx, y: ny });
-
-        const cx = px(nx);
-        const cy = py(ny);
-        const r = mode === "lineup" ? 12.5 : 11.5;
-        const isHighlighted = item.playerId === activeActorId || item.playerId === targetActorId;
-        const bodyColor = item.isGk ? gkHex : fillHex;
-
-        // Active actor spotlight ring
-        if (isHighlighted && mode === "live") {
-          ctx.beginPath();
-          ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
-          ctx.strokeStyle = "rgba(0, 229, 160, 0.9)";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-
-        // Subtle drop shadow
-        ctx.beginPath();
-        ctx.arc(cx, cy + 2.2, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-        ctx.fill();
-
-        // Player disc
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fillStyle = bodyColor;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = item.isGk ? "#0B0E14" : ringHex;
-        ctx.stroke();
-
-        // Stamina arc (when fitness < 72%)
-        const fit = team.fitnessByPlayerId[item.playerId] ?? 100;
-        if (mode === "live" && fit < 72) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, r + 2.2, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * fit) / 100);
-          ctx.strokeStyle = fit < 58 ? "#F43F5E" : "#F59E0B";
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-        }
-
-        // Yellow card dot
-        if ((team.yellowCardsByPlayerId[item.playerId] ?? 0) === 1) {
-          ctx.fillStyle = "#FACC15";
-          ctx.fillRect(cx + r - 4, cy - r - 2, 5.5, 7.5);
-        }
-
-        // Jersey number
-        ctx.fillStyle = contrastText(bodyColor);
-        ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(item.num), cx, cy + 0.5);
-
-        // Nameplate for lineup mode or active highlight actors
-        if (mode === "lineup" || isHighlighted) {
-          const p = playersById.get(item.playerId);
-          const label = p ? p.lastName.slice(0, 11) : "";
-          if (label) {
-            ctx.font = "600 9.5px system-ui, -apple-system, sans-serif";
-            const textW = ctx.measureText(label).width;
-            ctx.fillStyle = "rgba(11, 14, 20, 0.82)";
-            ctx.fillRect(cx - textW / 2 - 4, cy + r + 3, textW + 8, 13);
-            ctx.fillStyle = "#F8FAFC";
-            ctx.fillText(label, cx, cy + r + 9.5);
-          }
-        }
-      }
+    const resize = () => {
+      const cssW = canvas.clientWidth;
+      if (cssW === 0) return;
+      // A smaller logical pitch on phones keeps shirts and numbers readable.
+      const w = Math.round(Math.max(430, Math.min(860, cssW * 1.12)));
+      const h = Math.round(w * 0.62);
+      if (view.w === w) return;
+      view = { w, h, padX: 22, padY: 18 };
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      stadium = null;
     };
 
-    drawTeam(homePlayers, session.home, kits.homePrimary, kits.homeSecondary, "#FACC15");
-    drawTeam(awayPlayers, session.away, kits.awayPrimary, kits.awaySecondary, "#38BDF8");
+    const frame = (now: number) => {
+      raf = 0;
+      const { session: s, playersById, highlight: hl, rate = 1, onHighlightEnd, mode: m = "live" } = latest.current;
+      if (view.w === 0) return;
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
 
-    // 5. Ball with soft shadow
-    const prevBall = smoothedBallRef.current;
-    const bx = prevBall.x + (targetBall.x - prevBall.x) * (currentStep ? 0.65 : lerpFactor);
-    const by = prevBall.y + (targetBall.y - prevBall.y) * (currentStep ? 0.65 : lerpFactor);
-    smoothedBallRef.current = { x: bx, y: by };
+      // 1. Which part of the move are we on?
+      if ((hl ?? null) !== playing) {
+        playing = hl ?? null;
+        stepIndex = 0;
+        stepStart = now;
+      }
+      const sequence = playing?.sequence;
+      let step: HighlightStep | null = null;
+      let t = 0;
+      if (sequence && sequence.length > 0) {
+        step = sequence[Math.min(stepIndex, sequence.length - 1)];
+        const duration = Math.max(200, step.durationMs / rate);
+        t = Math.min(1, (now - stepStart) / duration);
+        if (t >= 1) {
+          if (stepIndex + 1 < sequence.length) {
+            stepIndex += 1;
+            stepStart = now;
+            step = sequence[stepIndex];
+            t = 0;
+          } else {
+            playing = null;
+            step = null;
+            // Mark as consumed before React clears the prop.
+            latest.current = { ...latest.current, highlight: null };
+            onHighlightEnd?.();
+          }
+        }
+        if (reduced && step) t = 1;
+      }
 
-    const ballX = px(bx);
-    const ballY = py(by);
+      // 2. Targets
+      const eased = 1 - Math.pow(1 - t, 2.2);
+      const ballTarget = step
+        ? {
+            x: step.from.x + (step.to.x - step.from.x) * eased,
+            y: step.from.y + (step.to.y - step.from.y) * eased,
+          }
+        : m === "lineup"
+          ? { x: 50, y: 50 }
+          : s.ballCoord;
+      const shootout = m === "live" && s.status === "penalties";
+      const inPoss = step?.side ?? s.possessionSide;
+      const home = teamTokens(s.home, "home", ballTarget, inPoss === "home", m, shootout);
+      const away = teamTokens(s.away, "away", ballTarget, inPoss === "away", m, shootout);
+      const all = [...home, ...away];
+      if (step) {
+        for (const token of all) {
+          if (token.playerId === step.playerId) {
+            const at = step.action === "carry" ? ballTarget : step.from;
+            token.x = at.x;
+            token.y = at.y;
+            token.pinned = true;
+          } else if (token.playerId === step.targetPlayerId) {
+            token.x = step.to.x;
+            token.y = step.to.y;
+            token.pinned = true;
+          }
+        }
+      }
+      const { w, h, padX, padY } = view;
+      const pw = w - padX * 2;
+      const ph = h - padY * 2;
+      const r = m === "lineup" ? 11.5 : 11;
+      separate(all, ((r * 2 + 3) / pw) * 100, ((r * 2 + 3) / ph) * 100);
 
-    // Ball loft effect during passes/crosses/shots
-    const loft =
-      currentStep &&
-      (currentStep.action === "cross" || currentStep.action === "corner" || currentStep.action === "shot")
-        ? Math.sin(highlightProgress * Math.PI) * 5
-        : 0;
+      // 3. Glide toward them
+      const ease = (tau: number) => (reduced || m === "lineup" ? 1 : 1 - Math.exp(-dt / tau));
+      let moving = 0;
+      for (const token of all) {
+        const cur = pos.get(token.playerId) ?? { x: token.x, y: token.y };
+        const k = ease(token.pinned ? 90 : 260);
+        const next = { x: cur.x + (token.x - cur.x) * k, y: cur.y + (token.y - cur.y) * k };
+        moving = Math.max(moving, Math.abs(token.x - next.x), Math.abs(token.y - next.y));
+        pos.set(token.playerId, next);
+        token.x = next.x;
+        token.y = next.y;
+      }
+      const kb = step ? ease(40) : ease(180);
+      ball = { x: ball.x + (ballTarget.x - ball.x) * kb, y: ball.y + (ballTarget.y - ball.y) * kb };
+      moving = Math.max(moving, Math.abs(ballTarget.x - ball.x), Math.abs(ballTarget.y - ball.y));
 
-    ctx.beginPath();
-    ctx.arc(ballX, ballY + 2.5, 5.2, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.4)";
-    ctx.fill();
+      const wantZoom = step && !reduced && m === "live" ? 1.42 : 1;
+      const kc = ease(320);
+      cam = {
+        x: cam.x + ((wantZoom > 1 ? ball.x : 50) - cam.x) * kc,
+        y: cam.y + ((wantZoom > 1 ? ball.y : 50) - cam.y) * kc,
+        zoom: cam.zoom + (wantZoom - cam.zoom) * kc,
+      };
+      moving = Math.max(moving, Math.abs(wantZoom - cam.zoom) * 10);
 
-    ctx.beginPath();
-    ctx.arc(ballX, ballY - loft, 5.2 + loft * 0.18, 0, Math.PI * 2);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fill();
-    ctx.strokeStyle = "#0B0E14";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+      // 4. Draw
+      const px = (x: number) => padX + (x / 100) * pw;
+      const py = (y: number) => padY + (y / 100) * ph;
+      stadium ??= paintStadium(s, view, dpr);
+      const viewW = w / cam.zoom;
+      const viewH = h / cam.zoom;
+      const left = Math.max(0, Math.min(w - viewW, px(cam.x) - viewW / 2));
+      const top = Math.max(0, Math.min(h - viewH, py(cam.y) - viewH / 2));
+      ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, -left * dpr * cam.zoom, -top * dpr * cam.zoom);
+      ctx.drawImage(stadium, 0, 0, w, h);
 
-    // Step caption pill inside bottom of pitch during live highlight
-    if (currentStep?.label && mode === "live") {
-      ctx.font = "700 11px ui-monospace, SFMono-Regular, monospace";
-      const tw = ctx.measureText(currentStep.label).width;
-      const boxW = tw + 20;
-      ctx.fillStyle = "rgba(11, 14, 20, 0.88)";
-      ctx.fillRect(logicalW / 2 - boxW / 2, logicalH - 28, boxW, 22);
-      ctx.strokeStyle = "rgba(0, 229, 160, 0.55)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(logicalW / 2 - boxW / 2, logicalH - 28, boxW, 22);
-      ctx.fillStyle = "#F8FAFC";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(currentStep.label, logicalW / 2, logicalH - 17);
-    }
+      const shotLike = step ? SHOT_ACTIONS.has(step.action) : false;
+      if (step) {
+        ctx.save();
+        ctx.setLineDash(shotLike ? [] : [5, 4]);
+        ctx.strokeStyle = shotLike ? "rgba(255,255,255,0.9)" : "rgba(248,250,252,0.55)";
+        ctx.lineWidth = shotLike ? 2.2 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(px(step.from.x), py(step.from.y));
+        ctx.lineTo(px(ball.x), py(ball.y));
+        ctx.stroke();
+        ctx.restore();
+      }
 
-    ctx.restore();
-  }, [
-    session,
-    playersById,
-    kits,
-    targetBall,
-    activeActorId,
-    targetActorId,
-    currentStep,
-    highlightProgress,
-    mode,
-  ]);
+      const kits = resolveKitColors(s.home, s.away);
+      const paint = (tokens: Token[], team: LiveTeamState, body: string, trim: string, gk: string) => {
+        for (const token of tokens) {
+          const cx = px(token.x);
+          const cy = py(token.y);
+          const actor = Boolean(token.pinned);
+          const fill = token.isGk ? gk : body;
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + r * 0.75, r * 0.95, r * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (actor) {
+            ctx.strokeStyle = "rgba(255,255,255,0.95)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = token.isGk ? "#0B0E14" : trim;
+          ctx.stroke();
+
+          const fit = team.fitnessByPlayerId[token.playerId] ?? 100;
+          if (m === "live" && fit < 72) {
+            ctx.strokeStyle = fit < 58 ? "#F43F5E" : "#F59E0B";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r + 2.4, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * fit) / 100);
+            ctx.stroke();
+          }
+          if ((team.yellowCardsByPlayerId[token.playerId] ?? 0) === 1) {
+            ctx.fillStyle = "#FACC15";
+            ctx.fillRect(cx + r - 4, cy - r - 2, 5.5, 7.5);
+          }
+          ctx.fillStyle = contrastText(fill);
+          ctx.font = "800 11.5px ui-sans-serif, system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(token.num), cx, cy + 0.5);
+        }
+      };
+      paint(home, s.home, kits.homePrimary, kits.homeSecondary, GK_HOME);
+      paint(away, s.away, kits.awayPrimary, kits.awaySecondary, GK_AWAY);
+
+      // Names go on last so shirts never cover them.
+      for (const token of all) {
+        if (m !== "lineup" && !token.pinned) continue;
+        const name = playersById.get(token.playerId)?.lastName;
+        if (!name) continue;
+        const label = name.length > 12 ? `${name.slice(0, 11)}…` : name;
+        const cx = px(token.x);
+        const cy = py(token.y) + r + (token.pinned ? 11 : 9);
+        ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = "rgba(11,14,20,0.85)";
+        ctx.fillRect(cx - tw / 2 - 3.5, cy - 6.5, tw + 7, 13);
+        ctx.fillStyle = "#F8FAFC";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, cx, cy + 0.5);
+      }
+
+      // Ball
+      if (m === "live") {
+        const lofted = step && ["cross", "corner", "shot", "free_kick", "clearance"].includes(step.action);
+        const loft = lofted ? Math.sin(t * Math.PI) * 9 : 0;
+        const bx = px(ball.x);
+        const by = py(ball.y);
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 2.5, 4.6, 2.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.strokeStyle = "#0B0E14";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(bx, by - loft, 4.8 + loft * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (step?.action === "goal" || step?.action === "own_goal") {
+          const scoring = step.action === "goal" ? step.side : step.side === "home" ? "away" : "home";
+          ctx.strokeStyle = scoring === "home" ? kits.homePrimary : kits.awayPrimary;
+          ctx.lineWidth = 4 * (1 - t) + 1;
+          for (const delay of [0, 0.25]) {
+            const p = Math.max(0, t - delay);
+            if (p === 0) continue;
+            ctx.globalAlpha = 1 - p;
+            ctx.beginPath();
+            ctx.arc(bx, by, 8 + p * 70, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // Weather and caption stay fixed to the screen, not the pitch.
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const weather = s.environment.weather;
+      if (weather === "rain" || weather === "snow") {
+        const drift = reduced ? 0 : now;
+        ctx.strokeStyle = "rgba(186,230,253,0.22)";
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 42; i++) {
+          const x = (i * 73 + drift * (weather === "rain" ? 0.05 : 0.012)) % w;
+          const y = (i * 41 + drift * (weather === "rain" ? 0.42 : 0.035)) % h;
+          ctx.beginPath();
+          if (weather === "rain") {
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + 2, y + 11);
+            ctx.stroke();
+          } else {
+            ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      if (step?.label) {
+        ctx.font = "700 12px ui-sans-serif, system-ui, sans-serif";
+        const tw = Math.min(w - 40, ctx.measureText(step.label).width);
+        ctx.fillStyle = "rgba(11,14,20,0.9)";
+        ctx.fillRect(w / 2 - tw / 2 - 10, h - 30, tw + 20, 23);
+        ctx.fillStyle = "#F8FAFC";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(step.label, w / 2, h - 18, w - 40);
+      }
+
+      // Sleep when nothing moves: an idle pitch costs nothing.
+      if (playing || moving > 0.08) raf = requestAnimationFrame(frame);
+      else last = 0;
+    };
+
+    wake.current = () => {
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    const observer = new ResizeObserver(() => {
+      resize();
+      wake.current();
+    });
+    observer.observe(canvas);
+    resize();
+    wake.current();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+      wake.current = () => {};
+    };
+  }, []);
 
   return (
-    <div className="relative w-full max-w-full min-w-0 overflow-hidden border border-[var(--border)] bg-[#0D1512]">
+    <div className="relative w-full min-w-0 max-w-full overflow-hidden border border-[var(--border)] bg-[#0D1218]">
       <canvas
         ref={canvasRef}
-        aria-label={`2D football pitch showing ${session.home.clubName} versus ${session.away.clubName}`}
-        className={`block h-auto w-full max-w-full ${compact ? "aspect-[16/10]" : "aspect-[760/470]"}`}
+        role="img"
+        aria-label={
+          mode === "lineup"
+            ? `Line-ups for ${session.home.clubName} and ${session.away.clubName}`
+            : highlight
+              ? `Highlight: ${highlight.text}`
+              : `Live pitch, ${session.home.clubName} against ${session.away.clubName}`
+        }
+        className="block aspect-[100/62] w-full max-w-full"
       />
-
-      {/* Broadcast Event Overlay (Goal / Card / Sub / VAR / Injury) */}
-      {overlayBanner && (
-        <div
-          role="status"
-          aria-live="assertive"
-          className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-3 border-l-4 bg-[#0B0E14]/92 px-3.5 py-2.5 text-white shadow-lg sm:inset-x-6 sm:top-4"
-          style={{
-            borderLeftColor:
-              overlayBanner.kind === "goal"
-                ? overlayBanner.accent ?? "#00E5A0"
-                : overlayBanner.kind === "card"
-                  ? "#F43F5E"
-                  : overlayBanner.kind === "var"
-                    ? "#F59E0B"
-                    : overlayBanner.kind === "injury"
-                      ? "#FB7185"
-                      : "#38BDF8",
-          }}
-        >
-          <div className="min-w-0">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#00E5A0]">
-              {overlayBanner.kind === "goal"
-                ? "GOAL SCORED"
-                : overlayBanner.kind === "card"
-                  ? "DISCIPLINARY"
-                  : overlayBanner.kind === "sub"
-                    ? "SUBSTITUTION"
-                    : overlayBanner.kind === "var"
-                      ? "VAR REVIEW"
-                      : "MEDICAL ALERT"}
-            </p>
-            <p className="truncate text-sm font-extrabold tracking-tight sm:text-base">
-              {overlayBanner.title}
-            </p>
-            <p className="truncate text-xs text-slate-300">{overlayBanner.subtitle}</p>
-          </div>
-        </div>
-      )}
+      {children}
     </div>
   );
 }

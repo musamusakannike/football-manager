@@ -6,6 +6,8 @@ import type { LiveMatchSession, MatchResult } from "../match/types";
 import type { TransferState } from "../transfers/types";
 import type { ClubOperationsState } from "../club/types";
 import type { CompetitionsState } from "../competitions/types";
+import type { SuspensionReason } from "../career/availability";
+import type { CareerPulse, NewsChoice, StoryTarget } from "../career/pulse";
 
 export interface PlayerSeasonStats {
   appearances: number;
@@ -22,6 +24,18 @@ export interface PlayerCareerState {
   morale: number; // 0-100
   sharpness: number; // 0-100
   injuryDays: number;
+  /** Id from INJURY_TYPES while injured. */
+  injuryType?: string;
+  /** Matches still to be missed through suspension. */
+  suspensionMatches: number;
+  suspensionReason?: SuspensionReason;
+  /** Bookings since the last ban; the fifth costs one match. */
+  yellowsTowardBan: number;
+  /** Ratings from the last five appearances, oldest first. */
+  recentRatings: number[];
+  daysSincePlayed: number;
+  /** Days left during which a recent injury is twice as likely to return. */
+  recurrenceRiskDays: number;
   seasonStats: PlayerSeasonStats;
 }
 
@@ -32,6 +46,22 @@ export interface NewsItem {
   headline: string;
   body: string;
   read: boolean;
+  /** What sort of story this is, e.g. "scout" or "contract". Used for cooldowns and choices. */
+  kind?: string;
+  /** "urgent" needs attention, "story" is worth reading, "wire" is background. Default: story. */
+  priority?: "urgent" | "story" | "wire";
+  /** One line stating what changed in the game because of this. */
+  effect?: string;
+  link?: { label: string; target: StoryTarget };
+  playerId?: string;
+  choices?: NewsChoice[];
+  chosenId?: string;
+  /** What happened after the manager answered. */
+  outcome?: string;
+  /** Last day the choice can be answered; after that `defaultChoiceId` applies. */
+  expiresDate?: IsoDate;
+  defaultChoiceId?: string;
+  payload?: Record<string, string | number>;
 }
 
 export interface GameState {
@@ -51,6 +81,8 @@ export interface GameState {
   clubOps: ClubOperationsState;
   competitions: CompetitionsState;
   news: NewsItem[];
+  /** Promises, board reviews, cooldowns: the memory behind week-to-week stories. */
+  pulse: CareerPulse;
   /** Extensible bag for future phases (tutorials, mods). */
   extensions: Record<string, unknown>;
 }

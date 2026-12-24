@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { formatDate } from "@/ui/readings";
 import { ClubCrest, TrophyGraphic } from "./assets/ProceduralAssets";
 import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
 
@@ -20,7 +21,7 @@ export function CupsScreen() {
     <div className="space-y-4">
       {cups.length === 0 ? (
         <Panel className="p-6 text-center text-sm text-[var(--muted)]">
-          No cup competitions scheduled this season.
+          No cups this season.
         </Panel>
       ) : (
         cups.map((cup) => {
@@ -30,7 +31,6 @@ export function CupsScreen() {
           return (
             <Panel key={cup.id} accentColor={cup.kind === "continental" ? "#F59E0B" : "var(--accent)"}>
               <SectionBar
-                eyebrow={cup.kind === "continental" ? "Continental Knockout" : "Domestic Knockout"}
                 title={
                   <span className="flex items-center gap-2">
                     <TrophyGraphic kind={cup.kind} size={28} />
@@ -39,11 +39,11 @@ export function CupsScreen() {
                 }
                 right={
                   champion ? (
-                    <span className="border border-amber-500/50 bg-amber-500/15 px-3 py-1 font-mono text-xs font-bold text-amber-400">
-                      CHAMPION: {champion.name}
+                    <span className="border border-[var(--warning)]/50 bg-[var(--warning)]/15 px-3 py-1 text-xs font-bold text-[var(--warning)]">
+                      Winners: {champion.name}
                     </span>
                   ) : (
-                    <span className="font-mono text-xs text-[var(--muted)]">ROUND {cup.currentRound} ACTIVE</span>
+                    <span className="text-xs text-[var(--muted)]">{cup.ties.find((t) => t.round === cup.currentRound)?.roundName ?? "Under way"}</span>
                   )
                 }
               />
@@ -54,8 +54,8 @@ export function CupsScreen() {
                   const roundName = ties[0]?.roundName ?? `Round ${roundNum}`;
                   return (
                     <div key={roundNum}>
-                      <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
-                        {roundName} · {ties[0]?.date}
+                      <h3 className="text-xs font-semibold text-[var(--muted)]">
+                        {roundName}, {ties[0] ? formatDate(ties[0].date) : ""}
                       </h3>
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
                         {ties.map((tie) => {
@@ -69,7 +69,7 @@ export function CupsScreen() {
                           return (
                             <div
                               key={tie.id}
-                              className={`flex items-center justify-between gap-2 border px-3 py-2.5 text-xs ${
+                              className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border px-3 py-2.5 text-xs ${
                                 involvesUser
                                   ? "border-[var(--accent)] bg-[var(--accent)]/10"
                                   : "border-[var(--border)] bg-[var(--surface-2)]"
@@ -94,10 +94,10 @@ export function CupsScreen() {
                                   {home?.name ?? tie.homeClubId}
                                 </span>
                               </div>
-                              <span className="shrink-0 border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] font-bold">
+                              <span className="shrink-0 border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-bold">
                                 {res
-                                  ? `${res.homeGoals}–${res.awayGoals}${tie.decidedByPenalties ? " (P)" : ""}`
-                                  : "VS"}
+                                  ? `${res.homeGoals}–${res.awayGoals}`
+                                  : "v"}
                               </span>
                               <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right">
                                 <span
@@ -118,6 +118,15 @@ export function CupsScreen() {
                                   />
                                 )}
                               </div>
+                              {(tie.decidedByPenalties || tie.afterExtraTime) && (
+                                <p className="w-full text-center text-[11px] text-[var(--muted)]">
+                                  {tie.decidedByPenalties
+                                    ? `${clubsById.get(tie.winnerClubId ?? "")?.name ?? "Winner"} through${
+                                        tie.penaltyScore ? ` ${Math.max(...tie.penaltyScore)}–${Math.min(...tie.penaltyScore)}` : ""
+                                      } on penalties`
+                                    : "After extra time"}
+                                </p>
+                              )}
                             </div>
                           );
                         })}

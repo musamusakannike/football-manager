@@ -72,6 +72,8 @@ export type MatchEventType =
   | "assistant_note"
   | "added_time"
   | "halftime"
+  | "extra_time"
+  | "shootout_kick"
   | "fulltime";
 
 export type HighlightLevel = "key" | "extended" | "commentary";
@@ -176,6 +178,39 @@ export interface PlayerMatchPerformance {
   xg?: number;
   injured?: boolean;
   injuryDays?: number;
+}
+
+export type OccasionKind =
+  | "derby"
+  | "cup_final"
+  | "cup_tie"
+  | "top_clash"
+  | "six_pointer"
+  | "opening_day";
+
+/** What makes this match different from an ordinary Saturday. */
+export interface MatchOccasion {
+  kind: OccasionKind;
+  label: string;
+  detail: string;
+  /** How strongly the result moves morale and board confidence (1 = normal). */
+  moraleMultiplier: number;
+}
+
+export interface PenaltyKick {
+  side: MatchSide;
+  playerId?: string;
+  keeperId?: string;
+  outcome: "scored" | "saved" | "missed";
+  suddenDeath: boolean;
+}
+
+export interface PenaltyShootout {
+  firstSide: MatchSide;
+  homeScore: number;
+  awayScore: number;
+  kicks: PenaltyKick[];
+  winner?: MatchSide;
 }
 
 export type WeatherCondition = "clear" | "overcast" | "rain" | "windy" | "snow";
@@ -311,6 +346,10 @@ export interface MatchResult {
   environment?: MatchEnvironment;
   pressMoraleDelta?: number;
   pressBoardDelta?: number;
+  /** Knockout ties only: true once extra time was played. */
+  extraTime?: boolean;
+  shootout?: PenaltyShootout;
+  occasion?: MatchOccasion;
 }
 
 export interface LiveTeamState {
@@ -342,6 +381,10 @@ export interface LiveTeamState {
   lastShoutMinute: number | null;
   activeShout: ActiveShoutState | null;
   aiLastCheckMinute: number;
+  /** Match sharpness at kick-off. Missing means fully sharp. */
+  sharpnessByPlayerId?: Record<string, number>;
+  /** Players recently back from injury, who are easier to hurt again. */
+  fragileIds?: string[];
   stats: TeamMatchStats;
 }
 
@@ -352,7 +395,19 @@ export interface LiveMatchSession {
   firstHalfStoppage: number;
   /** Second-half stoppage time (kept under `stoppageMinutes` for v1 compatibility) */
   stoppageMinutes: number;
-  status: "pre_match" | "first_half" | "halftime" | "second_half" | "finished";
+  status:
+    | "pre_match"
+    | "first_half"
+    | "halftime"
+    | "second_half"
+    | "extra_time_break"
+    | "extra_time"
+    | "penalties"
+    | "finished";
+  /** A knockout tie must produce a winner: extra time, then penalties. */
+  knockout?: boolean;
+  shootout?: PenaltyShootout;
+  occasion?: MatchOccasion;
   rngState: number;
   homeGoals: number;
   awayGoals: number;
