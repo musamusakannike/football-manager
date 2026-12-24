@@ -1,17 +1,20 @@
 "use client";
 
 import { useMemo } from "react";
-import { computeLeagueTable, getNextActionSummary } from "@/engine";
+import { computeLeagueTable, getNextActionSummary, isSeasonComplete } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { TermHint } from "./TermHint";
 
 export function HomeScreen() {
   const career = useGameStore((s) => s.career);
   const continueDay = useGameStore((s) => s.continueDay);
+  const rolloverSeasonAction = useGameStore((s) => s.rolloverSeasonAction);
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
+  const setClubSubTab = useGameStore((s) => s.setClubSubTab);
 
   const summary = useMemo(() => (career ? getNextActionSummary(career) : null), [career]);
+  const seasonDone = useMemo(() => (career ? isSeasonComplete(career) : false), [career]);
 
   const userTableRow = useMemo(() => {
     if (!career) return null;
@@ -56,20 +59,24 @@ export function HomeScreen() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-100">
-              {career.currentDate} · {userLeague?.name}
+              {career.currentDate} · {userLeague?.name} · Board {career.competitions.board.confidence}%
             </p>
             <h2 className="mt-1 text-2xl font-bold tracking-tight">
               {userClub?.name}
             </h2>
-            <p className="mt-1 text-sm text-emerald-50/90">{summary.detail}</p>
+            <p className="mt-1 text-sm text-emerald-50/90">
+              {seasonDone
+                ? `Season ${career.season}/${career.season + 1} complete — ready for next season!`
+                : summary.detail}
+            </p>
           </div>
 
           <button
             type="button"
-            onClick={() => continueDay()}
+            onClick={() => (seasonDone ? rolloverSeasonAction() : continueDay())}
             className="w-full shrink-0 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-50 active:scale-[0.98] sm:w-auto"
           >
-            {summary.label} →
+            {seasonDone ? `Start Season ${career.season + 1} →` : `${summary.label} →`}
           </button>
         </div>
       </section>
@@ -189,9 +196,21 @@ export function HomeScreen() {
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-7">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Latest News & Match Reports
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Latest News & Match Reports
+            </h3>
+            <button
+              type="button"
+              onClick={() => {
+                setClubSubTab("board");
+                setActiveTab("club");
+              }}
+              className="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+            >
+              Board & Archive
+            </button>
+          </div>
           <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
             {career.news.slice(0, 6).map((item) => (
               <li key={item.id} className="py-3 first:pt-1 last:pb-0">

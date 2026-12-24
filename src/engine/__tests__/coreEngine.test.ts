@@ -204,7 +204,8 @@ describe("Phase 4: Core Engine (Calendar, League, Match Sim, Career, Saves)", ()
       startDate: "2026-08-01",
     });
 
-    expect(state.fixtures).toHaveLength(12); // 4 clubs double round-robin
+    const leagueFixtures = state.fixtures.filter((f) => f.competitionType === "league");
+    expect(leagueFixtures).toHaveLength(12); // 4 clubs double round-robin
     expect(getNextActionSummary(state).kind).toBe("advance_day");
 
     // Pick Best XI in 4-2-3-1
@@ -269,7 +270,9 @@ describe("Phase 4: Core Engine (Calendar, League, Match Sim, Career, Saves)", ()
     expect(imported.ok).toBe(true);
     if (imported.ok) {
       expect(imported.envelope.metadata.saveName).toBe("First Career");
-      expect(imported.envelope.state.fixtures).toHaveLength(12);
+      expect(
+        imported.envelope.state.fixtures.filter((f) => f.competitionType === "league"),
+      ).toHaveLength(12);
     }
 
     // Rejects future save schema versions

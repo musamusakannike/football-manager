@@ -1,6 +1,7 @@
 import type { GameState } from "../game/types";
 import { createInitialTransferState } from "../transfers/transfers";
 import { createInitialClubOperations } from "../club/operations";
+import { createInitialCompetitionsState } from "../competitions/competitions";
 import {
   CURRENT_SAVE_SCHEMA_VERSION,
   type SaveEnvelope,
@@ -91,6 +92,16 @@ export function importSaveFromJson(jsonText: string): SaveImportResult {
         raw.state.season ?? 2026,
         raw.state.seed ?? 2026,
       ),
+    competitions:
+      raw.state.competitions ??
+      createInitialCompetitionsState({
+        db: raw.state.database,
+        userClubId: raw.state.userClubId,
+        userLeagueId: raw.state.userLeagueId,
+        season: raw.state.season ?? 2026,
+        seasonStartDate: `${raw.state.season ?? 2026}-08-01`,
+        seed: raw.state.seed ?? 2026,
+      }).competitions,
   };
 
   // Future schema migrations (v1 -> v2, etc.) plug in here sequentially

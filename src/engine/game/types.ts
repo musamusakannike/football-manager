@@ -5,6 +5,7 @@ import type { Fixture } from "../league/schedule";
 import type { LiveMatchSession, MatchResult } from "../match/types";
 import type { TransferState } from "../transfers/types";
 import type { ClubOperationsState } from "../club/types";
+import type { CompetitionsState } from "../competitions/types";
 
 export interface PlayerSeasonStats {
   appearances: number;
@@ -48,8 +49,9 @@ export interface GameState {
   liveMatch: LiveMatchSession | null;
   transfers: TransferState;
   clubOps: ClubOperationsState;
+  competitions: CompetitionsState;
   news: NewsItem[];
-  /** Extensible bag for future phases (cups, board, tutorials). */
+  /** Extensible bag for future phases (tutorials, mods). */
   extensions: Record<string, unknown>;
 }
 

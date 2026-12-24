@@ -4,12 +4,14 @@ import { create } from "zustand";
 import {
   BundledSource,
   IndexedDbSaveStorage,
+  acceptJobOffer,
   advanceDay,
   advanceMatchToMinute,
   applyMatchMentality,
   applyMatchSubstitution,
   commitLiveMatchResult,
   createInitialClubOperations,
+  createInitialCompetitionsState,
   createInitialTransferState,
   createNewCareer,
   createSaveEnvelope,
@@ -23,6 +25,7 @@ import {
   releasePlayer,
   renewPlayerContract,
   respondToIncomingOffer,
+  rolloverSeason,
   scoutPlayer,
   setTrainingPlan,
   setUserTactics,
@@ -44,7 +47,8 @@ import {
 
 export type MainTab = "home" | "squad" | "transfers" | "league" | "club";
 export type SquadSubTab = "roster" | "tactics" | "training";
-export type ClubSubTab = "finances" | "staff" | "saves";
+export type LeagueSubTab = "table" | "cups";
+export type ClubSubTab = "finances" | "staff" | "board" | "saves";
 export type ThemeMode = "light" | "dark";
 
 const storage = new IndexedDbSaveStorage();
@@ -60,6 +64,7 @@ interface GameStore {
 
   activeTab: MainTab;
   squadSubTab: SquadSubTab;
+  leagueSubTab: LeagueSubTab;
   clubSubTab: ClubSubTab;
   theme: ThemeMode;
   selectedPlayerId: string | null;
@@ -108,8 +113,12 @@ interface GameStore {
   setTrainingPlanAction: (focus: TrainingFocus, intensity: TrainingIntensity) => void;
   promoteYouthAction: (prospectId: string) => { ok: boolean; message: string };
 
+  rolloverSeasonAction: () => Promise<void>;
+  acceptJobOfferAction: (offerId: string) => { ok: boolean; message: string };
+
   setActiveTab: (tab: MainTab) => void;
   setSquadSubTab: (sub: SquadSubTab) => void;
+  setLeagueSubTab: (sub: LeagueSubTab) => void;
   setClubSubTab: (sub: ClubSubTab) => void;
   setSelectedPlayerId: (playerId: string | null) => void;
   toggleTheme: () => void;
@@ -128,6 +137,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   activeTab: "home",
   squadSubTab: "roster",
+  leagueSubTab: "table",
   clubSubTab: "finances",
   theme: "dark",
   selectedPlayerId: null,
@@ -225,6 +235,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
           envelope.state.season ?? 2026,
           envelope.state.seed ?? 2026,
         ),
+      competitions:
+        envelope.state.competitions ??
+        createInitialCompetitionsState({
+          db: envelope.state.database,
+          userClubId: envelope.state.userClubId,
+          userLeagueId: envelope.state.userLeagueId,
+          season: envelope.state.season ?? 2026,
+          seasonStartDate: `${envelope.state.season ?? 2026}-08-01`,
+          seed: envelope.state.seed ?? 2026,
+        }).competitions,
     };
     set({
       career: hydrated,
@@ -526,8 +546,39 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return { ok: res.ok, message: res.message };
   },
 
+  rolloverSeasonAction: async () => {
+    const career = get().career;
+    if (!career) return;
+    const next = rolloverSeason(career);
+    set({
+      career: next,
+      activeTab: "home",
+      toast: `Welcome to Season ${next.season}/${next.season + 1}!`,
+    });
+
+    const slotId = get().activeSlotId;
+    if (slotId) {
+      const existing = get().saveSlots.find((s) => s.slotId === slotId);
+      const club = next.database.clubs.find((c) => c.id === next.userClubId);
+      const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${next.managerName})`;
+      storage
+        .save(createSaveEnvelope({ slotId, saveName, state: next }))
+        .then(() => get().refreshSaveSlots())
+        .catch(() => {});
+    }
+  },
+
+  acceptJobOfferAction: (offerId) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = acceptJobOffer(career, offerId);
+    set({ career: res.state, activeTab: "home", toast: res.message });
+    return { ok: res.ok, message: res.message };
+  },
+
   setActiveTab: (activeTab) => set({ activeTab }),
   setSquadSubTab: (squadSubTab) => set({ squadSubTab }),
+  setLeagueSubTab: (leagueSubTab) => set({ leagueSubTab }),
   setClubSubTab: (clubSubTab) => set({ clubSubTab }),
   setSelectedPlayerId: (selectedPlayerId) => set({ selectedPlayerId }),
 

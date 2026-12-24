@@ -9,9 +9,11 @@ import { TacticsScreen } from "./TacticsScreen";
 import { TrainingYouthScreen } from "./TrainingYouthScreen";
 import { TransfersScreen } from "./TransfersScreen";
 import { LeagueScreen } from "./LeagueScreen";
+import { CupsScreen } from "./CupsScreen";
 import { ClubScreen } from "./ClubScreen";
 import { FinancesScreen } from "./FinancesScreen";
 import { StaffScreen } from "./StaffScreen";
+import { BoardHistoryScreen } from "./BoardHistoryScreen";
 import { LiveMatchScreen } from "./LiveMatchScreen";
 import { PlayerProfileModal } from "./PlayerProfileModal";
 
@@ -32,6 +34,8 @@ export function AppShell() {
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const squadSubTab = useGameStore((s) => s.squadSubTab);
   const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
+  const leagueSubTab = useGameStore((s) => s.leagueSubTab);
+  const setLeagueSubTab = useGameStore((s) => s.setLeagueSubTab);
   const clubSubTab = useGameStore((s) => s.clubSubTab);
   const setClubSubTab = useGameStore((s) => s.setClubSubTab);
   const theme = useGameStore((s) => s.theme);
@@ -175,7 +179,32 @@ export function AppShell() {
               </div>
             )}
             {activeTab === "transfers" && <TransfersScreen />}
-            {activeTab === "league" && <LeagueScreen />}
+            {activeTab === "league" && (
+              <div className="space-y-4">
+                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+                  {(
+                    [
+                      { id: "table", label: "Standings & Fixtures" },
+                      { id: "cups", label: "Cups" },
+                    ] as const
+                  ).map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setLeagueSubTab(sub.id)}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                        leagueSubTab === sub.id
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
+                </div>
+                {leagueSubTab === "table" ? <LeagueScreen /> : <CupsScreen />}
+              </div>
+            )}
             {activeTab === "club" && (
               <div className="space-y-4">
                 <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
@@ -183,6 +212,7 @@ export function AppShell() {
                     [
                       { id: "finances", label: "Finances & Facilities" },
                       { id: "staff", label: "Staff" },
+                      { id: "board", label: "Board & History" },
                       { id: "saves", label: "Saves & Settings" },
                     ] as const
                   ).map((sub) => (
@@ -202,6 +232,7 @@ export function AppShell() {
                 </div>
                 {clubSubTab === "finances" && <FinancesScreen />}
                 {clubSubTab === "staff" && <StaffScreen />}
+                {clubSubTab === "board" && <BoardHistoryScreen />}
                 {clubSubTab === "saves" && <ClubScreen />}
               </div>
             )}

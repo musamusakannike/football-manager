@@ -16,3 +16,5 @@ export * from "./transfers/types";
 export * from "./transfers/transfers";
 export * from "./club/types";
 export * from "./club/operations";
+export * from "./competitions/types";
+export * from "./competitions/competitions";

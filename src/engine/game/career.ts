@@ -25,6 +25,11 @@ import {
   recordHomeMatchdayIncome,
   runDailyClubOperations,
 } from "../club/operations";
+import {
+  createInitialCompetitionsState,
+  progressCupsAfterResults,
+  updateBoardAfterUserMatch,
+} from "../competitions/competitions";
 import type {
   GameState,
   NewsItem,
@@ -121,6 +126,16 @@ export function createNewCareer(params: {
     }
   }
 
+  const { competitions, cupFixtures } = createInitialCompetitionsState({
+    db: dbFile,
+    userClubId: userClub.id,
+    userLeagueId: userClub.leagueId,
+    season,
+    seasonStartDate: startDate,
+    seed,
+  });
+
+  fixtures.push(...cupFixtures);
   fixtures.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
 
   const welcomeNews: NewsItem = {
@@ -147,6 +162,7 @@ export function createNewCareer(params: {
     liveMatch: null,
     transfers: createInitialTransferState(dbFile),
     clubOps: createInitialClubOperations(dbFile, userClub.id, season, seed),
+    competitions,
     news: [welcomeNews],
     extensions: {},
   };
@@ -309,9 +325,13 @@ export function commitLiveMatchResult(state: GameState): GameState {
     news: [matchNews, ...state.news].slice(0, 100),
   };
 
-  return result.homeClubId === state.userClubId
-    ? recordHomeMatchdayIncome(committed, state.liveMatch.away.clubName)
-    : committed;
+  let next =
+    result.homeClubId === state.userClubId
+      ? recordHomeMatchdayIncome(committed, state.liveMatch.away.clubName)
+      : committed;
+  next = updateBoardAfterUserMatch(next, result);
+  next = progressCupsAfterResults(next);
+  return next;
 }
 
 /**
@@ -429,7 +449,8 @@ export function advanceDay(
     news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
   };
 
+  const withCups = progressCupsAfterResults(advancedState);
   return !unplayedToday
-    ? runDailyClubOperations(runDailyAiTransferActivity(advancedState))
-    : advancedState;
+    ? runDailyClubOperations(runDailyAiTransferActivity(withCups))
+    : withCups;
 }
