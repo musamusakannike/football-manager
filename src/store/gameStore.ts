@@ -1,0 +1,388 @@
+"use client";
+
+import { create } from "zustand";
+import {
+  BundledSource,
+  IndexedDbSaveStorage,
+  advanceDay,
+  advanceMatchToMinute,
+  applyMatchMentality,
+  applyMatchSubstitution,
+  commitLiveMatchResult,
+  createNewCareer,
+  createSaveEnvelope,
+  exportSaveToJson,
+  importSaveFromJson,
+  loadDatabases,
+  pickBestUserXI,
+  setUserTactics,
+  stepMatchMinute,
+  type FormationId,
+  type GameDatabase,
+  type GameState,
+  type Mentality,
+  type SaveSlotMetadata,
+} from "@/engine";
+
+export type MainTab = "home" | "squad" | "tactics" | "league" | "club";
+export type ThemeMode = "light" | "dark";
+
+const storage = new IndexedDbSaveStorage();
+
+interface GameStore {
+  baseDatabase: GameDatabase | null;
+  isLoadingDb: boolean;
+  dbError: string | null;
+
+  career: GameState | null;
+  activeSlotId: string | null;
+  saveSlots: SaveSlotMetadata[];
+
+  activeTab: MainTab;
+  theme: ThemeMode;
+  selectedPlayerId: string | null;
+  toast: string | null;
+
+  initApp: () => Promise<void>;
+  refreshSaveSlots: () => Promise<void>;
+  startNewCareer: (managerName: string, clubId: string) => Promise<void>;
+  saveCareer: (slotId: string, saveName: string) => Promise<void>;
+  loadCareer: (slotId: string) => Promise<void>;
+  deleteCareer: (slotId: string) => Promise<void>;
+  exportActiveCareerJson: () => string | null;
+  importCareerJson: (jsonText: string) => Promise<{ ok: boolean; error?: string }>;
+  exitToMenu: () => void;
+
+  continueDay: () => Promise<void>;
+  stepMatch: (minutes: number) => void;
+  simMatchToEnd: () => void;
+  setLiveMentality: (mentality: Mentality) => void;
+  makeLiveSubstitution: (outPlayerId: string, inPlayerId: string) => { ok: boolean; reason?: string };
+  finishLiveMatch: () => Promise<void>;
+
+  setFormation: (formation: FormationId) => void;
+  setMentality: (mentality: Mentality) => void;
+  pickBestXI: () => void;
+  swapSquadPlayers: (playerAId: string, playerBId: string) => void;
+
+  setActiveTab: (tab: MainTab) => void;
+  setSelectedPlayerId: (playerId: string | null) => void;
+  toggleTheme: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  setToast: (msg: string | null) => void;
+}
+
+export const useGameStore = create<GameStore>((set, get) => ({
+  baseDatabase: null,
+  isLoadingDb: false,
+  dbError: null,
+
+  career: null,
+  activeSlotId: null,
+  saveSlots: [],
+
+  activeTab: "home",
+  theme: "dark",
+  selectedPlayerId: null,
+  toast: null,
+
+  initApp: async () => {
+    if (get().baseDatabase || get().isLoadingDb) return;
+    set({ isLoadingDb: true, dbError: null });
+
+    try {
+      const savedTheme =
+        typeof window !== "undefined"
+          ? (window.localStorage.getItem("fm-theme") as ThemeMode | null)
+          : null;
+      if (savedTheme === "light" || savedTheme === "dark") {
+        set({ theme: savedTheme });
+      }
+
+      const [db, slots] = await Promise.all([
+        loadDatabases([new BundledSource()]),
+        storage.listSlots().catch(() => [] as SaveSlotMetadata[]),
+      ]);
+      set({ baseDatabase: db, saveSlots: slots, isLoadingDb: false });
+    } catch (err) {
+      set({
+        dbError: err instanceof Error ? err.message : "Failed to load game database.",
+        isLoadingDb: false,
+      });
+    }
+  },
+
+  refreshSaveSlots: async () => {
+    try {
+      const slots = await storage.listSlots();
+      set({ saveSlots: slots });
+    } catch {
+      // Ignore storage errors when unavailable
+    }
+  },
+
+  startNewCareer: async (managerName, clubId) => {
+    const db = get().baseDatabase;
+    if (!db) return;
+
+    const career = createNewCareer({
+      database: db,
+      managerName,
+      userClubId: clubId,
+      seed: `${managerName}-${clubId}-${Date.now()}`,
+    });
+
+    const slotId = `career_${Date.now()}`;
+    const club = career.database.clubs.find((c) => c.id === clubId);
+    const saveName = `${club?.name ?? "Career"} (${managerName.trim() || "Manager"})`;
+
+    set({
+      career,
+      activeSlotId: slotId,
+      activeTab: "home",
+      selectedPlayerId: null,
+      toast: `Welcome to ${club?.name ?? "your new club"}!`,
+    });
+
+    try {
+      await storage.save(createSaveEnvelope({ slotId, saveName, state: career }));
+      await get().refreshSaveSlots();
+    } catch {
+      // Non-fatal if IndexedDB is restricted
+    }
+  },
+
+  saveCareer: async (slotId, saveName) => {
+    const career = get().career;
+    if (!career) return;
+    const envelope = createSaveEnvelope({ slotId, saveName, state: career });
+    await storage.save(envelope);
+    await get().refreshSaveSlots();
+    set({ activeSlotId: slotId, toast: `Saved "${envelope.metadata.saveName}".` });
+  },
+
+  loadCareer: async (slotId) => {
+    const envelope = await storage.load(slotId);
+    if (!envelope) {
+      set({ toast: "Save slot could not be found." });
+      return;
+    }
+    set({
+      career: envelope.state,
+      activeSlotId: slotId,
+      activeTab: "home",
+      selectedPlayerId: null,
+      toast: `Loaded "${envelope.metadata.saveName}".`,
+    });
+  },
+
+  deleteCareer: async (slotId) => {
+    await storage.delete(slotId);
+    await get().refreshSaveSlots();
+    set((s) => ({
+      activeSlotId: s.activeSlotId === slotId ? null : s.activeSlotId,
+      toast: "Save slot deleted.",
+    }));
+  },
+
+  exportActiveCareerJson: () => {
+    const { career, activeSlotId } = get();
+    if (!career) return null;
+    const club = career.database.clubs.find((c) => c.id === career.userClubId);
+    const envelope = createSaveEnvelope({
+      slotId: activeSlotId ?? `export_${Date.now()}`,
+      saveName: `${club?.name ?? "Career"} — ${career.currentDate}`,
+      state: career,
+    });
+    return exportSaveToJson(envelope);
+  },
+
+  importCareerJson: async (jsonText) => {
+    const res = importSaveFromJson(jsonText);
+    if (!res.ok) return { ok: false, error: res.error };
+
+    const slotId = `import_${Date.now()}`;
+    const envelope = createSaveEnvelope({
+      slotId,
+      saveName: res.envelope.metadata.saveName,
+      state: res.envelope.state,
+    });
+    try {
+      await storage.save(envelope);
+      await get().refreshSaveSlots();
+    } catch {
+      // Continue in memory even if IndexedDB unavailable
+    }
+
+    set({
+      career: envelope.state,
+      activeSlotId: slotId,
+      activeTab: "home",
+      selectedPlayerId: null,
+      toast: `Imported "${envelope.metadata.saveName}".`,
+    });
+    return { ok: true };
+  },
+
+  exitToMenu: () => {
+    set({ career: null, activeSlotId: null, selectedPlayerId: null, activeTab: "home" });
+  },
+
+  continueDay: async () => {
+    const career = get().career;
+    if (!career) return;
+    const next = advanceDay(career);
+    set({ career: next });
+
+    // Autosave quietly if activeSlotId exists
+    const slotId = get().activeSlotId;
+    if (slotId && !next.liveMatch) {
+      const existing = get().saveSlots.find((s) => s.slotId === slotId);
+      const club = next.database.clubs.find((c) => c.id === next.userClubId);
+      const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${next.managerName})`;
+      storage
+        .save(createSaveEnvelope({ slotId, saveName, state: next }))
+        .then(() => get().refreshSaveSlots())
+        .catch(() => {});
+    }
+  },
+
+  stepMatch: (minutes) => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const target = career.liveMatch.minute + minutes;
+    const nextLive =
+      minutes === 1
+        ? stepMatchMinute(career.liveMatch, playersById)
+        : advanceMatchToMinute(career.liveMatch, target, playersById);
+    set({ career: { ...career, liveMatch: nextLive } });
+  },
+
+  simMatchToEnd: () => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    let session = career.liveMatch;
+    while (session.status !== "finished") {
+      session = stepMatchMinute(session, playersById);
+    }
+    set({ career: { ...career, liveMatch: session } });
+  },
+
+  setLiveMentality: (mentality) => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const side = career.liveMatch.home.clubId === career.userClubId ? "home" : "away";
+    const nextLive = applyMatchMentality(career.liveMatch, side, mentality);
+    set({ career: { ...career, liveMatch: nextLive } });
+  },
+
+  makeLiveSubstitution: (outPlayerId, inPlayerId) => {
+    const career = get().career;
+    if (!career?.liveMatch) return { ok: false, reason: "No live match in progress." };
+    const side = career.liveMatch.home.clubId === career.userClubId ? "home" : "away";
+    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const res = applyMatchSubstitution(career.liveMatch, side, outPlayerId, inPlayerId, playersById);
+    if (!res.ok) return res;
+    set({ career: { ...career, liveMatch: res.session } });
+    return { ok: true };
+  },
+
+  finishLiveMatch: async () => {
+    const career = get().career;
+    if (!career?.liveMatch || career.liveMatch.status !== "finished") return;
+    const next = commitLiveMatchResult(career);
+    set({ career: next, activeTab: "home" });
+
+    const slotId = get().activeSlotId;
+    if (slotId) {
+      const existing = get().saveSlots.find((s) => s.slotId === slotId);
+      const club = next.database.clubs.find((c) => c.id === next.userClubId);
+      const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${next.managerName})`;
+      storage
+        .save(createSaveEnvelope({ slotId, saveName, state: next }))
+        .then(() => get().refreshSaveSlots())
+        .catch(() => {});
+    }
+  },
+
+  setFormation: (formation) => {
+    const career = get().career;
+    if (!career) return;
+    const current = career.tacticsByClubId[career.userClubId];
+    if (!current) return;
+    set({ career: setUserTactics(career, { ...current, formation }) });
+  },
+
+  setMentality: (mentality) => {
+    const career = get().career;
+    if (!career) return;
+    const current = career.tacticsByClubId[career.userClubId];
+    if (!current) return;
+    set({ career: setUserTactics(career, { ...current, mentality }) });
+  },
+
+  pickBestXI: () => {
+    const career = get().career;
+    if (!career) return;
+    set({ career: pickBestUserXI(career), toast: "Picked your strongest available XI." });
+  },
+
+  swapSquadPlayers: (playerAId, playerBId) => {
+    const career = get().career;
+    if (!career || playerAId === playerBId) return;
+    const current = career.tacticsByClubId[career.userClubId];
+    if (!current) return;
+
+    const lineup = [...current.lineup];
+    const bench = [...current.bench];
+
+    const aLineIdx = lineup.indexOf(playerAId);
+    const bLineIdx = lineup.indexOf(playerBId);
+    const aBenchIdx = bench.indexOf(playerAId);
+    const bBenchIdx = bench.indexOf(playerBId);
+
+    if (aLineIdx !== -1 && bLineIdx !== -1) {
+      [lineup[aLineIdx], lineup[bLineIdx]] = [lineup[bLineIdx], lineup[aLineIdx]];
+    } else if (aLineIdx !== -1 && bBenchIdx !== -1) {
+      lineup[aLineIdx] = playerBId;
+      bench[bBenchIdx] = playerAId;
+    } else if (bLineIdx !== -1 && aBenchIdx !== -1) {
+      lineup[bLineIdx] = playerAId;
+      bench[aBenchIdx] = playerBId;
+    } else if (aLineIdx !== -1 && bBenchIdx === -1) {
+      lineup[aLineIdx] = playerBId;
+    } else if (bLineIdx !== -1 && aBenchIdx === -1) {
+      lineup[bLineIdx] = playerAId;
+    } else if (aBenchIdx !== -1 && bBenchIdx !== -1) {
+      [bench[aBenchIdx], bench[bBenchIdx]] = [bench[bBenchIdx], bench[aBenchIdx]];
+    } else if (aBenchIdx !== -1) {
+      bench[aBenchIdx] = playerBId;
+    } else if (bBenchIdx !== -1) {
+      bench[bBenchIdx] = playerAId;
+    }
+
+    set({ career: setUserTactics(career, { ...current, lineup, bench }) });
+  },
+
+  setActiveTab: (activeTab) => set({ activeTab }),
+  setSelectedPlayerId: (selectedPlayerId) => set({ selectedPlayerId }),
+
+  toggleTheme: () => {
+    const next: ThemeMode = get().theme === "dark" ? "light" : "dark";
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("fm-theme", next);
+    }
+    set({ theme: next });
+  },
+
+  setTheme: (theme) => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("fm-theme", theme);
+    }
+    set({ theme });
+  },
+
+  setToast: (toast) => set({ toast }),
+}));
