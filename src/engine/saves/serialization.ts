@@ -1,5 +1,6 @@
 import type { GameState } from "../game/types";
 import { createInitialTransferState } from "../transfers/transfers";
+import { createInitialClubOperations } from "../club/operations";
 import {
   CURRENT_SAVE_SCHEMA_VERSION,
   type SaveEnvelope,
@@ -82,6 +83,14 @@ export function importSaveFromJson(jsonText: string): SaveImportResult {
   const hydratedState: GameState = {
     ...raw.state,
     transfers: raw.state.transfers ?? createInitialTransferState(raw.state.database),
+    clubOps:
+      raw.state.clubOps ??
+      createInitialClubOperations(
+        raw.state.database,
+        raw.state.userClubId,
+        raw.state.season ?? 2026,
+        raw.state.seed ?? 2026,
+      ),
   };
 
   // Future schema migrations (v1 -> v2, etc.) plug in here sequentially

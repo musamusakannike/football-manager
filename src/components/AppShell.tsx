@@ -6,9 +6,12 @@ import { StartScreen } from "./StartScreen";
 import { HomeScreen } from "./HomeScreen";
 import { SquadScreen } from "./SquadScreen";
 import { TacticsScreen } from "./TacticsScreen";
+import { TrainingYouthScreen } from "./TrainingYouthScreen";
 import { TransfersScreen } from "./TransfersScreen";
 import { LeagueScreen } from "./LeagueScreen";
 import { ClubScreen } from "./ClubScreen";
+import { FinancesScreen } from "./FinancesScreen";
+import { StaffScreen } from "./StaffScreen";
 import { LiveMatchScreen } from "./LiveMatchScreen";
 import { PlayerProfileModal } from "./PlayerProfileModal";
 
@@ -29,6 +32,8 @@ export function AppShell() {
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const squadSubTab = useGameStore((s) => s.squadSubTab);
   const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
+  const clubSubTab = useGameStore((s) => s.clubSubTab);
+  const setClubSubTab = useGameStore((s) => s.setClubSubTab);
   const theme = useGameStore((s) => s.theme);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
   const toast = useGameStore((s) => s.toast);
@@ -142,36 +147,64 @@ export function AppShell() {
             {activeTab === "home" && <HomeScreen />}
             {activeTab === "squad" && (
               <div className="space-y-4">
-                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
-                  <button
-                    type="button"
-                    onClick={() => setSquadSubTab("roster")}
-                    className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
-                      squadSubTab === "roster"
-                        ? "bg-emerald-600 text-white"
-                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                    }`}
-                  >
-                    Squad Roster
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSquadSubTab("tactics")}
-                    className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
-                      squadSubTab === "tactics"
-                        ? "bg-emerald-600 text-white"
-                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                    }`}
-                  >
-                    Tactics & Lineup
-                  </button>
+                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+                  {(
+                    [
+                      { id: "roster", label: "Squad Roster" },
+                      { id: "tactics", label: "Tactics & Lineup" },
+                      { id: "training", label: "Training & Youth" },
+                    ] as const
+                  ).map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setSquadSubTab(sub.id)}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                        squadSubTab === sub.id
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
                 </div>
-                {squadSubTab === "roster" ? <SquadScreen /> : <TacticsScreen />}
+                {squadSubTab === "roster" && <SquadScreen />}
+                {squadSubTab === "tactics" && <TacticsScreen />}
+                {squadSubTab === "training" && <TrainingYouthScreen />}
               </div>
             )}
             {activeTab === "transfers" && <TransfersScreen />}
             {activeTab === "league" && <LeagueScreen />}
-            {activeTab === "club" && <ClubScreen />}
+            {activeTab === "club" && (
+              <div className="space-y-4">
+                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+                  {(
+                    [
+                      { id: "finances", label: "Finances & Facilities" },
+                      { id: "staff", label: "Staff" },
+                      { id: "saves", label: "Saves & Settings" },
+                    ] as const
+                  ).map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setClubSubTab(sub.id)}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                        clubSubTab === sub.id
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
+                </div>
+                {clubSubTab === "finances" && <FinancesScreen />}
+                {clubSubTab === "staff" && <StaffScreen />}
+                {clubSubTab === "saves" && <ClubScreen />}
+              </div>
+            )}
           </>
         )}
       </main>

@@ -20,6 +20,11 @@ import {
   createInitialTransferState,
   runDailyAiTransferActivity,
 } from "../transfers/transfers";
+import {
+  createInitialClubOperations,
+  recordHomeMatchdayIncome,
+  runDailyClubOperations,
+} from "../club/operations";
 import type {
   GameState,
   NewsItem,
@@ -141,6 +146,7 @@ export function createNewCareer(params: {
     resultsByFixtureId: {},
     liveMatch: null,
     transfers: createInitialTransferState(dbFile),
+    clubOps: createInitialClubOperations(dbFile, userClub.id, season, seed),
     news: [welcomeNews],
     extensions: {},
   };
@@ -291,7 +297,7 @@ export function commitLiveMatchResult(state: GameState): GameState {
     read: false,
   };
 
-  return {
+  const committed: GameState = {
     ...state,
     fixtures,
     resultsByFixtureId: {
@@ -302,6 +308,10 @@ export function commitLiveMatchResult(state: GameState): GameState {
     liveMatch: null,
     news: [matchNews, ...state.news].slice(0, 100),
   };
+
+  return result.homeClubId === state.userClubId
+    ? recordHomeMatchdayIncome(committed, state.liveMatch.away.clubName)
+    : committed;
 }
 
 /**
@@ -419,5 +429,7 @@ export function advanceDay(
     news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
   };
 
-  return !unplayedToday ? runDailyAiTransferActivity(advancedState) : advancedState;
+  return !unplayedToday
+    ? runDailyClubOperations(runDailyAiTransferActivity(advancedState))
+    : advancedState;
 }
