@@ -1,5 +1,6 @@
 "use client";
 
+import { chartColor } from "@/ui/color";
 import { useMemo, useState } from "react";
 import {
   describeLayoff,
@@ -12,7 +13,7 @@ import {
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { PlayerAvatar } from "../assets/ProceduralAssets";
-import { Panel, SectionBar } from "../ui/BroadcastPrimitives";
+import { Choice, More, Panel, SegmentedTabs } from "../ui/BroadcastPrimitives";
 import { Button } from "../ui/Buttons";
 import { MatchTeams } from "./MatchTeams";
 import { MomentumGraph } from "./MomentumGraph";
@@ -41,10 +42,10 @@ export function FullTimeView({
   const answerLivePress = useGameStore((s) => s.answerLivePress);
   const finishLiveMatch = useGameStore((s) => s.finishLiveMatch);
   const [side, setSide] = useState<MatchSide>(userSide);
-  const [showStats, setShowStats] = useState(false);
+  const [tab, setTab] = useState<"story" | "press" | "ratings" | "numbers">("story");
   const result = useMemo(() => finalizeLiveMatch(session), [session]);
 
-  const homeColor = session.home.colors?.primary ?? "#00E5A0";
+  const homeColor = session.home.colors?.primary ?? "#17201b";
   const awayColor = session.away.colors?.primary ?? "#38BDF8";
   const winner = getResultWinnerSide(result);
   const outcome = winner === null ? "draw" : winner === userSide ? "win" : "loss";
@@ -87,11 +88,11 @@ export function FullTimeView({
   ];
 
   return (
-    <div className="space-y-4">
-      <Panel accentColor={session[userSide].colors?.primary} className="celebrate-in">
+    <div className="mx-auto max-w-3xl space-y-4">
+      <Panel className="celebrate-in">
         <div className="p-4 sm:p-6">
           <p
-            className={`text-center text-lg font-black tracking-tight sm:text-2xl ${outcome === "win" ? "text-[var(--accent)]" : outcome === "loss" ? "text-[var(--danger)]" : ""}`}
+            className={`text-center text-lg font-bold sm:text-xl ${outcome === "win" ? "text-[var(--good)]" : outcome === "loss" ? "text-[var(--danger)]" : ""}`}
           >
             {outcome === "win"
               ? result.shootout
@@ -105,7 +106,7 @@ export function FullTimeView({
           </p>
           <div className="mt-4">
             <MatchTeams session={session} userSide={userSide}>
-              <p className="whitespace-nowrap text-4xl font-black tabular-nums tracking-tight sm:text-6xl">
+              <p className="display whitespace-nowrap text-4xl tabular-nums sm:text-6xl">
                 {session.homeGoals}–{session.awayGoals}
               </p>
               <p className="mt-1 text-xs text-[var(--muted)]">
@@ -123,22 +124,12 @@ export function FullTimeView({
               {scorers("away")}
             </div>
           )}
-          {incidents.length > 0 && (
-            <ul className="mx-auto mt-4 max-w-xl space-y-1 border-t border-[var(--border)] pt-3 text-[13px] leading-relaxed">
-              {incidents.map((e) => (
-                <li key={e.id}>
-                  <strong className="mr-1.5 tabular-nums">{e.minute}&apos;</strong>
-                  <span className="text-[var(--muted)]">{e.text}</span>
-                </li>
-              ))}
-            </ul>
-          )}
           <div className="mt-5 flex flex-col items-center gap-2">
-            <Button kind="primary" onClick={() => finishLiveMatch()} className="min-h-[52px] w-full text-sm sm:w-72">
-              Finish and go to the Hub
+            <Button kind="primary" onClick={() => finishLiveMatch()} className="min-h-[56px] w-full text-base sm:w-72">
+              Done
             </Button>
             {session.pressQuestions.length > 0 && answered < session.pressQuestions.length && (
-              <p className="text-xs text-[var(--muted)]">Reporters are waiting below. You can also walk past them.</p>
+              <p className="text-xs text-[var(--muted)]">Reporters are waiting, but you can walk past them.</p>
             )}
           </div>
         </div>
@@ -146,22 +137,59 @@ export function FullTimeView({
 
       {result.shootout && <ShootoutBoard session={session} shootout={result.shootout} />}
 
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-12">
-        <div className="min-w-0 space-y-4 lg:col-span-7">
-          {session.pressQuestions.length > 0 && (
-            <Panel>
-              <SectionBar
-                title="Press conference"
-                subtitle={
-                  answered > 0
-                    ? `Your answers so far: ${pressEffect(session.pressMoraleDelta, session.pressBoardDelta)}`
-                    : "Optional. Players and board both read what you say."
-                }
-              />
-              <div className="divide-y divide-[var(--border)]">
+      <Panel className="px-4 pb-5 pt-1 sm:px-5">
+        <SegmentedTabs
+          ariaLabel="Match report"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "story", label: "Report" },
+            ...(session.pressQuestions.length > 0
+              ? [{ id: "press" as const, label: "Press", count: session.pressQuestions.length - answered }]
+              : []),
+            { id: "ratings", label: "Ratings" },
+            { id: "numbers", label: "Numbers" },
+          ]}
+        />
+        <div className="pt-4">
+          {tab === "story" && (
+            <>
+              {potm && potmPerf && (
+                <div className="flex items-center gap-4">
+                  <PlayerAvatar playerId={potm.id} primary={potmTeam.colors?.primary} secondary={potmTeam.colors?.secondary} size={64} />
+                  <div className="min-w-0">
+                    <p className="text-sm text-[var(--muted)]">Player of the match</p>
+                    <p className="text-lg font-bold leading-tight">{playerName(potm)}</p>
+                    <p className="text-sm text-[var(--muted)]">
+                      {potmTeam.clubName}, rated {potmPerf.rating.toFixed(1)}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {incidents.length > 0 && (
+                <ul className="mt-5 max-w-prose space-y-2 border-t border-[var(--border)] pt-4 text-sm leading-relaxed">
+                  {incidents.map((e) => (
+                    <li key={e.id}>
+                      <strong className="mr-1.5 tabular-nums">{e.minute}&apos;</strong>
+                      <span className="text-[var(--muted)]">{e.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {tab === "press" && (
+            <>
+              <p className="mb-4 text-sm text-[var(--muted)]">
+                {answered > 0
+                  ? `Your answers so far: ${pressEffect(session.pressMoraleDelta, session.pressBoardDelta)}.`
+                  : "Optional. Your players and the board both read what you say."}
+              </p>
+              <div>
                 {session.pressQuestions.map((q) => (
-                  <fieldset key={q.id} className="p-4">
-                    <legend className="float-left mb-2 w-full text-[13px] font-bold leading-snug">{q.question}</legend>
+                  <fieldset key={q.id} className="pb-5">
+                    <legend className="float-left mb-2 w-full text-sm font-semibold leading-snug">{q.question}</legend>
                     <div className="clear-both grid gap-1.5">
                       {q.options.map((opt) => {
                         const picked = q.selectedTone === opt.tone;
@@ -171,14 +199,14 @@ export function FullTimeView({
                             type="button"
                             aria-pressed={picked}
                             onClick={() => answerLivePress(q.id, opt.tone)}
-                            className={`flex min-h-[48px] w-full flex-wrap items-center justify-between gap-x-3 border px-3 py-2 text-left text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                            className={`flex min-h-[48px] w-full flex-wrap items-center justify-between gap-x-3 px-3 py-2 text-left text-sm ${
                               picked
-                                ? "border-[var(--accent)] bg-[var(--accent)]/12 font-bold"
-                                : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)]"
+                                ? "bg-[var(--accent)] text-[var(--accent-contrast)] font-semibold"
+                                : "bg-[var(--surface-2)] hover:bg-[var(--surface-hover)]"
                             }`}
                           >
                             <span className="min-w-0 flex-1 basis-48 leading-snug">{opt.label}</span>
-                            <span className="shrink-0 text-xs text-[var(--muted)]">
+                            <span className={`shrink-0 text-xs ${picked ? "" : "text-[var(--muted)]"}`}>
                               {pressEffect(opt.moraleDelta, opt.boardDelta)}
                             </span>
                           </button>
@@ -188,30 +216,19 @@ export function FullTimeView({
                   </fieldset>
                 ))}
               </div>
-            </Panel>
+            </>
           )}
 
-          <Panel>
-            <SectionBar
-              title="Player ratings"
-              subtitle="6 is an ordinary day, 8 is excellent."
-              right={
-                <div className="flex border border-[var(--border)]">
-                  {(["home", "away"] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={side === s}
-                      onClick={() => setSide(s)}
-                      className={`min-h-[44px] px-3 text-xs font-bold ${side === s ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--surface-2)] text-[var(--muted)]"}`}
-                    >
-                      {session[s].shortName ?? session[s].clubName}
-                    </button>
-                  ))}
-                </div>
-              }
-            />
-            <ul className="divide-y divide-[var(--border)]">
+          {tab === "ratings" && (
+            <>
+              <Choice
+                label="Which team"
+                value={side}
+                onChange={setSide}
+                options={(["home", "away"] as const).map((id) => ({ id, label: session[id].clubName }))}
+              />
+              <p className="mt-3 text-sm text-[var(--muted)]">6 is an ordinary day, 8 is excellent.</p>
+              <ul className="mt-1 divide-y divide-[var(--border)]">
               {ratings.map((perf) => {
                 const p = playersById.get(perf.playerId);
                 const notes = [
@@ -223,54 +240,29 @@ export function FullTimeView({
                   perf.injuryDays ? `injured, out ${describeLayoff(perf.injuryDays)}` : null,
                 ].filter(Boolean);
                 return (
-                  <li key={perf.playerId} className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2">
+                  <li key={perf.playerId} className="flex min-h-[46px] items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-semibold">
+                      <span className="block truncate text-sm font-semibold">
                         {playerName(p)}{" "}
-                        <span className="text-[11px] font-normal text-[var(--muted)]">{p?.positions.primary}</span>
+                        <span className="text-[12px] font-normal text-[var(--muted)]">{p?.positions.primary}</span>
                       </span>
-                      <span className="block text-[11px] text-[var(--muted)]">{notes.join(", ")}</span>
+                      <span className="block text-[12px] text-[var(--muted)]">{notes.join(", ")}</span>
                     </span>
                     <span
-                      className={`shrink-0 text-base font-black tabular-nums ${perf.rating >= 7.4 ? "text-[var(--accent)]" : perf.rating < 6 ? "text-[var(--danger)]" : ""}`}
+                      className={`shrink-0 text-base font-bold tabular-nums ${perf.rating >= 7.4 ? "text-[var(--good)]" : perf.rating < 6 ? "text-[var(--danger)]" : ""}`}
                     >
                       {perf.rating.toFixed(1)}
                     </span>
                   </li>
                 );
               })}
-            </ul>
-          </Panel>
-        </div>
-
-        <div className="min-w-0 space-y-4 lg:col-span-5">
-          {potm && potmPerf && (
-            <Panel accentColor={potmTeam.colors?.primary} className="flex items-center gap-4 p-4">
-              <PlayerAvatar
-                playerId={potm.id}
-                primary={potmTeam.colors?.primary}
-                secondary={potmTeam.colors?.secondary}
-                size={64}
-              />
-              <div className="min-w-0">
-                <p className="text-xs text-[var(--muted)]">Player of the match</p>
-                <p className="truncate text-lg font-black tracking-tight">{playerName(potm)}</p>
-                <p className="text-xs text-[var(--muted)]">
-                  {potmTeam.clubName}, rated {potmPerf.rating.toFixed(1)}
-                </p>
-              </div>
-            </Panel>
+              </ul>
+            </>
           )}
-          <Panel>
-            <SectionBar
-              title="The match in numbers"
-              right={
-                <Button kind="quiet" onClick={() => setShowStats((v) => !v)}>
-                  {showStats ? "Hide shot map" : "Shot map"}
-                </Button>
-              }
-            />
-            <div className="space-y-2.5 p-4 text-xs">
+
+          {tab === "numbers" && (
+            <>
+              <div className="space-y-3 text-sm">
               {stats.map(([label, h, a, fmt]) => {
                 const pct = h + a === 0 ? 50 : (h / (h + a)) * 100;
                 return (
@@ -281,15 +273,23 @@ export function FullTimeView({
                       <strong className="tabular-nums">{fmt ? fmt(a) : a}</strong>
                     </div>
                     <div className="mt-1 flex h-1.5 gap-0.5 bg-[var(--surface-2)]">
-                      <div style={{ width: `${pct}%`, backgroundColor: homeColor }} />
-                      <div style={{ width: `${100 - pct}%`, backgroundColor: awayColor }} />
+                      <div style={{ width: `${pct}%`, backgroundColor: chartColor(homeColor) }} />
+                      <div style={{ width: `${100 - pct}%`, backgroundColor: chartColor(awayColor) }} />
                     </div>
                   </div>
                 );
               })}
-            </div>
-          </Panel>
-          {showStats && (
+              </div>
+              <More label="Shot map and momentum" className="mt-4 border-t border-[var(--border)] pt-1">
+                <div className="space-y-5 pt-2">
+          <MomentumGraph
+            history={session.momentumHistory}
+            events={session.events}
+            homeColor={homeColor}
+            awayColor={awayColor}
+            homeShort={session.home.shortName ?? "Home"}
+            awayShort={session.away.shortName ?? "Away"}
+          />
             <ShotMap
               shots={session.shots}
               homeName={session.home.shortName ?? session.home.clubName}
@@ -299,17 +299,12 @@ export function FullTimeView({
               homeXg={session.home.stats.xg}
               awayXg={session.away.stats.xg}
             />
+                </div>
+              </More>
+            </>
           )}
-          <MomentumGraph
-            history={session.momentumHistory}
-            events={session.events}
-            homeColor={homeColor}
-            awayColor={awayColor}
-            homeShort={session.home.shortName ?? "Home"}
-            awayShort={session.away.shortName ?? "Away"}
-          />
         </div>
-      </div>
+      </Panel>
     </div>
   );
 }

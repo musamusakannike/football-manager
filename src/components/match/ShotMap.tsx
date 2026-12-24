@@ -30,7 +30,7 @@ export function ShotMap({
   const sy = (y: number) => pad + (y / 100) * ph;
 
   return (
-    <div className="border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-3 font-semibold">
           <span className="flex items-center gap-1.5">
@@ -43,9 +43,9 @@ export function ShotMap({
             {awayName} ({awayXg.toFixed(2)} xG)
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--muted)]">
+        <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--muted)]">
           <span className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#00E5A0] ring-1 ring-white" />
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#f0c419] ring-1 ring-white" />
             Goal
           </span>
           <span className="flex items-center gap-1">
@@ -109,7 +109,7 @@ export function ShotMap({
               cx={cx}
               cy={cy}
               r={radius}
-              fill={isGoal ? "#00E5A0" : isSaved ? teamColor : teamColor}
+              fill={isGoal ? "#f0c419" : isSaved ? teamColor : teamColor}
               fillOpacity={isGoal ? 0.95 : isSaved ? 0.72 : 0.35}
               stroke={isGoal ? "#FFFFFF" : isSaved ? "#FFFFFF" : "rgba(255,255,255,0.45)"}
               strokeWidth={isGoal ? 2 : isSaved ? 1.5 : 1}

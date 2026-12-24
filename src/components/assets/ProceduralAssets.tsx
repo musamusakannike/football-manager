@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { hashString, type WeatherCondition } from "@/engine";
+import { hashString } from "@/engine";
 
 function contrastHex(hex: string): string {
   const clean = hex.replace("#", "");
@@ -187,7 +187,7 @@ export function ClubKit({
         <line x1="6" y1="20" x2="12" y2="32" stroke={trim} strokeWidth="3.5" />
         <line x1="58" y1="20" x2="52" y2="32" stroke={trim} strokeWidth="3.5" />
       </g>
-      <path d={shirtPath} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+      <path d={shirtPath} fill="none" stroke="#8b958e" strokeWidth="1.5" />
       {number !== undefined && (
         <text
           x="32"
@@ -210,8 +210,8 @@ const HAIR_TONES = ["#18181B", "#3B2618", "#6B4423", "#B4833E", "#27272A", "#4A2
 
 export function PlayerAvatar({
   playerId,
-  primary = "#00E5A0",
-  secondary = "#081012",
+  primary = "#17201b",
+  secondary = "#ffffff",
   size = 40,
 }: {
   playerId: string;
@@ -231,11 +231,9 @@ export function PlayerAvatar({
       viewBox="0 0 64 64"
       role="img"
       aria-label="Player portrait"
-      className="shrink-0 border border-[var(--border)] bg-[var(--surface-2)]"
+      className="shrink-0 rounded-lg"
     >
-      {/* Subtle geometric studio backdrop */}
-      <rect x="0" y="0" width="64" height="64" fill="#141925" />
-      <rect x="0" y="0" width="64" height="4" fill={primary} />
+      <rect width="64" height="64" fill="#cfd6d0" />
 
       {/* Shoulders / Jersey */}
       <path d="M8 64 C10 49 20 45 32 45 C44 45 54 49 56 64 Z" fill={primary} />
@@ -260,98 +258,6 @@ export function PlayerAvatar({
   );
 }
 
-export function StadiumBackdrop({
-  stadiumName,
-  capacity,
-  primary,
-  weather = "clear",
-  compact = false,
-}: {
-  stadiumName: string;
-  capacity: number;
-  primary: string;
-  weather?: WeatherCondition;
-  /** A low strip for screens where the content matters more than the scene. */
-  compact?: boolean;
-}) {
-  const tiers = capacity >= 50000 ? 3 : capacity >= 25000 ? 2 : 1;
-
-  return (
-    <svg
-      viewBox="0 0 640 130"
-      className={`w-full bg-[#090D15] ${compact ? "h-14 sm:h-20 lg:h-full lg:min-h-40" : "h-24 sm:h-36"}`}
-      role="img"
-      aria-label={`${stadiumName} stadium backdrop`}
-      preserveAspectRatio="xMidYMax slice"
-    >
-      {/* Night sky */}
-      <rect x="0" y="0" width="640" height="130" fill="#0B101B" />
-
-      {/* Floodlight towers & beams */}
-      <g opacity="0.22">
-        <polygon points="80,14 210,120 40,120" fill="#E2E8F0" />
-        <polygon points="560,14 600,120 430,120" fill="#E2E8F0" />
-      </g>
-      <rect x="74" y="14" width="12" height="6" fill="#F8FAFC" />
-      <line x1="80" y1="20" x2="80" y2="80" stroke="#475569" strokeWidth="2.5" />
-      <rect x="554" y="14" width="12" height="6" fill="#F8FAFC" />
-      <line x1="560" y1="20" x2="560" y2="80" stroke="#475569" strokeWidth="2.5" />
-
-      {/* Stadium tiers */}
-      {tiers >= 3 && (
-        <path d="M90 48 L550 48 L575 74 L65 74 Z" fill="#182032" stroke="#2D3952" strokeWidth="1" />
-      )}
-      {tiers >= 2 && (
-        <path d="M60 66 L580 66 L600 94 L40 94 Z" fill="#131A29" stroke="#28334A" strokeWidth="1" />
-      )}
-      <path d="M30 88 L610 88 L630 112 L10 112 Z" fill="#1B2436" stroke="#2E3B54" strokeWidth="1" />
-
-      {/* Crowd, some of it in club colours */}
-      {Array.from({ length: tiers * 42 }).map((_, i) => {
-        const tier = i % tiers;
-        const seat = hashString(`${stadiumName}${i}`);
-        return (
-          <rect
-            key={i}
-            x={72 + (seat % 496)}
-            y={(tier === 0 ? 93 : tier === 1 ? 72 : 54) + ((seat >>> 9) % 14)}
-            width="2.4"
-            height="2.4"
-            fill={i % 3 === 0 ? primary : "#94A3B8"}
-            fillOpacity={i % 3 === 0 ? 0.9 : 0.35}
-          />
-        );
-      })}
-
-      {/* Club primary fascia ribbon */}
-      <rect x="40" y="86" width="560" height="4" fill={primary} />
-
-      {/* Pitch turf strip */}
-      <rect x="0" y="112" width="640" height="18" fill="#144E2E" />
-      <line x1="0" y1="112" x2="640" y2="112" stroke="#F8FAFC" strokeOpacity="0.4" strokeWidth="1" />
-
-      {/* Weather cues */}
-      {weather === "rain" &&
-        Array.from({ length: 24 }).map((_, i) => (
-          <line
-            key={i}
-            x1={i * 28 + 8}
-            y1={(i * 17) % 90}
-            x2={i * 28 + 2}
-            y2={((i * 17) % 90) + 14}
-            stroke="#7DD3FC"
-            strokeOpacity="0.35"
-            strokeWidth="1"
-          />
-        ))}
-      {weather === "snow" &&
-        Array.from({ length: 26 }).map((_, i) => (
-          <circle key={i} cx={i * 25 + 10} cy={(i * 23) % 105} r="1.6" fill="#F8FAFC" fillOpacity="0.55" />
-        ))}
-    </svg>
-  );
-}
-
 export function TrophyGraphic({
   kind,
   size = 44,
@@ -360,7 +266,7 @@ export function TrophyGraphic({
   size?: number;
 }) {
   const metal = kind === "league" ? "#F59E0B" : kind === "continental" ? "#E2E8F0" : "#CBD5E1";
-  const accent = kind === "continental" ? "#00E5A0" : "#FDE68A";
+  const accent = kind === "continental" ? "#4f7d62" : "#FDE68A";
 
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`${kind} trophy`}>
@@ -383,66 +289,6 @@ export function TrophyGraphic({
         </>
       )}
       <circle cx="32" cy="23" r="4.5" fill={accent} />
-    </svg>
-  );
-}
-
-export function NewsIllustration({
-  category,
-  size = 44,
-}: {
-  category: "general" | "match" | "transfer" | "board" | "youth" | "finance";
-  size?: number;
-}) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      role="img"
-      aria-label={`${category} illustration`}
-      className="shrink-0 border border-[var(--border)] bg-[var(--surface-2)]"
-    >
-      {category === "match" && (
-        <>
-          <rect x="6" y="10" width="36" height="28" fill="#144E2E" stroke="#00E5A0" strokeWidth="1.5" />
-          <line x1="24" y1="10" x2="24" y2="38" stroke="#F8FAFC" strokeOpacity="0.6" strokeWidth="1.2" />
-          <circle cx="24" cy="24" r="5" fill="none" stroke="#F8FAFC" strokeOpacity="0.7" strokeWidth="1.2" />
-          <circle cx="31" cy="21" r="2.5" fill="#FFFFFF" />
-        </>
-      )}
-      {category === "transfer" && (
-        <>
-          <path d="M10 18 H34 L28 12" fill="none" stroke="#00E5A0" strokeWidth="2.5" />
-          <path d="M38 30 H14 L20 36" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
-        </>
-      )}
-      {category === "board" && (
-        <>
-          <rect x="10" y="28" width="6" height="10" fill="#64748B" />
-          <rect x="21" y="20" width="6" height="18" fill="#94A3B8" />
-          <rect x="32" y="12" width="6" height="26" fill="#00E5A0" />
-        </>
-      )}
-      {category === "finance" && (
-        <>
-          <polyline points="8,34 18,26 26,30 40,14" fill="none" stroke="#00E5A0" strokeWidth="2.5" />
-          <circle cx="40" cy="14" r="3" fill="#00E5A0" />
-        </>
-      )}
-      {category === "youth" && (
-        <>
-          <polygon points="24,8 28,19 40,19 30,26 34,38 24,31 14,38 18,26 8,19 20,19" fill="#F59E0B" />
-        </>
-      )}
-      {category === "general" && (
-        <>
-          <rect x="10" y="12" width="28" height="24" fill="none" stroke="#94A3B8" strokeWidth="1.8" />
-          <line x1="15" y1="19" x2="33" y2="19" stroke="#00E5A0" strokeWidth="2" />
-          <line x1="15" y1="25" x2="29" y2="25" stroke="#94A3B8" strokeWidth="1.5" />
-          <line x1="15" y1="30" x2="25" y2="30" stroke="#94A3B8" strokeWidth="1.5" />
-        </>
-      )}
     </svg>
   );
 }

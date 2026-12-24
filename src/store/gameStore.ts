@@ -62,11 +62,8 @@ import {
   type TrainingIntensity,
   type TransferDealType,
 } from "@/engine";
+import { FIRST_SUBS, type MainTab, type SubTab, type SubTabs } from "@/ui/nav";
 
-export type MainTab = "home" | "squad" | "transfers" | "league" | "club";
-export type SquadSubTab = "roster" | "tactics" | "training";
-export type LeagueSubTab = "table" | "cups";
-export type ClubSubTab = "finances" | "staff" | "board" | "saves";
 export type ThemeMode = "light" | "dark";
 
 export interface TutorialSteps {
@@ -77,6 +74,18 @@ export interface TutorialSteps {
   /** Made a substitution or a touchline shout during a match. */
   coach: boolean;
 }
+
+const TARGETS: Record<StoryTarget, [MainTab, SubTab]> = {
+  squad: ["squad", "roster"],
+  tactics: ["squad", "tactics"],
+  training: ["squad", "training"],
+  market: ["transfers", "market"],
+  offers: ["transfers", "offers"],
+  table: ["league", "table"],
+  cups: ["league", "cups"],
+  board: ["club", "board"],
+  finances: ["club", "finances"],
+};
 
 const FRESH_TUTORIAL: TutorialSteps = {
   pickTeam: false,
@@ -226,13 +235,11 @@ interface GameStore {
   saveSlots: SaveSlotMetadata[];
 
   activeTab: MainTab;
-  squadSubTab: SquadSubTab;
-  leagueSubTab: LeagueSubTab;
-  clubSubTab: ClubSubTab;
+  /** Which part of each section is open. Sections remember where you were. */
+  subTabs: SubTabs;
   showDbEditor: boolean;
   showHelp: boolean;
-  /** Opens the market on the bids received instead of the player list. */
-  marketView: "market" | "offers";
+  showSaves: boolean;
   /** True while the calendar is being simulated. */
   isAdvancing: boolean;
   theme: ThemeMode;
@@ -312,10 +319,9 @@ interface GameStore {
   dismissScreenTip: (tipKey: string) => void;
   resetScreenTips: () => void;
 
-  setActiveTab: (tab: MainTab) => void;
-  setSquadSubTab: (sub: SquadSubTab) => void;
-  setLeagueSubTab: (sub: LeagueSubTab) => void;
-  setClubSubTab: (sub: ClubSubTab) => void;
+  /** Opens a place in the game. Without `sub`, the section opens where it was left. */
+  go: (tab: MainTab, sub?: SubTab) => void;
+  setShowSaves: (open: boolean) => void;
   setSelectedPlayerId: (playerId: string | null) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
@@ -333,14 +339,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveSlots: [],
 
   activeTab: "home",
-  squadSubTab: "roster",
-  leagueSubTab: "table",
-  clubSubTab: "finances",
+  subTabs: FIRST_SUBS,
   showDbEditor: false,
   showHelp: false,
-  marketView: "market",
+  showSaves: false,
   isAdvancing: false,
-  theme: "dark",
+  theme: "light",
   soundEnabled: false,
   selectedPlayerId: null,
   toast: null,
@@ -435,6 +439,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       career,
       activeSlotId: slotId,
       activeTab: "home",
+      subTabs: FIRST_SUBS,
       selectedPlayerId: null,
       toast: null,
     });
@@ -469,6 +474,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       career: hydrated,
       activeSlotId: slotId,
       activeTab: "home",
+      subTabs: FIRST_SUBS,
       selectedPlayerId: null,
       toast: `Loaded "${envelope.metadata.saveName}".`,
     });
@@ -482,7 +488,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     set((s) => ({
       activeSlotId: s.activeSlotId === slotId ? null : s.activeSlotId,
-      toast: "Save slot deleted.",
+      toast: "Career deleted.",
     }));
   },
 
@@ -520,6 +526,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       career: envelope.state,
       activeSlotId: slotId,
       activeTab: "home",
+      subTabs: FIRST_SUBS,
       selectedPlayerId: null,
       toast: `Imported "${envelope.metadata.saveName}".`,
     });
@@ -528,7 +535,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   exitToMenu: () => {
     setPersistedActiveSlot(null);
-    set({ career: null, activeSlotId: null, selectedPlayerId: null, activeTab: "home" });
+    set({ career: null, activeSlotId: null, selectedPlayerId: null, activeTab: "home", subTabs: FIRST_SUBS, showSaves: false });
   },
 
   continueDay: () => runCalendar(set, get, advanceToNextBeat),
@@ -554,30 +561,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   openTarget: (target) => {
-    const { setActiveTab } = get();
-    switch (target) {
-      case "squad":
-        set({ squadSubTab: "roster" });
-        return setActiveTab("squad");
-      case "tactics":
-        set({ squadSubTab: "tactics" });
-        return setActiveTab("squad");
-      case "training":
-        set({ squadSubTab: "training" });
-        return setActiveTab("squad");
-      case "market":
-      case "offers":
-        set({ marketView: target });
-        return setActiveTab("transfers");
-      case "table":
-      case "cups":
-        set({ leagueSubTab: target });
-        return setActiveTab("league");
-      case "board":
-      case "finances":
-        set({ clubSubTab: target });
-        return setActiveTab("club");
-    }
+    const [tab, sub] = TARGETS[target];
+    get().go(tab, sub);
   },
 
   dismissCelebration: () => {
@@ -685,8 +670,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const career = get().career;
     if (!career?.liveMatch || career.liveMatch.status !== "finished") return;
     const next = commitLiveMatchResult(career);
-    set({ career: next, activeTab: "home" });
-    get().completeTutorialStep("playMatch");
+    set({ career: next });
+    get().go("home", "today");
+    // Whatever was skipped on the way here, the first match is the end of the guide.
+    for (const step of ["pickTeam", "setTactic", "decide", "playMatch"] as const) get().completeTutorialStep(step);
     schedulePersistCareer(get, true);
   },
 
@@ -696,7 +683,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
     set({ career: setUserTactics(career, normalizeTactics({ ...current, formation })) });
-    get().completeTutorialStep("pickTeam");
     schedulePersistCareer(get);
   },
 
@@ -717,7 +703,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return;
     const updated = normalizeTactics(applyPatchToTactics(current, patch));
     set({ career: setUserTactics(career, updated) });
-    get().completeTutorialStep("setTactic");
+    if (patch.mentality) get().completeTutorialStep("setTactic");
     schedulePersistCareer(get);
   },
 
@@ -780,7 +766,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     set({ career: setUserTactics(career, normalizeTactics({ ...current, lineup, bench })) });
-    get().completeTutorialStep("setTactic");
     schedulePersistCareer(get);
   },
 
@@ -928,6 +913,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       career: next,
       activeTab: "home",
+      subTabs: FIRST_SUBS,
       toast: `Season ${next.season}/${next.season + 1} begins.`,
     });
     schedulePersistCareer(get, true);
@@ -937,13 +923,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const career = get().career;
     if (!career) return { ok: false, message: "No active career." };
     const res = acceptJobOffer(career, offerId);
-    set({ career: res.state, activeTab: "home", toast: res.message });
+    set({ career: res.state, activeTab: "home", subTabs: FIRST_SUBS, toast: res.message });
     schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
-  setShowDbEditor: (showDbEditor) => set({ showDbEditor, showHelp: false }),
-  setShowHelp: (showHelp) => set({ showHelp, showDbEditor: false }),
+  setShowDbEditor: (showDbEditor) => set({ showDbEditor, showHelp: false, showSaves: false }),
+  setShowHelp: (showHelp) => set({ showHelp, showDbEditor: false, showSaves: false }),
 
   applyCustomDatabase: async (dbFile) => {
     const source = {
@@ -995,6 +981,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       tutorialSteps: fresh,
       showHelp: false,
       activeTab: "home",
+      subTabs: FIRST_SUBS,
       toast: "First week guide restarted.",
     });
   },
@@ -1010,15 +997,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ seenScreenTips: {}, toast: "First-visit screen tips restored." });
   },
 
-  setActiveTab: (activeTab) => {
-    set({ activeTab });
+  go: (activeTab, sub) => {
+    set((s) => ({
+      activeTab,
+      subTabs: sub ? { ...s.subTabs, [activeTab]: sub } : s.subTabs,
+      showHelp: false,
+      showDbEditor: false,
+      showSaves: false,
+    }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   },
-  setSquadSubTab: (squadSubTab) => set({ squadSubTab }),
-  setLeagueSubTab: (leagueSubTab) => set({ leagueSubTab }),
-  setClubSubTab: (clubSubTab) => {
-    set({ clubSubTab });
-  },
+  setShowSaves: (showSaves) => set({ showSaves }),
   setSelectedPlayerId: (selectedPlayerId) => set({ selectedPlayerId }),
 
   toggleTheme: () => {

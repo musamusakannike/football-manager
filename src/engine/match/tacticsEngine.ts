@@ -47,7 +47,7 @@ export const SHOUT_DEFINITIONS: Record<
     durationMinutes: 8,
   },
   demand_more: {
-    label: "Demand More",
+    label: "Demand more",
     description: "More attacking. A few more fouls and mistakes.",
     moraleBoost: 3,
     composureBoost: -1,
@@ -56,7 +56,7 @@ export const SHOUT_DEFINITIONS: Record<
     durationMinutes: 8,
   },
   calm_down: {
-    label: "Calm Down",
+    label: "Calm down",
     description: "Fewer fouls and mistakes. A little less attacking.",
     moraleBoost: 1,
     composureBoost: 6,
@@ -83,7 +83,7 @@ export const SHOUT_DEFINITIONS: Record<
     durationMinutes: 8,
   },
   fire_up: {
-    label: "Fire Up",
+    label: "Fire up",
     description: "Maximum intensity and duel aggression, but raises yellow card risk.",
     moraleBoost: 7,
     composureBoost: -3,

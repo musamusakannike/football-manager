@@ -1,187 +1,89 @@
 "use client";
 
 import { useState } from "react";
-import { isSeasonComplete, ordinal } from "@/engine";
+import { ordinal } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
-import { TONE_TEXT, formatDate, formatMoney, readBoard } from "@/ui/readings";
-import { NewsIllustration, TrophyGraphic } from "./assets/ProceduralAssets";
-import { HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
+import { TONE_TEXT, formatMoney, readBoard } from "@/ui/readings";
+import { TrophyGraphic } from "./assets/ProceduralAssets";
 import { ConfirmDialog } from "./ConfirmDialog";
-
-type NewsFilter = "all" | "match" | "transfer" | "board" | "finance" | "youth";
+import { HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
+import { Button } from "./ui/Buttons";
 
 export function BoardHistoryScreen() {
   const career = useGameStore((s) => s.career);
   const acceptJobOfferAction = useGameStore((s) => s.acceptJobOfferAction);
-  const rolloverSeasonAction = useGameStore((s) => s.rolloverSeasonAction);
-
-  const [newsFilter, setNewsFilter] = useState<NewsFilter>("all");
   const [confirmJobId, setConfirmJobId] = useState<string | null>(null);
-  const [confirmRollover, setConfirmRollover] = useState(false);
-
   if (!career) return null;
 
   const board = career.competitions.board;
   const review = career.pulse.boardReview;
-  const seasonDone = isSeasonComplete(career);
-  const filteredNews =
-    newsFilter === "all" ? career.news : career.news.filter((n) => n.category === newsFilter);
+  const mood = readBoard(board.confidence);
+  const needed = review ? Math.max(0, review.pointsNeeded - review.points) : 0;
 
   return (
     <div className="space-y-4">
-      {/* Board Confidence */}
-      <Panel>
-        <SectionBar
-          title="What the board thinks"
-          subtitle={`Their goal this season: ${board.expectationLabel}`}
-          right={
-            <span className={`tabular-nums text-lg font-black ${TONE_TEXT[readBoard(board.confidence).tone]}`}>
-              {readBoard(board.confidence).label}
-            </span>
-          }
-        />
-        <div className="space-y-3 p-4">
+      <Panel className="p-5 sm:p-7">
+        <p className="text-sm text-[var(--muted)]">The board is</p>
+        <p className={`display mt-1 text-3xl sm:text-4xl ${TONE_TEXT[mood.tone]}`}>{mood.label.toLowerCase()}</p>
+        <div className="mt-4 max-w-md">
           <HairlineMeter value={board.confidence} tone="auto" />
-          <p className="text-xs leading-relaxed text-[var(--muted)]">
-            {board.confidence} out of 100. Wins and good press answers raise it, defeats lower it.
+          <p className="mt-2 text-xs text-[var(--muted)]">Confidence {board.confidence} of 100</p>
+        </div>
+        <p className="mt-4 text-sm">
+          Goal this season: <strong>{board.expectationLabel.toLowerCase()}</strong>.
+        </p>
+        {review && (
+          <p className="mt-4 max-w-prose rounded-lg bg-[var(--surface-2)] p-4 text-sm leading-relaxed">
+            <strong className="text-[var(--danger)]">They want points soon.</strong> Win {needed} more from the next{" "}
+            {review.matchesLeft} league {review.matchesLeft === 1 ? "match" : "matches"}, or they cut your transfer budget.
           </p>
-          {review && (
-            <div className="border-l-4 border-[var(--danger)] bg-[var(--surface-2)] p-3 text-[13px] leading-relaxed">
-              <strong>The board wants an answer on the pitch.</strong> You need {Math.max(0, review.pointsNeeded - review.points)} more
-              point{review.pointsNeeded - review.points === 1 ? "" : "s"} from the next {review.matchesLeft} league match
-              {review.matchesLeft === 1 ? "" : "es"}. Miss it and they cut your transfer budget.
-            </div>
-          )}
-
-          {seasonDone && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--accent)]/50 bg-[var(--accent)]/10 p-3.5 text-xs">
-              <p className="font-semibold">
-                The season is over. Start the next one when you are ready.
-              </p>
-              <button
-                type="button"
-                onClick={() => setConfirmRollover(true)}
-                className="min-h-[44px] bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-contrast)]"
-              >
-                Start Season {career.season + 1}/{career.season + 2}
-              </button>
-            </div>
-          )}
-        </div>
+        )}
       </Panel>
 
-      {/* Job Offers */}
-      <Panel>
-        <SectionBar title={`Job offers (${board.jobOffers.length})`} />
-        <div className="p-4 text-xs">
-          {board.jobOffers.length === 0 ? (
-            <p className="text-[var(--muted)]">
-              Other clubs call when your board is delighted with you (78 or more).
-            </p>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {board.jobOffers.map((offer) => (
-                <div
-                  key={offer.id}
-                  className="flex items-center justify-between gap-3 border border-[var(--border)] bg-[var(--surface-2)] p-3.5"
-                >
-                  <div>
-                    <p className="text-sm font-bold">{offer.clubName}</p>
-                    <p className="text-[11px] text-[var(--muted)]">
-                      {offer.leagueName}, {formatMoney(offer.transferBudgetEur)} to spend
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmJobId(offer.id)}
-                    className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
-                  >
-                    Accept
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Panel>
-
-      {/* Career History & Trophy Cabinet */}
-      <Panel>
+      <Panel className="overflow-hidden">
         <SectionBar
-          title={"Your career so far"}
+          title="Job offers"
+          subtitle={board.jobOffers.length === 0 ? "Other clubs call when your board is delighted with you." : undefined}
+          className={board.jobOffers.length === 0 ? "pb-5" : ""}
         />
-        <div className="p-4 text-xs">
-          {board.history.length === 0 ? (
-            <p className="text-[var(--muted)]">
-              Each finished season and every trophy is kept here.
-            </p>
-          ) : (
-            <ul className="divide-y divide-[var(--border)] border border-[var(--border)]">
-              {board.history.map((h) => (
-                <li
-                  key={`${h.season}-${h.userClubId}`}
-                  className="flex flex-wrap items-center justify-between gap-2 p-3"
-                >
-                  <div>
-                    <p className="font-bold">
-                      <span className="mr-2 tabular-nums text-[var(--accent)]">
-                        {h.season}/{h.season + 1}
-                      </span>
-                      {h.userClubName}
-                    </p>
-                    <p className="text-[11px] text-[var(--muted)]">
-                      {h.leagueName}, finished {ordinal(h.leaguePosition)} with {h.points} points
-                    </p>
-                  </div>
-                  {h.trophiesWon.length > 0 ? (
-                    <div className="flex items-center gap-1.5 text-[var(--warning)]">
-                      <TrophyGraphic kind="league" size={24} />
-                      <span className="font-bold">{h.trophiesWon.join(", ")}</span>
-                    </div>
-                  ) : (
-                    <span className="tabular-nums text-[var(--muted)]">—</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <ul className="divide-y divide-[var(--border)]">
+          {board.jobOffers.map((offer) => (
+            <li key={offer.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+              <span>
+                <span className="block text-sm font-semibold">{offer.clubName}</span>
+                <span className="block text-xs text-[var(--muted)]">
+                  {offer.leagueName}, {formatMoney(offer.transferBudgetEur)} to spend
+                </span>
+              </span>
+              <Button onClick={() => setConfirmJobId(offer.id)}>Take the job</Button>
+            </li>
+          ))}
+        </ul>
       </Panel>
 
-      {/* Filterable News Archive */}
-      <Panel>
+      <Panel className="overflow-hidden">
         <SectionBar
-          title={`All news (${filteredNews.length})`}
-          right={
-            <div className="flex flex-wrap gap-1">
-              {(["all", "match", "transfer", "board", "finance", "youth"] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setNewsFilter(cat)}
-                  className={`min-h-[44px] px-2.5 text-[11px] font-bold capitalize ${
-                    newsFilter === cat
-                      ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                      : "bg-[var(--surface-2)] text-[var(--muted)]"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          }
+          title="Your career"
+          subtitle={board.history.length === 0 ? "Finished seasons and trophies are kept here." : undefined}
+          className={board.history.length === 0 ? "pb-5" : ""}
         />
-        <ul className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto px-4 text-xs">
-          {filteredNews.map((item) => (
-            <li key={item.id} className="flex items-start gap-3 py-3">
-              <NewsIllustration category={item.category} size={36} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-bold">{item.headline}</p>
-                  <span className="shrink-0 text-[11px] text-[var(--muted)]">{formatDate(item.date)}</span>
-                </div>
-                <p className="mt-0.5 text-[var(--muted)]">{item.body}</p>
-              </div>
+        <ul className="divide-y divide-[var(--border)]">
+          {board.history.map((h) => (
+            <li key={`${h.season}-${h.userClubId}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5">
+              <span>
+                <span className="block font-semibold">
+                  {h.season}/{h.season + 1}, {h.userClubName}
+                </span>
+                <span className="block text-xs text-[var(--muted)]">
+                  {ordinal(h.leaguePosition)} in the {h.leagueName}, {h.points} points
+                </span>
+              </span>
+              {h.trophiesWon.length > 0 && (
+                <span className="flex items-center gap-2 font-semibold">
+                  <TrophyGraphic kind="league" size={28} />
+                  {h.trophiesWon.join(", ")}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -189,26 +91,14 @@ export function BoardHistoryScreen() {
 
       <ConfirmDialog
         open={Boolean(confirmJobId)}
-        title="Accept Manager Job Offer?"
-        message="You will leave your current club and immediately take charge of the new club."
-        confirmLabel="Accept Job"
+        title="Take this job?"
+        message="You leave your current club today and take charge of the new one."
+        confirmLabel="Take the job"
         onConfirm={() => {
           if (confirmJobId) acceptJobOfferAction(confirmJobId);
           setConfirmJobId(null);
         }}
         onCancel={() => setConfirmJobId(null)}
-      />
-
-      <ConfirmDialog
-        open={confirmRollover}
-        title={`Start Season ${career.season + 1}/${career.season + 2}?`}
-        message="Loan players go home, prize money is paid, new youth players arrive, and the fixtures are drawn."
-        confirmLabel="Start Next Season"
-        onConfirm={() => {
-          setConfirmRollover(false);
-          rolloverSeasonAction();
-        }}
-        onCancel={() => setConfirmRollover(false)}
       />
     </div>
   );

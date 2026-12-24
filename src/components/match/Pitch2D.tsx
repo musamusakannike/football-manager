@@ -584,7 +584,7 @@ export function Pitch2D(props: Pitch2DProps) {
   }, []);
 
   return (
-    <div className="relative w-full min-w-0 max-w-full overflow-hidden border border-[var(--border)] bg-[#0D1218]">
+    <div className="relative w-full min-w-0 max-w-full overflow-hidden rounded-xl bg-[#14251b]">
       <canvas
         ref={canvasRef}
         role="img"

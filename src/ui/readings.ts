@@ -1,3 +1,5 @@
+import type { Position } from "@/engine";
+
 /** Turns the game's numbers and dates into words a first-time player understands. */
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -27,7 +29,7 @@ export interface Reading {
 }
 
 export const TONE_TEXT: Record<Tone, string> = {
-  good: "text-[var(--accent)]",
+  good: "text-[var(--good)]",
   ok: "text-[var(--warning)]",
   bad: "text-[var(--danger)]",
 };
@@ -101,3 +103,21 @@ export function daysAway(n: number): string {
   if (n === 1) return "tomorrow";
   return `in ${n} days`;
 }
+
+export const POSITION_NAMES: Record<Position, string> = {
+  GK: "Goalkeeper",
+  RB: "Right back",
+  CB: "Centre back",
+  LB: "Left back",
+  RWB: "Right wing back",
+  LWB: "Left wing back",
+  DM: "Defensive midfielder",
+  CM: "Midfielder",
+  AM: "Attacking midfielder",
+  RM: "Right midfielder",
+  LM: "Left midfielder",
+  RW: "Right winger",
+  LW: "Left winger",
+  ST: "Striker",
+  CF: "Centre forward",
+};

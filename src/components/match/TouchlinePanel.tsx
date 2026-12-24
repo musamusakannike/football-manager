@@ -2,30 +2,25 @@
 
 import { useState } from "react";
 import {
-  DEFENSIVE_LINES,
   FORMATION_IDS,
   FORMATIONS,
-  MENTALITIES,
-  PASSING_STYLES,
-  PLAYER_INSTRUCTIONS,
-  PRESSING_LEVELS,
   SHOUT_COOLDOWN_MINUTES,
   SHOUT_DEFINITIONS,
-  TACTICAL_TRADE_OFFS,
-  TEMPO_LEVELS,
-  WIDTH_LEVELS,
   computePlayerMatchRating,
   createEmptyPlayerActions,
   getPositionGroup,
+  playerName,
   type LiveMatchSession,
   type MatchSide,
   type Player,
-  type PlayerInstruction,
   type TacticalChangePatch,
   type TouchlineShout,
 } from "@/engine";
+import { PlayerJob, TeamStyle } from "../TeamStyle";
+import { More, SegmentedTabs } from "../ui/BroadcastPrimitives";
+import { Button } from "../ui/Buttons";
 
-type PanelTab = "tactics" | "subs" | "roles" | "assistant";
+type PanelTab = "shout" | "subs" | "tactics" | "assistant";
 
 interface TouchlinePanelProps {
   session: LiveMatchSession;
@@ -46,7 +41,7 @@ export function TouchlinePanel({
   onSendShout,
   onDismissNote,
 }: TouchlinePanelProps) {
-  const [tab, setTab] = useState<PanelTab>("roles");
+  const [tab, setTab] = useState<PanelTab>("shout");
   const [selectedOutId, setSelectedOutId] = useState<string>("");
   const [selectedInId, setSelectedInId] = useState<string>("");
   const [selectedRolePlayerId, setSelectedRolePlayerId] = useState<string>("");
@@ -69,15 +64,13 @@ export function TouchlinePanel({
       ? Math.max(0, SHOUT_COOLDOWN_MINUTES - (session.minute - team.lastShoutMinute))
       : 0;
 
-  const injuredOnPitchCount = team.onPitchIds.filter((id) => team.injuredIds.includes(id)).length;
-
   const handleConfirmSub = () => {
     if (!selectedOutId || !selectedInId) return;
     const res = onMakeSub(selectedOutId, selectedInId);
     if (!res.ok) {
       setFeedback({ ok: false, text: res.reason ?? "Substitution not allowed." });
     } else {
-      setFeedback({ ok: true, text: "Substitution confirmed." });
+      setFeedback({ ok: true, text: "Done. They are on." });
       setSelectedOutId("");
       setSelectedInId("");
     }
@@ -88,7 +81,7 @@ export function TouchlinePanel({
     if (!res.ok) {
       setFeedback({ ok: false, text: res.reason ?? "Cannot send shout now." });
     } else {
-      setFeedback({ ok: true, text: `Shout sent: ${SHOUT_DEFINITIONS[shout].label}` });
+      setFeedback({ ok: true, text: `They heard you: ${SHOUT_DEFINITIONS[shout].label.toLowerCase()}.` });
     }
   };
 
@@ -97,313 +90,91 @@ export function TouchlinePanel({
       ? selectedRolePlayerId
       : team.onPitchIds[1] ?? team.onPitchIds[0] ?? "";
 
+  const shoutsBlocked = isFinished || session.status === "pre_match" || shoutCooldown > 0;
+  const row = (selected: boolean) =>
+    `flex min-h-[48px] w-full items-center justify-between gap-2 px-3 text-left text-sm disabled:opacity-40 ${
+      selected ? "bg-[var(--accent)] text-[var(--accent-contrast)]" : "hover:bg-[var(--surface-2)]"
+    }`;
+  const fitTone = (fit: number, selected: boolean) =>
+    selected ? "" : fit < 62 ? "text-[var(--danger)]" : fit < 75 ? "text-[var(--warning)]" : "text-[var(--muted)]";
+
   return (
-    <section className="flex min-w-0 flex-col border border-[var(--border)] bg-[var(--surface)]">
-      {/* Panel Header Tabs */}
-      <div className="grid min-w-0 grid-cols-4 border-b border-[var(--border)] bg-[var(--surface-2)]">
-        {(
-          [
-            { id: "roles", label: "Shout" },
-            {
-              id: "subs",
-              label: `Subs ${team.substitutionsUsed}/${team.maxSubstitutions}`,
-              alert: injuredOnPitchCount > 0,
-            },
-            { id: "tactics", label: "Tactics" },
-            {
-              id: "assistant",
-              label: `Advice${activeNotes.length > 0 ? ` (${activeNotes.length})` : ""}`,
-              alert: activeNotes.some((n) => n.kind === "advice"),
-            },
-          ] as ReadonlyArray<{ id: PanelTab; label: string; alert?: boolean }>
-        ).map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setTab(item.id);
-                setFeedback(null);
-              }}
-              className={`relative min-h-[44px] min-w-0 truncate border-b-2 px-1.5 py-2.5 text-xs font-bold transition ${
-                active
-                  ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"
-                  : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              {item.label}
-              {item.alert && !active && (
-                <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-rose-500 align-middle" />
-              )}
-            </button>
-          );
-        })}
+    <section aria-label="Coach your team" className="min-w-0 rounded-xl bg-[var(--surface)] px-4 pb-4 pt-1 sm:px-5">
+      <SegmentedTabs
+        ariaLabel="Coach your team"
+        value={tab}
+        onChange={(id) => {
+          setTab(id);
+          setFeedback(null);
+        }}
+        items={[
+          { id: "shout", label: "Shout" },
+          { id: "subs", label: "Subs" },
+          { id: "tactics", label: "Tactics" },
+          { id: "assistant", label: "Advice", count: activeNotes.length },
+        ]}
+      />
+
+      <div aria-live="polite">
+        {feedback && (
+          <p className={`pt-3 text-sm font-semibold ${feedback.ok ? "text-[var(--good)]" : "text-[var(--danger)]"}`}>{feedback.text}</p>
+        )}
+        {tab === "tactics" && rampRemaining > 0 && team.activeTransition && (
+          <p className="pt-3 text-sm text-[var(--muted)]">
+            Adjusting for {rampRemaining} more min: {team.activeTransition.summary}
+          </p>
+        )}
       </div>
 
-      {/* Tactical Adaptation / Feedback Strip */}
-      {(rampRemaining > 0 || feedback) && (
-        <div className="border-b border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11px]">
-          {rampRemaining > 0 && team.activeTransition && (
-            <p className="text-[var(--accent)]">
-              Players are adjusting, {rampRemaining} min left:{" "}
-              <span className="font-sans text-[var(--foreground)]">{team.activeTransition.summary}</span>
+      <div className="pt-4">
+        {tab === "shout" && (
+          <>
+            <p className="mb-2 text-sm text-[var(--muted)]">
+              {shoutCooldown > 0
+                ? `They need a moment. Next shout in ${shoutCooldown} min.`
+                : "One shout every few minutes. Pick what they need to hear."}
             </p>
-          )}
-          {feedback && (
-            <p className={feedback.ok ? "text-[var(--accent)]" : "text-[var(--danger)]"}>{feedback.text}</p>
-          )}
-        </div>
-      )}
-
-      {/* TAB 1: TACTICS */}
-      {tab === "tactics" && (
-        <div className="space-y-3.5 p-3.5 text-xs">
-          {/* Formation & Mentality */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div>
-              <label className="block text-[11px] font-bold  text-[var(--muted)]">
-                Formation
-              </label>
-              <select
-                aria-label="Live formation"
-                disabled={isFinished}
-                value={team.tactics.formation}
-                onChange={(e) => onApplyTactics({ formation: e.target.value as typeof team.tactics.formation })}
-                className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-bold text-[var(--foreground)] disabled:opacity-50"
-              >
-                {FORMATION_IDS.map((f) => (
-                  <option key={f} value={f}>
-                    {FORMATIONS[f].label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold  text-[var(--muted)]">
-                Passing Style
-              </label>
-              <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
-                {PASSING_STYLES.map((ps) => {
-                  const active = team.tactics.passingStyle === ps;
-                  return (
-                    <button
-                      key={ps}
-                      type="button"
-                      disabled={isFinished}
-                      onClick={() => onApplyTactics({ passingStyle: ps })}
-                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize transition ${
-                        active
-                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                          : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                      }`}
-                    >
-                      {ps}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Mentality */}
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold  text-[var(--muted)]">
-                Mentality
-              </span>
-              <span className="text-[11px] text-[var(--accent)]">
-                {TACTICAL_TRADE_OFFS.mentality[team.tactics.mentality].label}
-              </span>
-            </div>
-            <div className="mt-1 grid grid-cols-5 border border-[var(--border)]">
-              {MENTALITIES.map((m, idx) => {
-                const active = team.tactics.mentality === m;
-                const shortLabels = ["Park it", "Careful", "Even", "Attack", "All out"];
+            <div className="grid grid-cols-2 gap-2">
+              {(Object.keys(SHOUT_DEFINITIONS) as TouchlineShout[]).map((key) => {
+                const def = SHOUT_DEFINITIONS[key];
+                const isActive = team.activeShout?.shout === key;
                 return (
                   <button
-                    key={m}
+                    key={key}
                     type="button"
-                    disabled={isFinished}
-                    onClick={() => onApplyTactics({ mentality: m })}
-                    className={`min-h-[44px] px-1 text-[11px] font-bold transition ${
-                      active
-                        ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                        : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                    }`}
+                    disabled={shoutsBlocked}
+                    aria-pressed={isActive}
+                    onClick={() => handleShout(key)}
+                    className={`min-h-[72px] rounded-xl px-3 py-2.5 text-left ${isActive ? "bg-[var(--accent)] text-[var(--accent-contrast)]" : "bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] disabled:opacity-45"}`}
                   >
-                    {shortLabels[idx]}
+                    <span className="block text-sm font-semibold">{def.label}</span>
+                    <span className={`mt-0.5 block text-xs leading-snug ${isActive ? "" : "text-[var(--muted)]"}`}>{def.description}</span>
                   </button>
                 );
               })}
             </div>
-            <p className="mt-1 text-[11px] text-[var(--muted)]">
-              <span className="text-[var(--accent)]">+</span>{" "}
-              {TACTICAL_TRADE_OFFS.mentality[team.tactics.mentality].upside}.{" "}
-              <span className="text-[var(--warning)]">−</span>{" "}
-              {TACTICAL_TRADE_OFFS.mentality[team.tactics.mentality].downside}.
+          </>
+        )}
+
+        {tab === "subs" && (
+          <>
+            <p className="mb-3 text-sm text-[var(--muted)]">
+              {team.maxSubstitutions - team.substitutionsUsed} substitutions left
+              {isFreeWindow
+                ? ". Changes now do not use up a stoppage."
+                : `, in ${Math.max(0, team.maxSubWindows - team.subWindowsUsed)} more stoppages.`}
             </p>
-          </div>
-
-          {/* Pressing */}
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold  text-[var(--muted)]">
-                Pressing Intensity
-              </span>
-              <span className="text-[11px] text-[var(--accent)]">
-                {TACTICAL_TRADE_OFFS.pressing[team.tactics.pressing].label}
-              </span>
-            </div>
-            <div className="mt-1 grid grid-cols-4 border border-[var(--border)]">
-              {PRESSING_LEVELS.map((p) => {
-                const active = team.tactics.pressing === p;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    disabled={isFinished}
-                    onClick={() => onApplyTactics({ pressing: p })}
-                    className={`min-h-[44px] px-1 text-[11px] font-bold capitalize transition ${
-                      active
-                        ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                        : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                    }`}
-                  >
-                    {p === "gegenpress" ? "Gegen" : p}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1 text-[11px] text-[var(--muted)]">
-              <span className="text-[var(--accent)]">+</span>{" "}
-              {TACTICAL_TRADE_OFFS.pressing[team.tactics.pressing].upside}.{" "}
-              <span className="text-[var(--warning)]">−</span>{" "}
-              {TACTICAL_TRADE_OFFS.pressing[team.tactics.pressing].downside}.
-            </p>
-          </div>
-
-          {/* Tempo, Width, Defensive Line */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-            <div>
-              <span className="block text-[11px] font-bold  text-[var(--muted)]">
-                Tempo
-              </span>
-              <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
-                {TEMPO_LEVELS.map((tp) => {
-                  const active = team.tactics.tempo === tp;
-                  return (
-                    <button
-                      key={tp}
-                      type="button"
-                      disabled={isFinished}
-                      onClick={() => onApplyTactics({ tempo: tp })}
-                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
-                        active
-                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                          : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                      }`}
-                    >
-                      {tp}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-[11px] font-bold  text-[var(--muted)]">
-                Width
-              </span>
-              <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
-                {WIDTH_LEVELS.map((w) => {
-                  const active = team.tactics.width === w;
-                  return (
-                    <button
-                      key={w}
-                      type="button"
-                      disabled={isFinished}
-                      onClick={() => onApplyTactics({ width: w })}
-                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
-                        active
-                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                          : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                      }`}
-                    >
-                      {w === "balanced" ? "Bal" : w}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-[11px] font-bold  text-[var(--muted)]">
-                Def. Line
-              </span>
-              <div className="mt-1 grid grid-cols-3 border border-[var(--border)]">
-                {DEFENSIVE_LINES.map((dl) => {
-                  const active = team.tactics.defensiveLine === dl;
-                  return (
-                    <button
-                      key={dl}
-                      type="button"
-                      disabled={isFinished}
-                      onClick={() => onApplyTactics({ defensiveLine: dl })}
-                      className={`min-h-[44px] px-1 text-[11px] font-bold capitalize ${
-                        active
-                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                          : "bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                      }`}
-                    >
-                      {dl === "standard" ? "Std" : dl}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <p className="border-t border-[var(--border)] pt-2 text-[11px] text-[var(--muted)]">
-            Line ({TACTICAL_TRADE_OFFS.defensiveLine[team.tactics.defensiveLine].label}):{" "}
-            {TACTICAL_TRADE_OFFS.defensiveLine[team.tactics.defensiveLine].upside} —{" "}
-            {TACTICAL_TRADE_OFFS.defensiveLine[team.tactics.defensiveLine].downside}.
-          </p>
-        </div>
-      )}
-
-      {/* TAB 2: SUBSTITUTIONS */}
-      {tab === "subs" && (
-        <div className="space-y-3 p-3.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11px]">
-            <span>
-              Substitutions:{" "}
-              <strong className="text-[var(--accent)]">
-                {team.substitutionsUsed}/{team.maxSubstitutions}
-              </strong>
-            </span>
-            <span>
-              Stoppages used:{" "}
-              <strong className={team.subWindowsUsed >= team.maxSubWindows ? "text-[var(--danger)]" : "text-[var(--accent)]"}>
-                {team.subWindowsUsed}/{team.maxSubWindows}
-              </strong>
-              {isFreeWindow && <span className="ml-1.5 text-[var(--accent)]">(free during the break)</span>}
-            </span>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-            {/* On Pitch */}
-            <div>
-              <p className="mb-1.5 text-[11px] font-bold  text-[var(--muted)]">
-                1. Coming off
-              </p>
-              <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
-                {team.onPitchIds.map((pid, idx) => {
-                  const p = playersById.get(pid);
+            <h3 className="text-sm font-bold">{selectedOutId ? "Coming off" : "Who comes off?"}</h3>
+            <ul className="-mx-3 mt-1 max-h-72 overflow-y-auto">
+              {team.onPitchIds
+                .filter((pid) => !selectedOutId || pid === selectedOutId)
+                .map((pid) => {
+                  const idx = team.onPitchIds.indexOf(pid);
                   const sentOff = team.sentOffIds.includes(pid);
                   const injured = team.injuredIds.includes(pid);
                   const booked = (team.yellowCardsByPlayerId[pid] ?? 0) === 1;
                   const fit = Math.round(team.fitnessByPlayerId[pid] ?? 100);
+                  const selected = selectedOutId === pid;
                   const rating = computePlayerMatchRating({
                     actions: team.actionsByPlayerId[pid] ?? createEmptyPlayerActions(),
                     goals: team.goalsByPlayerId[pid] ?? 0,
@@ -416,250 +187,127 @@ export function TouchlinePanel({
                     isGk: idx === 0,
                     isDef: getPositionGroup(slots[idx]) === "DEF",
                   });
-                  const selected = selectedOutId === pid;
+                  const status = sentOff ? "Sent off" : injured ? "Injured" : booked ? "Booked" : null;
                   return (
-                    <button
-                      key={pid}
-                      type="button"
-                      disabled={isFinished || sentOff}
-                      onClick={() => setSelectedOutId(selected ? "" : pid)}
-                      className={`flex min-h-[44px] w-full items-center justify-between gap-2 border px-2.5 py-1.5 text-left transition ${
-                        selected
-                          ? "border-rose-500 bg-rose-500/15"
-                          : injured
-                            ? "border-rose-500/70 bg-rose-500/10"
-                            : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--muted)]"
-                      } disabled:opacity-40`}
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">
-                          <span className="mr-1 text-[11px] text-[var(--muted)]">{slots[idx]}</span>
-                          {p ? `${p.firstName[0]}. ${p.lastName}` : pid}
-                          {booked && (
-                            <span className="ml-1 inline-block h-2.5 w-2 bg-amber-400 align-middle" title="Yellow card" />
-                          )}
-                          {injured && (
-                            <span className="ml-1 text-[9px] font-bold text-[var(--danger)]">INJ</span>
-                          )}
-                          {sentOff && (
-                            <span className="ml-1 text-[9px] font-bold text-[var(--danger)]">RED</span>
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 text-[11px]">
-                        <span className={fit < 62 ? "text-[var(--danger)]" : fit < 75 ? "text-[var(--warning)]" : "text-[var(--muted)]"}>
-                          {fit}%
+                    <li key={pid}>
+                      <button
+                        type="button"
+                        disabled={isFinished || sentOff}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedOutId(selected ? "" : pid);
+                          setSelectedInId("");
+                          setFeedback(null);
+                        }}
+                        className={row(selected)}
+                      >
+                        <span className="min-w-0 truncate">
+                          <span className="font-semibold">{playerName(playersById.get(pid))}</span>{" "}
+                          <span className={`text-xs ${selected ? "" : "text-[var(--muted)]"}`}>{slots[idx]}</span>
+                          {status && <span className={`ml-1.5 text-xs font-semibold ${selected ? "" : booked && !injured ? "text-[var(--warning)]" : "text-[var(--danger)]"}`}>{status}</span>}
                         </span>
-                        <span className="w-7 text-right font-bold">{rating.toFixed(1)}</span>
-                      </div>
-                    </button>
+                        <span className="flex shrink-0 gap-3 text-xs tabular-nums">
+                          <span className={fitTone(fit, selected)}>{fit}% fit</span>
+                          <span className="w-6 text-right font-semibold" title="Match rating">{rating.toFixed(1)}</span>
+                        </span>
+                      </button>
+                    </li>
                   );
                 })}
-              </div>
-            </div>
+            </ul>
+            {selectedOutId && (
+              <>
+                <h3 className="mt-4 text-sm font-bold">Who comes on?</h3>
+                <ul className="-mx-3 mt-1">
+                  {team.benchIds.map((pid) => {
+                    const p = playersById.get(pid);
+                    const selected = selectedInId === pid;
+                    const fit = Math.round(team.fitnessByPlayerId[pid] ?? 100);
+                    return (
+                      <li key={pid}>
+                        <button type="button" disabled={isFinished} aria-pressed={selected} onClick={() => setSelectedInId(selected ? "" : pid)} className={row(selected)}>
+                          <span className="min-w-0 truncate">
+                            <span className="font-semibold">{playerName(p)}</span>{" "}
+                            <span className={`text-xs ${selected ? "" : "text-[var(--muted)]"}`}>{p?.positions.primary}</span>
+                          </span>
+                          <span className={`shrink-0 text-xs tabular-nums ${fitTone(fit, selected)}`}>{fit}% fit</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Button kind="primary" disabled={isFinished || !selectedInId} onClick={handleConfirmSub} className="mt-3 w-full">
+                  Make the change
+                </Button>
+              </>
+            )}
+          </>
+        )}
 
-            {/* Bench */}
-            <div>
-              <p className="mb-1.5 text-[11px] font-bold  text-[var(--muted)]">
-                2. Coming on ({team.benchIds.length})
-              </p>
-              <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
-                {team.benchIds.map((pid) => {
-                  const p = playersById.get(pid);
-                  const fit = Math.round(team.fitnessByPlayerId[pid] ?? 100);
-                  const selected = selectedInId === pid;
-                  return (
-                    <button
-                      key={pid}
-                      type="button"
-                      disabled={isFinished}
-                      onClick={() => setSelectedInId(selected ? "" : pid)}
-                      className={`flex min-h-[44px] w-full items-center justify-between gap-2 border px-2.5 py-1.5 text-left transition ${
-                        selected
-                          ? "border-[var(--accent)] bg-[var(--accent)]/15"
-                          : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--muted)]"
-                      }`}
-                    >
-                      <span className="truncate font-semibold">
-                        <span className="mr-1 text-[11px] text-[var(--accent)]">
-                          {p?.positions.primary}
-                        </span>
-                        {p ? `${p.firstName[0]}. ${p.lastName}` : pid}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-[var(--muted)]">{fit}%</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={isFinished || !selectedOutId || !selectedInId}
-            onClick={handleConfirmSub}
-            className="min-h-[44px] w-full bg-[var(--accent)] px-4 py-2.5 text-xs font-extrabold  text-[var(--accent-contrast)] transition hover:brightness-110 disabled:opacity-40"
-          >
-            Confirm Substitution
-          </button>
-        </div>
-      )}
-
-      {/* TAB 3: PLAYER INSTRUCTIONS & TOUCHLINE SHOUTS */}
-      {tab === "roles" && (
-        <div className="space-y-4 p-3.5 text-xs">
-          {/* Shout to the whole team */}
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold  text-[var(--muted)]">
-                Shout to the whole team
-              </span>
-              <span className="text-[11px] text-[var(--muted)]">
-                {shoutCooldown > 0
-                  ? `Next shout in ${shoutCooldown} min`
-                  : team.activeShout
-                    ? `Active: ${SHOUT_DEFINITIONS[team.activeShout.shout].label}`
-                    : "One shout every few minutes"}
-              </span>
-            </div>
-            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-              {(Object.keys(SHOUT_DEFINITIONS) as TouchlineShout[]).map((key) => {
-                const def = SHOUT_DEFINITIONS[key];
-                const isActive = team.activeShout?.shout === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    disabled={isFinished || session.status === "pre_match" || shoutCooldown > 0}
-                    onClick={() => handleShout(key)}
-                    title={def.description}
-                    className={`min-h-[44px] border px-2.5 py-2 text-left transition ${
-                      isActive
-                        ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
-                        : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)]"
-                    } disabled:opacity-45`}
-                  >
-                    <p className="text-[11px] font-bold">{def.label}</p>
-                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--muted)]">{def.description}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Individual Tell one players */}
-          <div className="border-t border-[var(--border)] pt-3">
-            <label
-              htmlFor="player-instr-select"
-              className="block text-[11px] font-bold  text-[var(--muted)]"
-            >
-              Tell one player
-            </label>
-            <select
-              id="player-instr-select"
-              value={effectiveRolePlayerId}
-              onChange={(e) => setSelectedRolePlayerId(e.target.value)}
-              className="mt-1 min-h-[44px] w-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-semibold"
-            >
-              {team.onPitchIds.map((pid, idx) => {
-                const p = playersById.get(pid);
-                const curInstr = team.tactics.playerInstructions[pid] ?? "balanced";
-                return (
-                  <option key={pid} value={pid}>
-                    {slots[idx]} — {p ? `${p.firstName[0]}. ${p.lastName}` : pid} (
-                    {TACTICAL_TRADE_OFFS.playerInstructions[curInstr].label})
+        {tab === "tactics" && (
+          <>
+            <label className="mb-5 block text-sm font-semibold">
+              Formation
+              <select
+                disabled={isFinished}
+                value={team.tactics.formation}
+                onChange={(e) => onApplyTactics({ formation: e.target.value as typeof team.tactics.formation })}
+                className="mt-1.5 min-h-[48px] w-full bg-[var(--surface-2)] px-3 text-sm font-normal"
+              >
+                {FORMATION_IDS.map((f) => (
+                  <option key={f} value={f}>
+                    {FORMATIONS[f].label}
                   </option>
-                );
-              })}
-            </select>
+                ))}
+              </select>
+            </label>
+            <TeamStyle tactics={team.tactics} onPatch={onApplyTactics} disabled={isFinished} />
+            <More label="Tell one player" className="border-t border-[var(--border)] pt-1">
+              <div className="pt-2">
+                <PlayerJob
+                  players={team.onPitchIds.map((id, i) => ({ id, label: `${playerName(playersById.get(id))}, ${slots[i]}` }))}
+                  playerId={effectiveRolePlayerId}
+                  onPick={setSelectedRolePlayerId}
+                  tactics={team.tactics}
+                  onPatch={onApplyTactics}
+                  disabled={isFinished}
+                />
+              </div>
+            </More>
+          </>
+        )}
 
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              {PLAYER_INSTRUCTIONS.map((instr) => {
-                const currentInstr: PlayerInstruction =
-                  team.tactics.playerInstructions[effectiveRolePlayerId] ?? "balanced";
-                const active = currentInstr === instr;
-                const info = TACTICAL_TRADE_OFFS.playerInstructions[instr];
-                return (
-                  <button
-                    key={instr}
-                    type="button"
-                    disabled={isFinished || !effectiveRolePlayerId}
-                    onClick={() =>
-                      onApplyTactics({
-                        playerInstruction: { playerId: effectiveRolePlayerId, instruction: instr },
-                      })
-                    }
-                    className={`min-h-[44px] border px-2.5 py-1.5 text-left transition ${
-                      active
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
-                        : "border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--muted)]"
-                    }`}
-                  >
-                    <p className="text-[11px] font-bold">{info.label}</p>
-                    <p className={`text-[11px] leading-snug ${active ? "text-[var(--accent-contrast)] opacity-80" : "text-[var(--muted)]"}`}>
-                      {info.upside}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: ASSISTANT MANAGER */}
-      {tab === "assistant" && (
-        <div className="space-y-2.5 p-3.5 text-xs">
-          <p className="text-[11px] text-[var(--muted)]">
-            Your assistant watches chances, tired legs and bookings, and tells you whether a tactical change worked.
-          </p>
-          {activeNotes.length === 0 ? (
-            <div className="border border-dashed border-[var(--border)] p-4 text-center text-[var(--muted)]">
-              Nothing to report yet. Advice appears here as the match develops.
-            </div>
+        {tab === "assistant" &&
+          (activeNotes.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">Nothing to report yet. Advice appears here as the match develops.</p>
           ) : (
-            <ul className="space-y-2">
+            <ul className="space-y-5">
               {activeNotes.map((note) => (
-                <li
-                  key={note.id}
-                  className={`border p-3 ${
-                    note.kind === "verdict"
-                      ? "border-[var(--accent)]/50 bg-[var(--accent)]/5"
-                      : "border-amber-500/40 bg-amber-500/5"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold  text-[var(--accent)]">
-                      {note.minute}&apos; · {note.kind === "verdict" ? "Did it work?" : "Suggestion"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDismissNote(note.id)}
-                      className="-my-2 min-h-[44px] px-2 text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
-                    >
-                      Dismiss
-                    </button>
+                <li key={note.id}>
+                  <p className="text-xs text-[var(--muted)]">
+                    {note.minute}&apos;, {note.kind === "verdict" ? "did it work?" : "a suggestion"}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold">{note.headline}</p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-[var(--muted)]">{note.detail}</p>
+                  <div className="mt-2 flex gap-2">
+                    {note.recommendedPatch && !isFinished && (
+                      <Button
+                        kind="primary"
+                        onClick={() => {
+                          onApplyTactics(note.recommendedPatch!);
+                          onDismissNote(note.id);
+                        }}
+                      >
+                        Do it
+                      </Button>
+                    )}
+                    <Button onClick={() => onDismissNote(note.id)}>Dismiss</Button>
                   </div>
-                  <p className="mt-1 font-bold">{note.headline}</p>
-                  <p className="mt-0.5 leading-relaxed text-[var(--muted)]">{note.detail}</p>
-                  {note.recommendedPatch && !isFinished && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onApplyTactics(note.recommendedPatch!);
-                        onDismissNote(note.id);
-                      }}
-                      className="mt-2 min-h-[44px] bg-[var(--accent)] px-3 py-1.5 text-[11px] font-bold text-[var(--accent-contrast)] hover:brightness-110"
-                    >
-                      Apply Suggestion
-                    </button>
-                  )}
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-      )}
+          ))}
+      </div>
     </section>
   );
 }
