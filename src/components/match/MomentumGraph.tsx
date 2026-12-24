@@ -1,5 +1,6 @@
 "use client";
 
+import { chartColor } from "@/ui/color";
 import type { MatchEvent, MomentumPoint } from "@/engine";
 
 interface MomentumGraphProps {
@@ -29,16 +30,16 @@ export function MomentumGraph({
   );
 
   return (
-    <div className="border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-      <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[var(--muted)]">
+    <div>
+      <div className="mb-1 flex items-center justify-between text-[12px] font-semibold text-[var(--muted)]">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2" style={{ backgroundColor: homeColor }} />
+          <span className="inline-block h-2 w-2" style={{ backgroundColor: chartColor(homeColor) }} />
           {homeShort} on top
         </span>
         <span>Half-time</span>
         <span className="flex items-center gap-1.5">
           {awayShort} on top
-          <span className="inline-block h-2 w-2" style={{ backgroundColor: awayColor }} />
+          <span className="inline-block h-2 w-2" style={{ backgroundColor: chartColor(awayColor) }} />
         </span>
       </div>
 
@@ -76,7 +77,7 @@ export function MomentumGraph({
               y={isHome ? midY - barH : midY}
               width={barW}
               height={Math.max(1, barH)}
-              fill={isHome ? homeColor : awayColor}
+              fill={chartColor(isHome ? homeColor : awayColor)}
               fillOpacity={0.85}
             />
           );
@@ -89,7 +90,7 @@ export function MomentumGraph({
           const y = isHome ? 7 : height - 7;
           const fill =
             ev.type === "goal" || ev.type === "own_goal"
-              ? "#00E5A0"
+              ? "var(--foreground)"
               : ev.type === "red_card"
                 ? "#F43F5E"
                 : "#F59E0B";
@@ -100,7 +101,7 @@ export function MomentumGraph({
               cy={y}
               r={3.5}
               fill={fill}
-              stroke="#0B0E14"
+              stroke="var(--surface)"
               strokeWidth={1}
             />
           );

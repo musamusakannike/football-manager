@@ -19,15 +19,15 @@ export function MatchTeams({
         <ClubCrest
           clubId={t.clubId}
           shortName={t.shortName ?? t.clubName.slice(0, 3)}
-          primary={t.colors?.primary ?? "#00E5A0"}
+          primary={t.colors?.primary ?? "#17201b"}
           secondary={t.colors?.secondary ?? "#FFFFFF"}
           reputation={t.reputation}
-          size={56}
+          size={76}
         />
-        <p className="text-[15px] font-extrabold leading-tight tracking-tight sm:text-lg">{t.clubName}</p>
+        <p className="text-base font-bold leading-tight sm:text-xl">{t.clubName}</p>
         <p className="text-xs text-[var(--muted)]">
           {side === "home" ? "Home" : "Away"}
-          {userSide === side && <strong className="text-[var(--accent)]">, your team</strong>}
+          {userSide === side && <strong className="text-[var(--foreground)]">, your team</strong>}
         </p>
       </div>
     );

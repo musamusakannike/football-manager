@@ -139,49 +139,18 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   },
 };
 
-export const SCREEN_TIPS: Record<string, { title: string; body: string }> = {
-  home: {
-    title: "Your desk",
-    body: "The green button always moves the game on. Everything else can wait.",
-  },
-  squad_roster: {
-    title: "Your players",
-    body: "Red means a player cannot play, and says why. Tap a name to see fitness, mood, and contract.",
-  },
-  squad_tactics: {
-    title: "Your team",
-    body: "Tap two players to swap them. Start with mentality and leave the rest until you want it.",
-  },
-  squad_training: {
-    title: "Training",
-    body: "Pick one focus and leave it. Lower the intensity before a busy week.",
-  },
-  transfers: {
-    title: "Buying and selling",
-    body: "Scout a player first to see how good they really are. Offers for your own players wait under Offers.",
-  },
-  league_table: {
-    title: "The table",
-    body: "Win for three points, draw for one. Your club is highlighted.",
-  },
-  league_cups: {
-    title: "Cups",
-    body: "Lose and you are out. Level after 90 minutes means extra time, then penalties.",
-  },
-  club_finances: {
-    title: "Money",
-    body: "Wages go out and sponsor money comes in every Monday. Home matches bring ticket money.",
-  },
-  club_staff: {
-    title: "Your staff",
-    body: "One person per job. Better people cost more each week.",
-  },
-  club_board: {
-    title: "The board",
-    body: "Results raise their mood. Your past seasons and trophies are kept here too.",
-  },
-  club_saves: {
-    title: "Saves",
-    body: "The game saves itself, even in the middle of a match.",
-  },
+/** One sentence, shown the first time a screen is opened. */
+export const SCREEN_TIPS: Record<string, string> = {
+  inbox: "Messages marked “Answer” wait for a decision. The rest is only news.",
+  roster: "Red means a player cannot play. Tap a name for the full story.",
+  tactics: "Tap two players to swap them. The style of play is one tab away.",
+  training: "Pick one focus and leave it. Ease off before a busy week.",
+  youth: "Promoting a youngster gives them a first-team contract straight away.",
+  market: "Scout a player first to see how good they really are.",
+  offers: "Bids for your players lapse when the transfer window closes.",
+  fixtures: "Your own matches are in bold.",
+  cups: "Lose and you are out. Level after 90 minutes means extra time, then penalties.",
+  finances: "Wages go out and sponsor money comes in every Monday.",
+  staff: "One person per job. Better people cost more each week.",
+  board: "Good results raise the board's mood. Bad runs bring demands.",
 };

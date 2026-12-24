@@ -1,9 +1,9 @@
 import { nextShootoutSide, type LiveMatchSession, type MatchSide, type PenaltyShootout } from "@/engine";
 
 const MARK = {
-  scored: { char: "✓", cls: "bg-[var(--accent)] text-[var(--accent-contrast)]", say: "scored" },
-  saved: { char: "✕", cls: "bg-[var(--danger)] text-white", say: "saved" },
-  missed: { char: "✕", cls: "bg-[var(--danger)] text-white", say: "missed" },
+  scored: { char: "✓", cls: "bg-[var(--good)] text-[var(--on-status)]", say: "scored" },
+  saved: { char: "✕", cls: "bg-[var(--danger)] text-[var(--on-status)]", say: "saved" },
+  missed: { char: "✕", cls: "bg-[var(--danger)] text-[var(--on-status)]", say: "missed" },
 } as const;
 
 /** Every kick of the shootout, side by side. `hideLast` keeps the kick on screen a secret. */
@@ -25,7 +25,7 @@ export function ShootoutBoard({
     const taken = kicks.filter((k) => k.side === side);
     return (
       <div className="flex min-h-[44px] items-center gap-3 px-4 py-1.5">
-        <span className={`w-28 min-w-0 truncate text-[13px] sm:w-44 ${upNext === side ? "font-extrabold" : "font-medium text-[var(--muted)]"}`}>
+        <span className={`w-28 min-w-0 truncate text-sm sm:w-44 ${upNext === side ? "font-semibold" : "font-medium text-[var(--muted)]"}`}>
           {session[side].clubName}
         </span>
         <span className="flex flex-1 flex-wrap gap-1">
@@ -37,22 +37,22 @@ export function ShootoutBoard({
                 key={i}
                 role="img"
                 aria-label={mark ? `Kick ${i + 1}: ${mark.say}` : `Kick ${i + 1}: to come`}
-                className={`flex h-6 w-6 items-center justify-center text-xs font-black ${mark ? mark.cls : "border border-[var(--border-strong)]"}`}
+                className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${mark ? mark.cls : "border border-[var(--border-strong)]"}`}
               >
                 {mark?.char}
               </span>
             );
           })}
         </span>
-        <span className="text-xl font-black tabular-nums">{taken.filter((k) => k.outcome === "scored").length}</span>
+        <span className="text-xl font-bold tabular-nums">{taken.filter((k) => k.outcome === "scored").length}</span>
       </div>
     );
   };
 
   return (
-    <section aria-label="Penalty shootout" className="border border-[var(--border)] bg-[var(--surface)]">
-      <div className="border-b border-[var(--border)] px-4 py-2.5">
-        <h2 className="text-sm font-extrabold">Penalty shootout</h2>
+    <section aria-label="Penalty shootout" className="rounded-xl bg-[var(--surface)] pb-2">
+      <div className="px-4 pb-1 pt-4">
+        <h2 className="text-base font-bold">Penalty shootout</h2>
         <p className="text-xs text-[var(--muted)]">
           Five kicks each. If it is still level, the next team to lead after a pair of kicks wins.
         </p>

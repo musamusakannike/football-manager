@@ -1,31 +1,28 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, type CSSProperties } from "react";
-import { useGameStore, type MainTab } from "@/store/gameStore";
-import { ClubCrest } from "./assets/ProceduralAssets";
-import {
-  HelpIcon,
-  HomeIcon,
-  MoonIcon,
-  ShieldIcon,
-  SoundOffIcon,
-  SoundOnIcon,
-  SquadIcon,
-  SunIcon,
-  TransfersIcon,
-  TrophyIcon,
-} from "./ui/Icons";
-import { SegmentedTabs } from "./ui/BroadcastPrimitives";
-import { StartScreen } from "./StartScreen";
-import { HomeScreen } from "./HomeScreen";
-import { ScreenTipBanner } from "./ScreenTipBanner";
-import { CelebrationOverlay } from "./CelebrationOverlay";
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties } from "react";
+import { getNextActionSummary, isSeasonComplete, needsAnswer } from "@/engine";
+import { useGameStore } from "@/store/gameStore";
+import { clubColors } from "@/ui/color";
+import { parsePlace, SECTIONS, type MainTab, type SubTab } from "@/ui/nav";
 import { formatDate } from "@/ui/readings";
+import { ClubCrest } from "./assets/ProceduralAssets";
+import { CelebrationOverlay } from "./CelebrationOverlay";
+import { GuideBar } from "./Guide";
+import { HomeScreen } from "./HomeScreen";
+import { InboxScreen } from "./InboxScreen";
+import { MenuSheet } from "./MenuSheet";
+import { QuickFind } from "./QuickFind";
+import { ScreenTip } from "./ScreenTip";
+import { StartScreen } from "./StartScreen";
+import { SegmentedTabs } from "./ui/BroadcastPrimitives";
+import { Button } from "./ui/Buttons";
+import { HomeIcon, MenuIcon, SearchIcon, ShieldIcon, SquadIcon, TransfersIcon, TrophyIcon } from "./ui/Icons";
 
 function ScreenLoading() {
   return (
-    <p role="status" className="border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--muted)]">
+    <p role="status" className="p-6 text-sm text-[var(--muted)]">
       Opening…
     </p>
   );
@@ -35,11 +32,15 @@ function ScreenLoading() {
 // fetched ahead of time once the career is open (see the idle preload below).
 const loadSquad = () => import("./SquadScreen").then((m) => m.SquadScreen);
 const loadTactics = () => import("./TacticsScreen").then((m) => m.TacticsScreen);
-const loadTraining = () => import("./TrainingYouthScreen").then((m) => m.TrainingYouthScreen);
+const loadTraining = () => import("./TrainingScreen").then((m) => m.TrainingScreen);
+const loadYouth = () => import("./YouthScreen").then((m) => m.YouthScreen);
 const loadTransfers = () => import("./TransfersScreen").then((m) => m.TransfersScreen);
 const loadLeague = () => import("./LeagueScreen").then((m) => m.LeagueScreen);
+const loadFixtures = () => import("./FixturesScreen").then((m) => m.FixturesScreen);
 const loadCups = () => import("./CupsScreen").then((m) => m.CupsScreen);
-const loadClub = () => import("./ClubScreen").then((m) => m.ClubScreen);
+const loadSaves = () => import("./SavesSheet").then((m) => m.SavesSheet);
+const loadSponsors = () => import("./SponsorsScreen").then((m) => m.SponsorsScreen);
+const loadFacilities = () => import("./FacilitiesScreen").then((m) => m.FacilitiesScreen);
 const loadFinances = () => import("./FinancesScreen").then((m) => m.FinancesScreen);
 const loadStaff = () => import("./StaffScreen").then((m) => m.StaffScreen);
 const loadBoard = () => import("./BoardHistoryScreen").then((m) => m.BoardHistoryScreen);
@@ -48,11 +49,15 @@ const loadProfile = () => import("./PlayerProfileModal").then((m) => m.PlayerPro
 
 const SquadScreen = dynamic(loadSquad, { loading: ScreenLoading });
 const TacticsScreen = dynamic(loadTactics, { loading: ScreenLoading });
-const TrainingYouthScreen = dynamic(loadTraining, { loading: ScreenLoading });
+const TrainingScreen = dynamic(loadTraining, { loading: ScreenLoading });
+const YouthScreen = dynamic(loadYouth, { loading: ScreenLoading });
 const TransfersScreen = dynamic(loadTransfers, { loading: ScreenLoading });
 const LeagueScreen = dynamic(loadLeague, { loading: ScreenLoading });
+const FixturesScreen = dynamic(loadFixtures, { loading: ScreenLoading });
 const CupsScreen = dynamic(loadCups, { loading: ScreenLoading });
-const ClubScreen = dynamic(loadClub, { loading: ScreenLoading });
+const SavesSheet = dynamic(loadSaves);
+const SponsorsScreen = dynamic(loadSponsors, { loading: ScreenLoading });
+const FacilitiesScreen = dynamic(loadFacilities, { loading: ScreenLoading });
 const FinancesScreen = dynamic(loadFinances, { loading: ScreenLoading });
 const StaffScreen = dynamic(loadStaff, { loading: ScreenLoading });
 const BoardHistoryScreen = dynamic(loadBoard, { loading: ScreenLoading });
@@ -68,298 +73,353 @@ const HelpScreen = dynamic(() => import("./HelpScreen").then((m) => m.HelpScreen
 
 const PRELOAD = [
   loadLive, loadTactics, loadSquad, loadProfile, loadLeague, loadTransfers,
-  loadTraining, loadCups, loadFinances, loadStaff, loadBoard, loadClub,
+  loadTraining, loadCups, loadFinances, loadStaff, loadBoard, loadSaves, loadYouth, loadFixtures, loadSponsors, loadFacilities,
 ];
 
-const NAV_ITEMS: ReadonlyArray<{ id: MainTab; label: string; Icon: typeof HomeIcon }> = [
-  { id: "home", label: "Hub", Icon: HomeIcon },
-  { id: "squad", label: "Squad", Icon: SquadIcon },
-  { id: "transfers", label: "Market", Icon: TransfersIcon },
-  { id: "league", label: "League", Icon: TrophyIcon },
-  { id: "club", label: "Club", Icon: ShieldIcon },
-];
+const ICONS: Record<MainTab, typeof HomeIcon> = {
+  home: HomeIcon,
+  squad: SquadIcon,
+  transfers: TransfersIcon,
+  league: TrophyIcon,
+  club: ShieldIcon,
+};
+
+const SCREENS: Record<SubTab, ComponentType> = {
+  today: HomeScreen,
+  inbox: InboxScreen,
+  roster: SquadScreen,
+  tactics: TacticsScreen,
+  training: TrainingScreen,
+  youth: YouthScreen,
+  market: TransfersScreen,
+  shortlist: TransfersScreen,
+  offers: TransfersScreen,
+  history: TransfersScreen,
+  table: LeagueScreen,
+  fixtures: FixturesScreen,
+  cups: CupsScreen,
+  finances: FinancesScreen,
+  sponsors: SponsorsScreen,
+  facilities: FacilitiesScreen,
+  staff: StaffScreen,
+  board: BoardHistoryScreen,
+};
+
+/** Keeps the address bar and the browser's Back button in step with the open screen. */
+function useAddressBar(hasCareer: boolean, tab: MainTab, sub: SubTab) {
+  const go = useGameStore((s) => s.go);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!hasCareer) {
+      if (started.current) window.history.replaceState(null, "", window.location.pathname);
+      started.current = false;
+      return;
+    }
+    const hash = `#${tab}/${sub}`;
+    if (!started.current) {
+      started.current = true;
+      const asked = parsePlace(window.location.hash);
+      if (asked) go(asked.tab, asked.sub);
+      else window.history.replaceState(null, "", hash);
+    } else if (window.location.hash !== hash) {
+      window.history.pushState(null, "", hash);
+    }
+  }, [hasCareer, tab, sub, go]);
+
+  useEffect(() => {
+    if (!hasCareer) return;
+    const onBack = () => {
+      const place = parsePlace(window.location.hash);
+      if (place) go(place.tab, place.sub);
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [hasCareer, go]);
+}
+
+/** Sits above everything, open sheets included. */
+function Toast({ text }: { text: string }) {
+  const setToast = useGameStore((s) => s.setToast);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.showPopover?.();
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
+  }, [text, setToast]);
+  return (
+    <div
+      ref={ref}
+      popover="manual"
+      role="status"
+      className="fixed inset-x-4 bottom-20 top-auto m-0 mx-auto w-auto max-w-md rounded-lg bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg lg:bottom-6"
+    >
+      {text}
+    </div>
+  );
+}
 
 export function AppShell() {
   const initApp = useGameStore((s) => s.initApp);
-  const isLoadingDb = useGameStore((s) => s.isLoadingDb);
+  const ready = useGameStore((s) => s.baseDatabase !== null);
   const dbError = useGameStore((s) => s.dbError);
   const career = useGameStore((s) => s.career);
   const activeTab = useGameStore((s) => s.activeTab);
-  const setActiveTab = useGameStore((s) => s.setActiveTab);
-  const squadSubTab = useGameStore((s) => s.squadSubTab);
-  const setSquadSubTab = useGameStore((s) => s.setSquadSubTab);
-  const leagueSubTab = useGameStore((s) => s.leagueSubTab);
-  const setLeagueSubTab = useGameStore((s) => s.setLeagueSubTab);
-  const clubSubTab = useGameStore((s) => s.clubSubTab);
-  const setClubSubTab = useGameStore((s) => s.setClubSubTab);
+  const subTabs = useGameStore((s) => s.subTabs);
+  const go = useGameStore((s) => s.go);
   const showDbEditor = useGameStore((s) => s.showDbEditor);
   const showHelp = useGameStore((s) => s.showHelp);
-  const setShowHelp = useGameStore((s) => s.setShowHelp);
+  const showSaves = useGameStore((s) => s.showSaves);
   const theme = useGameStore((s) => s.theme);
-  const toggleTheme = useGameStore((s) => s.toggleTheme);
-  const soundEnabled = useGameStore((s) => s.soundEnabled);
-  const toggleSound = useGameStore((s) => s.toggleSound);
   const toast = useGameStore((s) => s.toast);
-  const setToast = useGameStore((s) => s.setToast);
+  const isAdvancing = useGameStore((s) => s.isAdvancing);
+  const continueDay = useGameStore((s) => s.continueDay);
+  const selectedPlayerId = useGameStore((s) => s.selectedPlayerId);
+
+  const [overlay, setOverlay] = useState<"find" | "menu" | null>(null);
 
   useEffect(() => {
     initApp();
   }, [initApp]);
 
   useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.classList.toggle("dark", theme === "dark");
-    }
+    document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
   const hasCareer = career !== null;
-  const hasSelectedPlayer = useGameStore((s) => s.selectedPlayerId !== null);
+  const inLiveMatch = Boolean(career?.liveMatch);
+  const sub = subTabs[activeTab];
+  useAddressBar(hasCareer, activeTab, sub);
+
   useEffect(() => {
     if (!hasCareer) return;
     const timer = setTimeout(() => PRELOAD.forEach((load) => void load().catch(() => {})), 1200);
     return () => clearTimeout(timer);
   }, [hasCareer]);
 
+  const canSearch = hasCareer && !inLiveMatch && !showHelp && !showDbEditor;
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast, setToast]);
+    if (!canSearch) return;
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, select, textarea");
+      const wanted = (e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey));
+      if (!wanted || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      setOverlay("find");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canSearch]);
 
-  if (isLoadingDb) {
+  if (dbError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-[var(--foreground)]">
-        <div className="h-9 w-9 animate-spin border-2 border-[var(--accent)] border-t-transparent" />
-        <p role="status" className="mt-4 text-sm text-[var(--muted)]">
+      <div className="flex min-h-screen flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-lg font-bold">The game could not load its clubs and players</h1>
+        <p className="mt-2 max-w-md text-sm text-[var(--muted)]">
+          Check your connection and try again. Your saved careers are safe.
+        </p>
+        <Button kind="primary" onClick={() => initApp()} className="mt-5">
+          Try again
+        </Button>
+        <p className="mt-5 max-w-md text-xs text-[var(--muted)]">{dbError}</p>
+      </div>
+    );
+  }
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-6">
+        <p role="status" className="text-sm text-[var(--muted)]">
           Getting the clubs and players ready…
         </p>
       </div>
     );
   }
 
-  if (dbError) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-center">
-        <p className="text-base font-extrabold text-rose-500">The game could not load its clubs and players</p>
-        <p className="mt-2 max-w-md text-[13px] text-[var(--muted)]">Check your connection and try again. Your saved careers are safe.</p>
-        <button
-          type="button"
-          onClick={() => initApp()}
-          className="mt-4 min-h-[44px] bg-[var(--accent)] px-5 text-xs font-extrabold text-[var(--accent-contrast)]"
-        >
-          Try again
-        </button>
-        <p className="mt-4 max-w-md font-mono text-[11px] text-[var(--muted)]">{dbError}</p>
-      </div>
+  const layers = (
+    <>
+      {overlay === "find" && <QuickFind onClose={() => setOverlay(null)} />}
+      {overlay === "menu" && <MenuSheet onClose={() => setOverlay(null)} />}
+      {toast && <Toast key={toast} text={toast} />}
+    </>
+  );
+
+  if (showDbEditor) return <><DatabaseEditorScreen />{layers}</>;
+  if (showHelp) return <><HelpScreen />{layers}</>;
+  if (!career) return <><StartScreen onMenu={() => setOverlay("menu")} />{layers}</>;
+
+  const club = career.database.clubs.find((c) => c.id === career.userClubId);
+  const colors = clubColors(club?.colors);
+  const clubVars = { "--club": colors.bg, "--club-ink": colors.ink } as CSSProperties;
+  const section = SECTIONS.find((s) => s.id === activeTab)!;
+  const Screen = SCREENS[sub];
+  const isToday = sub === "today";
+  const waiting = career.news.filter(needsAnswer).length;
+  const bids = career.transfers.offers.filter((o) => o.status === "pending" && o.fromClubId === career.userClubId).length;
+  const badge = (id: MainTab | SubTab) =>
+    id === "home" || id === "inbox" ? waiting : id === "transfers" || id === "offers" ? bids : 0;
+
+  const crest = (size: number) =>
+    club && (
+      <ClubCrest
+        clubId={club.id}
+        shortName={club.shortName}
+        primary={club.colors.primary}
+        secondary={club.colors.secondary}
+        reputation={club.reputation}
+        size={size}
+      />
     );
-  }
-
-  if (showDbEditor) return <DatabaseEditorScreen />;
-  if (showHelp) return <HelpScreen />;
-  if (!career) return <StartScreen />;
-
-  const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
-  const inLiveMatch = Boolean(career.liveMatch);
-
-  const currentTipKey =
-    activeTab === "home"
-      ? "home"
-      : activeTab === "transfers"
-        ? "transfers"
-        : activeTab === "squad"
-          ? `squad_${squadSubTab}`
-          : activeTab === "league"
-            ? `league_${leagueSubTab}`
-            : `club_${clubSubTab}`;
-
-  const clubVars = {
-    "--club-primary": userClub?.colors.primary ?? "#00E5A0",
-    "--club-secondary": userClub?.colors.secondary ?? "#FFFFFF",
-  } as CSSProperties;
+  const count = (n: number) =>
+    n > 0 && (
+      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--danger)] px-1.5 text-[12px] font-semibold tabular-nums text-[var(--on-status)]">
+        {n}
+        <span className="sr-only"> waiting</span>
+      </span>
+    );
+  const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center hover:bg-[var(--surface-hover)]";
+  const continueButton = !isSeasonComplete(career) && (
+    <Button kind="primary" disabled={isAdvancing} onClick={() => continueDay()} className="shrink-0">
+      {isAdvancing ? "Moving on…" : getNextActionSummary(career).label}
+    </Button>
+  );
 
   return (
-    <div
-      style={clubVars}
-      className="min-h-screen bg-[var(--background)] pb-20 text-[var(--foreground)] md:pb-8"
-    >
+    <div style={clubVars} className={inLiveMatch ? "min-h-screen" : "min-h-screen pb-20 lg:pb-0 lg:pl-60"}>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-xs focus:font-extrabold focus:text-[var(--accent-contrast)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--accent)] focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-[var(--accent-contrast)]"
       >
         Skip to main content
       </a>
 
-      {/* Club color identity top rail */}
-      <div className="h-1 w-full" style={{ backgroundColor: userClub?.colors.primary ?? "#00E5A0" }} />
-
-      {/* Broadcast Control Room Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {userClub && (
-              <ClubCrest
-                clubId={userClub.id}
-                shortName={userClub.shortName}
-                primary={userClub.colors.primary}
-                secondary={userClub.colors.secondary}
-                reputation={userClub.reputation}
-                size={34}
-              />
-            )}
+      {/* Large screens: every section on the left, the open one unfolded */}
+      {!inLiveMatch && (
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] p-3 lg:flex">
+          <div className="flex items-center gap-3 px-2 pb-5 pt-3">
+            {crest(44)}
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold tracking-tight leading-tight">
-                {userClub?.name}
-              </p>
-              <p className="truncate text-[11px] text-[var(--muted)] tabular-nums">
-                {career.managerName} · {formatDate(career.currentDate, true)}
-              </p>
+              <p className="text-[15px] font-bold leading-tight">{club?.name}</p>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">{formatDate(career.currentDate, true)}</p>
             </div>
           </div>
-
-          {/* Desktop Primary Navigation */}
-          {!inLiveMatch && (
-            <nav aria-label="Main navigation" className="hidden items-center md:flex">
-              {NAV_ITEMS.map(({ id, label, Icon }) => {
-                const active = activeTab === id;
-                return (
+          <nav aria-label="Main" className="flex-1 space-y-0.5">
+            {SECTIONS.map(({ id, label, subs }) => {
+              const Icon = ICONS[id];
+              const open = activeTab === id;
+              return (
+                <div key={id}>
                   <button
-                    key={id}
                     type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setActiveTab(id)}
-                    className={`flex min-h-[44px] items-center gap-1.5 border-b-2 px-3.5 text-xs font-bold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                      active
-                        ? "border-[var(--accent)] text-[var(--accent)]"
-                        : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
-                    }`}
+                    aria-expanded={open}
+                    onClick={() => go(id, open ? subs[0].id : undefined)}
+                    className={`flex min-h-[44px] w-full items-center gap-3 px-3 text-left text-[15px] ${open ? "font-bold" : "font-medium text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"}`}
                   >
-                    <Icon size={14} />
-                    <span>{label}</span>
+                    <Icon size={20} />
+                    <span className="flex-1">{label}</span>
+                    {!open && count(badge(id))}
                   </button>
-                );
-              })}
-            </nav>
-          )}
-
-          {/* Utility Controls */}
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-label={soundEnabled ? "Mute matchday audio" : "Enable matchday audio"}
-              title={soundEnabled ? "Audio On" : "Audio Off"}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-            >
-              {soundEnabled ? <SoundOnIcon size={15} /> : <SoundOffIcon size={15} />}
+                  {open && (
+                    <ul className="mb-2 ml-[21px] border-l border-[var(--border-strong)] pl-3">
+                      {subs.map((x) => (
+                        <li key={x.id}>
+                          <button
+                            type="button"
+                            aria-current={sub === x.id ? "page" : undefined}
+                            onClick={() => go(id, x.id)}
+                            className={`flex min-h-[38px] w-full items-center justify-between px-3 text-left text-sm ${sub === x.id ? "bg-[var(--surface-hover)] font-semibold" : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"}`}
+                          >
+                            {x.label}
+                            {count(badge(x.id))}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+          <div className="mt-4 space-y-0.5 text-sm font-medium text-[var(--muted)]">
+            <button type="button" onClick={() => setOverlay("find")} className="flex min-h-[44px] w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]">
+              <SearchIcon size={20} />
+              <span className="flex-1">Find a player or screen</span>
+              <kbd className="font-sans">/</kbd>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowHelp(true)}
-              aria-label="Open Help and Glossary"
-              title="Help & Glossary"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-            >
-              <HelpIcon size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              title={theme === "dark" ? "Light Theme" : "Dark Theme"}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-            >
-              {theme === "dark" ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+            <button type="button" onClick={() => setOverlay("menu")} className="flex min-h-[44px] w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]">
+              <MenuIcon size={20} />
+              Menu
             </button>
           </div>
+        </aside>
+      )}
+
+      {/* Phones and tablets, and every size during a match */}
+      <header className={`sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] ${inLiveMatch ? "" : "lg:hidden"}`}>
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-3 pr-1 sm:pl-4">
+          {crest(32)}
+          <div className="ml-1.5 min-w-0 flex-1">
+            <p className="truncate text-sm font-bold leading-tight">{club?.name}</p>
+            <p className="truncate text-xs text-[var(--muted)]">{formatDate(career.currentDate)}</p>
+          </div>
+          {!inLiveMatch && !isToday && continueButton}
+          {!inLiveMatch && (
+            <button type="button" onClick={() => setOverlay("find")} aria-label="Find a player or screen" className={iconButton}>
+              <SearchIcon size={20} />
+            </button>
+          )}
+          <button type="button" onClick={() => setOverlay("menu")} aria-label="Menu" className={iconButton}>
+            <MenuIcon size={20} />
+          </button>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main id="main-content" className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-4 animate-broadcast-in">
+      <main id="main-content" className={`mx-auto px-3 py-4 sm:px-6 ${inLiveMatch ? "max-w-6xl" : "max-w-5xl lg:py-8"}`}>
         {inLiveMatch ? (
           <LiveMatchScreen />
         ) : (
           <>
-            {activeTab !== "home" && <ScreenTipBanner tipKey={currentTipKey} />}
-            {activeTab === "home" && <HomeScreen />}
-            {activeTab === "squad" && (
-              <div className="space-y-4">
-                <SegmentedTabs
-                  ariaLabel="Squad sections"
-                  value={squadSubTab}
-                  onChange={setSquadSubTab}
-                  items={[
-                    { id: "roster", label: "Players" },
-                    { id: "tactics", label: "Tactics" },
-                    { id: "training", label: "Training" },
-                  ]}
-                />
-                {squadSubTab === "roster" && <SquadScreen />}
-                {squadSubTab === "tactics" && <TacticsScreen />}
-                {squadSubTab === "training" && <TrainingYouthScreen />}
-              </div>
+            <SegmentedTabs
+              ariaLabel={`${section.label} sections`}
+              className="-mx-3 mb-4 px-3 sm:mx-0 sm:px-0 lg:hidden"
+              value={sub}
+              onChange={(id) => go(activeTab, id)}
+              items={section.subs.map((x) => ({ id: x.id as SubTab, label: x.label, count: badge(x.id) }))}
+            />
+            {!isToday && (
+              <>
+                <div className="mb-5 hidden items-center justify-between gap-4 lg:flex">
+                  <h1 className="display text-3xl">{section.subs.find((x) => x.id === sub)?.label}</h1>
+                  {continueButton}
+                </div>
+                <GuideBar />
+                <ScreenTip tipKey={sub} />
+              </>
             )}
-            {activeTab === "transfers" && <TransfersScreen />}
-            {activeTab === "league" && (
-              <div className="space-y-4">
-                <SegmentedTabs
-                  ariaLabel="Competition sections"
-                  value={leagueSubTab}
-                  onChange={setLeagueSubTab}
-                  items={[
-                    { id: "table", label: "Table" },
-                    { id: "cups", label: "Cups" },
-                  ]}
-                />
-                {leagueSubTab === "table" ? <LeagueScreen /> : <CupsScreen />}
-              </div>
-            )}
-            {activeTab === "club" && (
-              <div className="space-y-4">
-                <SegmentedTabs
-                  ariaLabel="Club operations sections"
-                  value={clubSubTab}
-                  onChange={setClubSubTab}
-                  items={[
-                    { id: "finances", label: "Finances" },
-                    { id: "staff", label: "Staff" },
-                    { id: "board", label: "Board" },
-                    { id: "saves", label: "Saves" },
-                  ]}
-                />
-                {clubSubTab === "finances" && <FinancesScreen />}
-                {clubSubTab === "staff" && <StaffScreen />}
-                {clubSubTab === "board" && <BoardHistoryScreen />}
-                {clubSubTab === "saves" && <ClubScreen />}
-              </div>
-            )}
+            <div key={sub} className="animate-broadcast-in">
+              <Screen />
+            </div>
           </>
         )}
       </main>
 
-      {/* Mobile Bottom Navigation (44px+ touch targets) */}
       {!inLiveMatch && (
-        <nav
-          aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] md:hidden"
-        >
-          <div className="grid grid-cols-5">
-            {NAV_ITEMS.map(({ id, label, Icon }) => {
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] lg:hidden">
+          <div className="mx-auto grid max-w-xl grid-cols-5">
+            {SECTIONS.map(({ id, label }) => {
+              const Icon = ICONS[id];
               const active = activeTab === id;
               return (
                 <button
                   key={id}
                   type="button"
                   aria-current={active ? "page" : undefined}
-                  onClick={() => setActiveTab(id)}
-                  className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 border-t-2 text-[10px] font-bold uppercase tracking-wider transition ${
-                    active
-                      ? "border-[var(--accent)] text-[var(--accent)]"
-                      : "border-transparent text-[var(--muted)]"
-                  }`}
+                  onClick={() => go(id)}
+                  className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 text-[12px] -outline-offset-2 ${active ? "font-bold" : "font-medium text-[var(--muted)]"}`}
                 >
-                  <Icon size={16} />
-                  <span>{label}</span>
+                  <Icon size={22} strokeWidth={active ? 2.3 : 1.8} />
+                  {label}
+                  <span className="absolute left-1/2 top-1 ml-1.5">{count(badge(id))}</span>
                 </button>
               );
             })}
@@ -367,18 +427,10 @@ export function AppShell() {
         </nav>
       )}
 
-      {hasSelectedPlayer && <PlayerProfileModal />}
+      {showSaves && <SavesSheet />}
+      {selectedPlayerId && <PlayerProfileModal key={selectedPlayerId} />}
       {!inLiveMatch && <CelebrationOverlay />}
-
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed inset-x-3 bottom-[76px] z-50 border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-xs font-bold text-[var(--foreground)] shadow-lg ring-1 ring-[var(--border)] sm:left-auto sm:right-5 sm:max-w-md md:bottom-5"
-        >
-          {toast}
-        </div>
-      )}
+      {layers}
     </div>
   );
 }

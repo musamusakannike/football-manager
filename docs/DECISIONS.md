@@ -216,3 +216,12 @@ Running log of foundational architectural and design decisions for the Football 
 - **Context**: The scoreboard changed before the goal was shown, which spoiled it.
 - **Decision**: The engine is always ahead of the picture. While a new highlight plays, the match screen withholds that event and later ones from the score, ticker, feed, and shootout board. The pitch owns its animation loop and reports when a highlight finishes.
 - **Consequences**: Skipping a highlight reveals its result at once. Replays hide nothing.
+
+---
+
+## ADR 22: Club Colours, One Question per Screen
+
+- **Status**: Accepted (supersedes ADR 14)
+- **Context**: The dark "control room" look was dense: hairline boxes, mint accents, and many numbers at once. New managers did not know where to start.
+- **Decision**: A neutral base, light by default, where the managed club's colours are the only brand colour (`--club`, `--club-ink`, chosen for contrast in `src/ui/color.ts`). Green, amber, and red mean status only. `src/ui/nav.ts` is the single list of sections and screens; the sidebar, tabs, search, and address bar all read it. Each screen answers one question, and detail sits behind a tab, a disclosure, or a sheet. The first-week guide takes over the Hub one step at a time.
+- **Consequences**: A new screen is added in `nav.ts` and becomes reachable everywhere. `StadiumBackdrop` and `NewsIllustration` were removed. Saved theme choices are respected.

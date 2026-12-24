@@ -30,7 +30,7 @@ export function CelebrationOverlay() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="celebration-title"
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#05070b]/90 p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/70 p-5"
       onClick={dismiss}
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -49,8 +49,7 @@ export function CelebrationOverlay() {
         ))}
       </div>
       <div
-        className="celebrate-in relative w-full max-w-md border border-[#323d55] bg-[#12161f] p-6 text-center text-[#f1f5f9]"
-        style={{ borderTop: `4px solid ${club.colors.primary}` }}
+        className="celebrate-in relative w-full max-w-md rounded-2xl bg-[var(--club)] p-8 text-center text-[var(--club-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-center gap-4">
@@ -64,11 +63,11 @@ export function CelebrationOverlay() {
           />
           {isTrophy && <TrophyGraphic kind={celebration.kind === "title" ? "league" : "domestic_cup"} size={96} />}
         </div>
-        <h2 id="celebration-title" className="mt-4 text-2xl font-black tracking-tight">
+        <h2 id="celebration-title" className="mt-4 display text-3xl">
           {celebration.title}
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#a9b6cb]">{celebration.detail}</p>
-        <Button kind="primary" autoFocus onClick={dismiss} className="mt-5 w-full">
+        <p className="mt-2 text-sm leading-relaxed">{celebration.detail}</p>
+        <Button kind="club" autoFocus onClick={dismiss} className="mt-5 w-full">
           Carry on
         </Button>
       </div>

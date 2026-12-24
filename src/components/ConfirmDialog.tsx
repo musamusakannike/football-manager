@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { Button } from "./ui/Buttons";
+import { Sheet } from "./ui/Sheet";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -23,50 +24,20 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onCancel]);
-
   if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
-    >
-      <div className="w-full max-w-sm border border-[var(--border-strong)] bg-[var(--surface)] p-5 shadow-2xl">
-        <h2 id="confirm-dialog-title" className="text-base font-black">
-          {title}
-        </h2>
-        <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">{message}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-bold hover:border-[var(--accent)]"
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={`min-h-[44px] px-4 text-xs font-extrabold uppercase ${
-              destructive
-                ? "bg-[var(--danger)] text-white hover:bg-rose-700"
-                : "bg-[var(--accent)] text-[var(--accent-contrast)] hover:brightness-110"
-            }`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
+    <Sheet title={title} onClose={onCancel}>
+      <p className="text-sm leading-relaxed text-[var(--muted)]">{message}</p>
+      <div className="mt-6 grid grid-cols-2 gap-2">
+        <Button onClick={onCancel}>{cancelLabel}</Button>
+        <Button
+          kind="primary"
+          onClick={onConfirm}
+          className={destructive ? "!bg-[var(--danger)] !text-[var(--on-status)]" : ""}
+        >
+          {confirmLabel}
+        </Button>
       </div>
-    </div>
+    </Sheet>
   );
 }

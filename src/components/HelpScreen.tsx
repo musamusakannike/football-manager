@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { GLOSSARY } from "@/ui/glossary";
 import { useGameStore } from "@/store/gameStore";
-import { Panel, SectionBar } from "./ui/BroadcastPrimitives";
+import { More, Panel } from "./ui/BroadcastPrimitives";
+import { Button } from "./ui/Buttons";
+import { ChevronIcon } from "./ui/Icons";
 
 const HOW_TO_PLAY: ReadonlyArray<readonly [string, string]> = [
-  ["Press the green button", "On the Hub it moves the calendar on and stops when something needs you: a message, a problem, or a match."],
+  ["Press Continue", "It is on every screen. It moves the calendar on and stops when something needs you: a message, a problem, or a match."],
   ["Pick a team that can play", "Injured and banned players show in red with the reason. Rest tired ones, or they get slower and pick up injuries."],
   ["Choose how much risk to take", "Mentality is the one setting to learn first. Every option shows what you gain and what it costs."],
   ["Coach during the match", "Shout, swap a tired player, or change the plan. Changes take a few minutes to show on the pitch."],
@@ -32,84 +34,57 @@ export function HelpScreen() {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <div className="h-1 w-full bg-[var(--accent)]" />
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setShowHelp(false)}
-              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold hover:border-[var(--accent)]"
-            >
-              ← Back
-            </button>
-            <h1 className="text-sm font-extrabold tracking-tight sm:text-base">
-              How to play
-            </h1>
-          </div>
+    <div className="mx-auto min-h-screen max-w-2xl px-4 pb-16 pt-4 sm:px-6">
+      <button
+        type="button"
+        onClick={() => setShowHelp(false)}
+        className="-ml-2 flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold text-[var(--muted)] hover:text-[var(--foreground)]"
+      >
+        <ChevronIcon size={16} className="rotate-180" />
+        Back to the game
+      </button>
+      <h1 className="display mt-3 text-3xl sm:text-4xl">How to play</h1>
 
-          <div className="flex flex-wrap gap-2">
-            {career && (
-              <button
-                type="button"
-                onClick={replayTutorial}
-                className="min-h-[44px] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-[var(--accent-contrast)]"
-              >
-                Replay the first week
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={resetScreenTips}
-              className="min-h-[44px] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-bold"
-            >
-              Show tips again
-            </button>
-          </div>
-        </div>
-      </header>
+      <ol className="mt-6 space-y-5">
+        {HOW_TO_PLAY.map(([title, body], i) => (
+          <li key={title} className="flex gap-4">
+            <span className="display w-7 shrink-0 text-2xl leading-none text-[var(--muted)]">{i + 1}</span>
+            <div>
+              <h2 className="text-base font-bold leading-snug">{title}</h2>
+              <p className="mt-0.5 text-sm leading-relaxed text-[var(--muted)]">{body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-7 flex flex-wrap gap-2">
+        {career && !career.liveMatch && (
+          <Button kind="primary" onClick={replayTutorial}>
+            Play the first-week guide again
+          </Button>
+        )}
+        <Button onClick={resetScreenTips} className="!bg-[var(--surface)]">
+          Show screen tips again
+        </Button>
+      </div>
 
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
-        <Panel>
-          <SectionBar title="How to play" />
-          <ol className="grid gap-px bg-[var(--border)] sm:grid-cols-2">
-            {HOW_TO_PLAY.map(([title, body], i) => (
-              <li key={title} className="bg-[var(--surface)] p-4">
-                <p className="text-sm font-extrabold">
-                  <span className="mr-2 tabular-nums text-[var(--accent)]">{i + 1}</span>
-                  {title}
-                </p>
-                <p className="mt-1 max-w-prose text-[13px] leading-relaxed text-[var(--muted)]">{body}</p>
-              </li>
-            ))}
-          </ol>
-        </Panel>
-
-        <Panel>
-          <SectionBar
-            title="Football words explained"
-            subtitle="Any underlined word with a ? in the game opens the same explanation."
-            right={
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search"
-                className="min-h-[44px] w-48 border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs"
-              />
-            }
-          />
-          <dl className="grid gap-3 p-4 sm:grid-cols-2">
-            {entries.map((entry) => (
-              <div key={entry.term} className="border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-                <dt className="text-xs font-extrabold text-[var(--accent)]">{entry.term}</dt>
-                <dd className="mt-1 text-xs leading-relaxed text-[var(--muted)]">{entry.explanation}</dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
-      </main>
+      <h2 className="mt-12 text-xl font-bold">Football words</h2>
+      <p className="mt-1 text-sm text-[var(--muted)]">Tap any dotted word in the game for the same explanation.</p>
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search for a word"
+        aria-label="Search for a word"
+        className="mt-4 min-h-[48px] w-full bg-[var(--surface)] px-4 text-base"
+      />
+      <Panel className="mt-3 divide-y divide-[var(--border)] px-4 sm:px-5">
+        {entries.length === 0 && <p className="py-5 text-sm text-[var(--muted)]">No word matches “{query}”.</p>}
+        {entries.map((entry) => (
+          <More key={entry.term} label={entry.term}>
+            <p className="pb-4 text-sm leading-relaxed text-[var(--muted)]">{entry.explanation}</p>
+          </More>
+        ))}
+      </Panel>
     </div>
   );
 }

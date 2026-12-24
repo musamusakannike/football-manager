@@ -12,6 +12,7 @@ import {
 import { useGameStore } from "@/store/gameStore";
 import { playMatchSound } from "@/ui/sound";
 import { ClubCrest } from "./assets/ProceduralAssets";
+import { ChoiceCard } from "./Guide";
 import { EventBanner } from "./match/EventBanner";
 import { FullTimeView } from "./match/FullTimeView";
 import { MomentumGraph } from "./match/MomentumGraph";
@@ -19,8 +20,9 @@ import { Pitch2D } from "./match/Pitch2D";
 import { PreMatchView } from "./match/PreMatchView";
 import { ShootoutBoard } from "./match/ShootoutBoard";
 import { TouchlinePanel } from "./match/TouchlinePanel";
-import { Panel } from "./ui/BroadcastPrimitives";
+import { Choice, Panel, SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { Button } from "./ui/Buttons";
+import { Sheet } from "./ui/Sheet";
 
 const SPEEDS = [1, 2, 4] as const;
 const TICK_MS = { 1: 620, 2: 320, 4: 140 } as const;
@@ -101,6 +103,7 @@ export function LiveMatchScreen() {
   const [detail, setDetail] = useState<HighlightLevel>("key");
   const [pauseOnGoals, setPauseOnGoals] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
+  const [below, setBelow] = useState<"feed" | "stats">("feed");
   const [feedAll, setFeedAll] = useState(false);
   /** The move on the pitch. While a new one plays, its result stays hidden everywhere else. */
   const [shown, setShown] = useState<{ event: MatchEvent; replay: boolean } | null>(null);
@@ -221,7 +224,7 @@ export function LiveMatchScreen() {
   const lastGoal = [...events].reverse().find((e) => isGoal(e) && e.sequence?.length);
   const latest = events[events.length - 1];
   const feed = (feedAll ? events : events.filter((e) => FEED_HIGHLIGHTS.has(e.type) || e.highlightLevel === "key")).slice().reverse();
-  const homeColor = match.home.colors?.primary ?? "#00E5A0";
+  const homeColor = match.home.colors?.primary ?? "#17201b";
   const awayColor = match.away.colors?.primary ?? "#38BDF8";
   const atBreak = !shown && (match.status === "halftime" || match.status === "extra_time_break");
   const inShootout = Boolean(match.shootout) || match.status === "penalties";
@@ -233,7 +236,7 @@ export function LiveMatchScreen() {
       <ClubCrest
         clubId={t.clubId}
         shortName={t.shortName ?? t.clubName.slice(0, 3)}
-        primary={t.colors?.primary ?? "#00E5A0"}
+        primary={t.colors?.primary ?? "#17201b"}
         secondary={t.colors?.secondary ?? "#FFFFFF"}
         reputation={t.reputation}
         size={26}
@@ -253,22 +256,22 @@ export function LiveMatchScreen() {
   return (
     <div className="min-w-0 space-y-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-4 lg:space-y-0">
       {/* Stays in view on phones while you manage underneath */}
-      <div className="sticky top-[57px] z-20 -mx-3 min-w-0 bg-[var(--background)] px-3 pb-2 sm:mx-0 sm:px-0 lg:static lg:col-span-7">
-        <div className="flex min-h-[46px] items-center gap-2 border border-b-0 border-[var(--border)] bg-[var(--surface)] px-2.5 sm:px-4">
+      <div className="sticky top-14 z-20 -mx-3 min-w-0 bg-[var(--background)] px-3 pb-2 sm:mx-0 sm:px-0 lg:static lg:col-span-7">
+        <div className="flex min-h-[46px] items-center gap-2 px-1 py-1.5">
           <span className="flex min-w-0 flex-1 items-center gap-2">
             {crest("home")}
-            <span className="truncate text-xs font-extrabold sm:text-sm">{match.home.clubName}</span>
+            <span className="text-sm font-semibold leading-tight sm:text-base">{match.home.clubName}</span>
           </span>
           <span className="shrink-0 px-1 text-center" aria-live="polite">
-            <span className="block text-xl font-black leading-none tabular-nums">
+            <span className="display block text-2xl tabular-nums sm:text-3xl">
               {homeGoals}–{awayGoals}
             </span>
-            <span className="mt-0.5 block text-[11px] font-bold leading-none tabular-nums text-[var(--accent)]">
+            <span className="mt-0.5 block text-[12px] font-semibold leading-none tabular-nums text-[var(--muted)]">
               {clockLabel(match)}
             </span>
           </span>
           <span className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right">
-            <span className="truncate text-xs font-extrabold sm:text-sm">{match.away.clubName}</span>
+            <span className="text-sm font-semibold leading-tight sm:text-base">{match.away.clubName}</span>
             {crest("away")}
           </span>
         </div>
@@ -290,16 +293,16 @@ export function LiveMatchScreen() {
             />
           )}
           {shown?.replay && (
-            <span className="absolute left-2 top-2 bg-[#0B0E14]/90 px-2 py-1 text-xs font-extrabold text-white">
+            <span className="absolute left-2 top-2 bg-[#0B0E14]/90 px-2 py-1 text-xs font-semibold text-white">
               Replay
             </span>
           )}
         </Pitch2D>
 
-        <p className="line-clamp-2 min-h-[44px] border border-t-0 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs leading-snug">
+        <p className="line-clamp-2 min-h-[48px] px-1 pt-2 text-sm leading-snug">
           {latest ? (
             <>
-              <strong className="mr-1.5 tabular-nums text-[var(--accent)]">{eventMinute(latest)}</strong>
+              <strong className="mr-1.5 tabular-nums">{eventMinute(latest)}</strong>
               {latest.text}
             </>
           ) : (
@@ -312,7 +315,7 @@ export function LiveMatchScreen() {
             kind="primary"
             disabled={match.status === "finished" || (match.status === "penalties" && Boolean(shown))}
             onClick={mainAction.run}
-            className="min-w-[88px] flex-1 sm:flex-none"
+            className="min-w-[104px] flex-1 sm:flex-none"
           >
             {mainAction.label}
           </Button>
@@ -320,60 +323,71 @@ export function LiveMatchScreen() {
             <Button onClick={endHighlight}>Skip highlight</Button>
           ) : (
             !inShootout && (
-              <div className="flex border border-[var(--border-strong)]" role="group" aria-label="Match speed">
-                {SPEEDS.map((sp) => (
-                  <button
-                    key={sp}
-                    type="button"
-                    aria-pressed={speed === sp}
-                    onClick={() => setSpeed(sp)}
-                    className={`min-h-[44px] min-w-[40px] text-xs font-bold tabular-nums ${speed === sp ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--surface-2)] text-[var(--muted)]"}`}
-                  >
-                    {sp}×
-                  </button>
-                ))}
-              </div>
+              <Choice
+                label="Match speed"
+                className="w-36 !bg-[var(--surface)]"
+                value={String(speed)}
+                onChange={(v) => setSpeed(Number(v) as typeof speed)}
+                options={SPEEDS.map((sp) => ({ id: String(sp), label: `${sp}×` }))}
+              />
             )
           )}
-          <Button aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)} className="ml-auto px-3">
+          <Button
+            onClick={() => {
+              setIsPlaying(false);
+              setShowOptions(true);
+            }}
+            className="ml-auto !bg-[var(--surface)] px-3"
+          >
             Options
           </Button>
         </div>
         {showOptions && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-xs">
-            <label className="flex items-center gap-2">
-              Show
-              <select
-                value={detail}
-                onChange={(e) => setDetail(e.target.value as HighlightLevel)}
-                className="min-h-[44px] border border-[var(--border-strong)] bg-[var(--surface)] px-2 font-semibold"
-              >
-                <option value="key">Big moments</option>
-                <option value="extended">More moves</option>
-                <option value="commentary">Text only</option>
-              </select>
-            </label>
-            <label className="flex min-h-[44px] items-center gap-2 px-1">
+          <Sheet title="Match options" onClose={() => setShowOptions(false)} width="sm:max-w-sm">
+            <p className="text-sm font-semibold">What to show</p>
+            <Choice
+              label="What to show"
+              className="mt-1.5"
+              value={detail}
+              onChange={setDetail}
+              options={[
+                { id: "key", label: "Big moments" },
+                { id: "extended", label: "More moves" },
+                { id: "commentary", label: "Text only" },
+              ]}
+            />
+            <label className="mt-3 flex min-h-[48px] items-center gap-3 text-sm font-semibold">
               <input
                 type="checkbox"
                 checked={pauseOnGoals}
                 onChange={(e) => setPauseOnGoals(e.target.checked)}
-                className="h-4 w-4 accent-[var(--accent)]"
+                className="h-5 w-5 accent-[var(--foreground)]"
               />
-              Pause after goals
+              Pause after every goal
             </label>
-            {lastGoal && !shown && (
+            <div className="mt-3 space-y-2">
+              {lastGoal && !shown && (
+                <Button
+                  className="w-full"
+                  onClick={() => {
+                    setShowOptions(false);
+                    setShown({ event: lastGoal, replay: true });
+                  }}
+                >
+                  Replay the last goal
+                </Button>
+              )}
               <Button
+                className="w-full"
                 onClick={() => {
-                  setIsPlaying(false);
-                  setShown({ event: lastGoal, replay: true });
+                  setShowOptions(false);
+                  skipToEnd();
                 }}
               >
-                Replay last goal
+                Skip to full time
               </Button>
-            )}
-            <Button onClick={skipToEnd}>Skip to full time</Button>
-          </div>
+            </div>
+          </Sheet>
         )}
       </div>
 
@@ -382,11 +396,11 @@ export function LiveMatchScreen() {
           <ShootoutBoard session={match} shootout={match.shootout} hideLast={hideLastKick} />
         )}
         {atBreak && (
-          <Panel accentColor="var(--accent)" className="celebrate-in p-4">
-            <h2 className="text-base font-extrabold tracking-tight">
+          <Panel className="celebrate-in p-5">
+            <h2 className="text-lg font-bold">
               {match.status === "halftime" ? "Half-time" : "Extra time is coming"}
             </h2>
-            <p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">
+            <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
               {breakSummary(match, userSide)}{" "}
               {match.status === "halftime"
                 ? "Substitutions now do not use up a stoppage."
@@ -396,28 +410,23 @@ export function LiveMatchScreen() {
               (match.halfTimeTalkDone ? (
                 <p className="mt-3 text-[13px] font-semibold">Your message has been heard.</p>
               ) : (
-                <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="mt-4 space-y-2">
                   {(["praise", "calm", "motivate", "demand"] as TeamTalkTone[]).map((tone) => (
-                    <button
+                    <ChoiceCard
                       key={tone}
-                      type="button"
+                      label={TEAM_TALK_DEFINITIONS[tone].label}
+                      effect={TEAM_TALK_DEFINITIONS[tone].description}
                       onClick={() => sendLiveTeamTalk(tone, "halftime")}
-                      className="min-h-[48px] border border-[var(--border-strong)] bg-[var(--surface-2)] p-2.5 text-left hover:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                    >
-                      <span className="block text-[13px] font-bold">{TEAM_TALK_DEFINITIONS[tone].label}</span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
-                        {TEAM_TALK_DEFINITIONS[tone].description}
-                      </span>
-                    </button>
+                    />
                   ))}
                 </div>
               ))}
           </Panel>
         )}
         {showCoachTip && !inShootout && (
-          <p className="border border-[var(--border)] border-l-4 border-l-[var(--accent)] bg-[var(--surface)] px-3 py-2.5 text-[13px] leading-relaxed">
+          <p className="rounded-xl bg-[var(--club)] px-4 py-3 text-sm leading-relaxed text-[var(--club-ink)]">
             <strong>Your turn to coach.</strong>{" "}
-            <span className="text-[var(--muted)]">
+            <span>
               Try one shout below, or open Subs and swap a tired player. The effect shows on the pitch within a few
               minutes.
             </span>
@@ -436,51 +445,60 @@ export function LiveMatchScreen() {
         )}
       </div>
 
-      <div className="min-w-0 space-y-3 lg:col-span-7">
-        <MomentumGraph
-          history={match.momentumHistory}
-          events={events}
-          homeColor={homeColor}
-          awayColor={awayColor}
-          homeShort={match.home.shortName ?? "Home"}
-          awayShort={match.away.shortName ?? "Away"}
+      <Panel className="min-w-0 px-4 pb-4 pt-1 sm:px-5 lg:col-span-7">
+        <SegmentedTabs
+          ariaLabel="Match details"
+          value={below}
+          onChange={setBelow}
+          items={[
+            { id: "feed", label: "What has happened" },
+            { id: "stats", label: "Numbers" },
+          ]}
         />
-        <dl className="grid grid-cols-3 gap-px border border-[var(--border)] bg-[var(--border)] text-center">
-          {(
-            [
-              ["Possession", `${match.home.stats.possessionPct}%`, `${match.away.stats.possessionPct}%`],
-              ["Shots", match.home.stats.shots, match.away.stats.shots],
-              ["On target", match.home.stats.shotsOnTarget, match.away.stats.shotsOnTarget],
-            ] as const
-          ).map(([label, h, a]) => (
-            <div key={label} className="bg-[var(--surface)] px-2 py-2">
-              <dt className="text-[11px] text-[var(--muted)]">{label}</dt>
-              <dd className="text-[13px] font-extrabold tabular-nums">
-                {h} – {a}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <Panel>
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] py-1 pl-4 pr-2">
-            <h2 className="text-sm font-extrabold">What has happened</h2>
-            <Button kind="quiet" onClick={() => setFeedAll((v) => !v)}>
-              {feedAll ? "Big moments" : "Everything"}
-            </Button>
+        {below === "stats" ? (
+          <div className="space-y-5 pt-4">
+            <MomentumGraph
+              history={match.momentumHistory}
+              events={events}
+              homeColor={homeColor}
+              awayColor={awayColor}
+              homeShort={match.home.shortName ?? "Home"}
+              awayShort={match.away.shortName ?? "Away"}
+            />
+            <dl className="text-sm">
+              {(
+                [
+                  ["Possession", `${match.home.stats.possessionPct}%`, `${match.away.stats.possessionPct}%`],
+                  ["Shots", match.home.stats.shots, match.away.stats.shots],
+                  ["On target", match.home.stats.shotsOnTarget, match.away.stats.shotsOnTarget],
+                ] as const
+              ).map(([label, h, a]) => (
+                <div key={label} className="grid grid-cols-[1fr_auto_1fr] items-center border-t border-[var(--border)] py-2.5">
+                  <dd className="font-bold tabular-nums">{h}</dd>
+                  <dt className="text-[var(--muted)]">{label}</dt>
+                  <dd className="text-right font-bold tabular-nums">{a}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <ol className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto text-[13px]">
-            {feed.map((ev) => (
-              <li
-                key={ev.id}
-                className={`flex gap-3 px-4 py-2.5 ${isGoal(ev) ? "bg-[var(--accent)]/10 font-semibold" : ev.type === "red_card" || ev.type === "injury" ? "bg-[var(--danger)]/8" : ""}`}
-              >
-                <span className="w-11 shrink-0 font-bold tabular-nums text-[var(--muted)]">{eventMinute(ev)}</span>
-                <span className="min-w-0 flex-1 leading-relaxed">{ev.text}</span>
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      </div>
+        ) : (
+          <>
+            <ol className="max-h-72 divide-y divide-[var(--border)] overflow-y-auto text-sm">
+              {feed.map((ev) => (
+                <li key={ev.id} className={`flex gap-3 py-2.5 ${isGoal(ev) ? "font-bold" : ""}`}>
+                  <span className="w-12 shrink-0 tabular-nums text-[var(--muted)]">{eventMinute(ev)}</span>
+                  <span className={`min-w-0 flex-1 leading-relaxed ${ev.type === "red_card" || ev.type === "injury" ? "text-[var(--danger)]" : ""}`}>
+                    {ev.text}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <Button kind="quiet" onClick={() => setFeedAll((v) => !v)} className="!px-0 text-[var(--muted)]">
+              {feedAll ? "Show big moments only" : "Show every event"}
+            </Button>
+          </>
+        )}
+      </Panel>
     </div>
   );
 }

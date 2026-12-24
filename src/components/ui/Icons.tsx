@@ -13,8 +13,8 @@ function BaseIcon({ size = 16, children, className = "", ...rest }: IconProps) {
       fill="none"
       stroke="currentColor"
       strokeWidth={1.8}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
       className={`shrink-0 ${className}`}
       {...rest}
@@ -68,24 +68,6 @@ export function ShieldIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
       <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" />
-    </BaseIcon>
-  );
-}
-
-export function PitchIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <rect x="2" y="4" width="20" height="16" />
-      <line x1="12" y1="4" x2="12" y2="20" />
-      <circle cx="12" cy="12" r="3" />
-    </BaseIcon>
-  );
-}
-
-export function MedicalIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3z" />
     </BaseIcon>
   );
 }
@@ -158,6 +140,56 @@ export function CheckIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
       <path d="M4 12.5l5 5 11-11" />
+    </BaseIcon>
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </BaseIcon>
+  );
+}
+
+export function ChevronIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M9 5l7 7-7 7" />
+    </BaseIcon>
+  );
+}
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l5 5" />
+    </BaseIcon>
+  );
+}
+
+export function MenuIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </BaseIcon>
+  );
+}
+
+export function StarIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <BaseIcon {...props} fill={filled ? "currentColor" : "none"}>
+      <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8L12 3.5z" />
+    </BaseIcon>
+  );
+}
+
+export function SaveIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M5 4h11l3 3v13H5V4z" />
+      <path d="M8 4v5h7V4M8 20v-6h8v6" />
     </BaseIcon>
   );
 }
