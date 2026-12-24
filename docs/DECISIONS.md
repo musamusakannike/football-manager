@@ -110,3 +110,64 @@ Running log of foundational architectural and design decisions for the Football 
 - **Decision:** The pipeline exclusively uses pure JavaScript/TypeScript packages (`tsx`, `csv-parse`) and Node built-in modules (`node:zlib`, `node:fs`, `node:stream`).
 - **Consequences:** The pipeline installs and runs seamlessly across developer environments with zero platform-specific compilation steps.
 
+---
+
+## ADR 11: Normalized Pitch Coordinate System & Engine-Driven Highlight Sequences
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** The 2D matchday pitch must animate highlights realistically without ever contradicting engine outcomes, while keeping `src/engine/` pure TypeScript with zero UI dependencies.
+- **Decision:** Standardize match coordinates on a `[0..100] x [0..100]` grid (`x = 0` home goal line, `x = 100` away goal line, `y = 0` top touchline, `y = 100` bottom touchline). Every match play event emits a `coord` and an ordered `sequence` of `HighlightStep` keyframes (`pass`, `carry`, `cross`, `tackle`, `shot`, `save`, `goal`, etc.) with named player IDs. The 2D pitch renderer interpolates directly from these keyframes and formation base positions.
+- **Consequences:** Engine simulation remains 100% deterministic and pure, while the visual pitch can replay any highlight or goal faithfully with zero risk of visual-vs-result divergence.
+
+---
+
+## ADR 12: First-Half & Second-Half Added Time Clock Model
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** Matches need realistic added time in both halves without breaking existing tests that advance to minute 45 and assert `status === "halftime"`, and without allowing multi-minute jumps (`+15`) to skip past half-time.
+- **Decision:** Track `minute` (1–45 in first half, 46–90 in second half) alongside `addedMinute` (`0..firstHalfStoppage` at minute 45, `0..secondHalfStoppage` at minute 90). `advanceMatchToMinute` always halts upon entering `"halftime"` (when not already at `"halftime"`), and completes first-half added time when advancing to minute 45.
+- **Consequences:** Authentic broadcast clock display (`45+2'`, `90+4'`), impossible to skip past half-time, and full backwards compatibility with existing unit tests.
+
+---
+
+## ADR 13: Save Schema Version 2 & Live Match Refresh Persistence
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** Expanding `ClubTactics` (pressing, tempo, width, defensive line, passing style, player instructions) and `LiveMatchSession` (sub windows, momentum, tactical ramp-in, actions, injuries, environment) changes saved state shapes. Additionally, matches in progress must survive a browser page refresh.
+- **Decision:** Bump `CURRENT_SAVE_SCHEMA_VERSION` from `1` to `2` with an explicit `migrateSaveState()` pipeline that upgrades v1 saves losslessly by normalizing tactics and hydrating missing fields. Persist the active career slot ID in `localStorage` (`fm-active-slot-v1`) and autosave `liveMatch` state to IndexedDB on every match state transition so refreshing mid-match restores the exact live session.
+- **Consequences:** Old v1 saves load cleanly without data loss, and live matches survive browser refreshes seamlessly.
+
+---
+
+## ADR 14: Sports Broadcast Control Room Aesthetic & Single Accent System
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** The original UI relied on uniform `rounded-2xl` cards, glassmorphism (`backdrop-blur`), and gradient heroes that felt like a generic dashboard rather than a football management broadcast room.
+- **Decision:** Adopt a flat dark broadcast control-room aesthetic (`#0B0E14` canvas, `#12161F` surfaces, `1px` hairline borders, crisp tabular-nums typography, zero glassmorphism, zero emoji icons) using one primary signal accent (`#00E5A0`) complemented by each club's own primary/secondary colors. Provide an editorial daylight light mode following the same flat hairline geometry.
+- **Consequences:** High information density with clear hierarchy, consistent tactile feel across desktop and 360px mobile screens, and genuine sports-broadcast atmosphere.
+
+---
+
+## ADR 15: Procedural SVG Assets Over Static Raster Libraries
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** The shipped database contains 198 clubs and 6,495 players with parody identities and club colors. Generating thousands of raster images would bloat the repository beyond 10 MB and break for user-created clubs/players in the Database Editor.
+- **Decision:** Build deterministic procedural SVG generators for club crests (`ClubCrest`), home/away kits (`ClubKit`), stylized player avatars (`PlayerAvatar`), weather-reactive floodlit stadium backdrops (`StadiumBackdrop`), competition trophies (`TrophyGraphic`), and editorial news illustrations (`NewsIllustration`). All visuals are 100% original/parody and adapt automatically to Database Editor edits.
+- **Consequences:** Scales infinitely to modded clubs and players, stays razor-sharp on retina displays, adds <50 KB total bundle footprint, and avoids any real-world intellectual property.
+
+---
+
+## ADR 16: Zero-Asset Procedural Web Audio Engine (Muted by Default)
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** Optional matchday sound effects (referee whistle, crowd ambience/goal roar, woodwork clang) enhance immersion without requiring large audio files or surprising users with auto-playing audio.
+- **Decision:** Implement a lightweight procedural Web Audio API synthesizer (`src/ui/sound.ts`) that starts muted (`enabled = false`) by default, remembers user preference in `localStorage`, and unlocks cleanly on user interaction.
+- **Consequences:** Zero binary audio asset overhead, instant zero-latency matchday audio feedback when opted in, and respectful silent default.
+
+
