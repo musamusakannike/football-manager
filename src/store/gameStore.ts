@@ -7,12 +7,14 @@ import {
   acceptJobOffer,
   advanceDay,
   advanceMatchToMinute,
+  answerPressQuestion,
   applyMatchMentality,
   applyMatchSubstitution,
+  applyPatchToTactics,
+  applyTacticalChange,
+  applyTeamTalk,
+  applyTouchlineShout,
   commitLiveMatchResult,
-  createInitialClubOperations,
-  createInitialCompetitionsState,
-  createInitialTransferState,
   createNewCareer,
   createSaveEnvelope,
   exportDatabase,
@@ -22,6 +24,8 @@ import {
   importSaveFromJson,
   loadDatabases,
   loadDatabasesSafe,
+  migrateGameState,
+  normalizeTactics,
   pickBestUserXI,
   promoteYouthProspect,
   releasePlayer,
@@ -42,7 +46,11 @@ import {
   type GameDatabase,
   type GameState,
   type Mentality,
+  type PressTone,
   type SaveSlotMetadata,
+  type TacticalChangePatch,
+  type TeamTalkTone,
+  type TouchlineShout,
   type TrainingFocus,
   type TrainingIntensity,
   type TransferDealType,
@@ -64,6 +72,8 @@ export interface TutorialSteps {
 const storage = new IndexedDbSaveStorage();
 const TUTORIAL_STORAGE_KEY = "fm-tutorial-state-v1";
 const TIPS_STORAGE_KEY = "fm-seen-tips-v1";
+const ACTIVE_SLOT_STORAGE_KEY = "fm-active-slot-v1";
+const SOUND_STORAGE_KEY = "fm-sound-enabled-v1";
 
 function loadPersistedTips(): Record<string, boolean> {
   if (typeof window === "undefined") return {};
@@ -107,6 +117,67 @@ function savePersistedTutorial(data: { dismissed: boolean; steps: TutorialSteps 
   }
 }
 
+function setPersistedActiveSlot(slotId: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (slotId) window.localStorage.setItem(ACTIVE_SLOT_STORAGE_KEY, slotId);
+    else window.localStorage.removeItem(ACTIVE_SLOT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getPersistedActiveSlot(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_SLOT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function loadPersistedSound(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SOUND_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+let pendingPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePersistCareer(
+  get: () => GameStore,
+  immediate = false,
+): void {
+  const doSave = () => {
+    const { career, activeSlotId, saveSlots } = get();
+    if (!career || !activeSlotId) return;
+    const existing = saveSlots.find((s) => s.slotId === activeSlotId);
+    const club = career.database.clubs.find((c) => c.id === career.userClubId);
+    const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${career.managerName})`;
+    storage
+      .save(createSaveEnvelope({ slotId: activeSlotId, saveName, state: career }))
+      .then(() => get().refreshSaveSlots())
+      .catch(() => {});
+  };
+
+  if (pendingPersistTimer) {
+    clearTimeout(pendingPersistTimer);
+    pendingPersistTimer = null;
+  }
+
+  if (immediate) {
+    doSave();
+  } else {
+    pendingPersistTimer = setTimeout(() => {
+      pendingPersistTimer = null;
+      doSave();
+    }, 220);
+  }
+}
+
 interface GameStore {
   baseDatabase: GameDatabase | null;
   isLoadingDb: boolean;
@@ -123,6 +194,7 @@ interface GameStore {
   showDbEditor: boolean;
   showHelp: boolean;
   theme: ThemeMode;
+  soundEnabled: boolean;
   selectedPlayerId: string | null;
   toast: string | null;
 
@@ -144,11 +216,17 @@ interface GameStore {
   stepMatch: (minutes: number) => void;
   simMatchToEnd: () => void;
   setLiveMentality: (mentality: Mentality) => void;
+  applyLiveTactics: (patch: TacticalChangePatch) => void;
+  sendLiveTeamTalk: (tone: TeamTalkTone, phase: "pre_match" | "halftime") => void;
+  sendLiveShout: (shout: TouchlineShout) => { ok: boolean; reason?: string };
+  answerLivePress: (questionId: string, tone: PressTone) => void;
+  dismissAssistantNote: (noteId: string) => void;
   makeLiveSubstitution: (outPlayerId: string, inPlayerId: string) => { ok: boolean; reason?: string };
   finishLiveMatch: () => Promise<void>;
 
   setFormation: (formation: FormationId) => void;
   setMentality: (mentality: Mentality) => void;
+  updateClubTacticsPatch: (patch: TacticalChangePatch) => void;
   pickBestXI: () => void;
   swapSquadPlayers: (playerAId: string, playerBId: string) => void;
 
@@ -194,6 +272,7 @@ interface GameStore {
   setSelectedPlayerId: (playerId: string | null) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
+  toggleSound: () => void;
   setToast: (msg: string | null) => void;
 }
 
@@ -213,6 +292,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showDbEditor: false,
   showHelp: false,
   theme: "dark",
+  soundEnabled: false,
   selectedPlayerId: null,
   toast: null,
 
@@ -236,8 +316,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
           : null;
       const persistedTut = loadPersistedTutorial();
       const persistedTips = loadPersistedTips();
+      const persistedSound = loadPersistedSound();
       set({
         ...(savedTheme === "light" || savedTheme === "dark" ? { theme: savedTheme } : {}),
+        soundEnabled: persistedSound,
         tutorialDismissed: persistedTut.dismissed,
         tutorialSteps: persistedTut.steps,
         seenScreenTips: persistedTips,
@@ -247,7 +329,31 @@ export const useGameStore = create<GameStore>((set, get) => ({
         loadDatabases([new BundledSource()]),
         storage.listSlots().catch(() => [] as SaveSlotMetadata[]),
       ]);
-      set({ baseDatabase: db, saveSlots: slots, isLoadingDb: false });
+
+      // Automatically restore an active career with a live match in progress (survives page refresh!)
+      let restoredCareer: GameState | null = null;
+      let restoredSlotId: string | null = null;
+      const persistedSlotId = getPersistedActiveSlot();
+      if (persistedSlotId) {
+        const envelope = await storage.load(persistedSlotId).catch(() => null);
+        if (envelope?.state?.liveMatch) {
+          restoredCareer = migrateGameState(envelope.state, envelope.saveSchemaVersion);
+          restoredSlotId = persistedSlotId;
+        }
+      }
+
+      set({
+        baseDatabase: db,
+        saveSlots: slots,
+        isLoadingDb: false,
+        ...(restoredCareer
+          ? {
+              career: restoredCareer,
+              activeSlotId: restoredSlotId,
+              toast: "Live match resumed after refresh.",
+            }
+          : {}),
+      });
     } catch (err) {
       set({
         dbError: err instanceof Error ? err.message : "Failed to load game database.",
@@ -280,6 +386,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const club = career.database.clubs.find((c) => c.id === clubId);
     const saveName = `${club?.name ?? "Career"} (${managerName.trim() || "Manager"})`;
 
+    setPersistedActiveSlot(slotId);
     set({
       career,
       activeSlotId: slotId,
@@ -302,6 +409,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const envelope = createSaveEnvelope({ slotId, saveName, state: career });
     await storage.save(envelope);
     await get().refreshSaveSlots();
+    setPersistedActiveSlot(slotId);
     set({ activeSlotId: slotId, toast: `Saved "${envelope.metadata.saveName}".` });
   },
 
@@ -311,28 +419,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set({ toast: "Save slot could not be found." });
       return;
     }
-    const hydrated: GameState = {
-      ...envelope.state,
-      transfers: envelope.state.transfers ?? createInitialTransferState(envelope.state.database),
-      clubOps:
-        envelope.state.clubOps ??
-        createInitialClubOperations(
-          envelope.state.database,
-          envelope.state.userClubId,
-          envelope.state.season ?? 2026,
-          envelope.state.seed ?? 2026,
-        ),
-      competitions:
-        envelope.state.competitions ??
-        createInitialCompetitionsState({
-          db: envelope.state.database,
-          userClubId: envelope.state.userClubId,
-          userLeagueId: envelope.state.userLeagueId,
-          season: envelope.state.season ?? 2026,
-          seasonStartDate: `${envelope.state.season ?? 2026}-08-01`,
-          seed: envelope.state.seed ?? 2026,
-        }).competitions,
-    };
+    const hydrated = migrateGameState(envelope.state, envelope.saveSchemaVersion);
+    setPersistedActiveSlot(slotId);
     set({
       career: hydrated,
       activeSlotId: slotId,
@@ -345,6 +433,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   deleteCareer: async (slotId) => {
     await storage.delete(slotId);
     await get().refreshSaveSlots();
+    if (get().activeSlotId === slotId) {
+      setPersistedActiveSlot(null);
+    }
     set((s) => ({
       activeSlotId: s.activeSlotId === slotId ? null : s.activeSlotId,
       toast: "Save slot deleted.",
@@ -380,6 +471,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       // Continue in memory even if IndexedDB unavailable
     }
 
+    setPersistedActiveSlot(slotId);
     set({
       career: envelope.state,
       activeSlotId: slotId,
@@ -391,6 +483,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   exitToMenu: () => {
+    setPersistedActiveSlot(null);
     set({ career: null, activeSlotId: null, selectedPlayerId: null, activeTab: "home" });
   },
 
@@ -399,18 +492,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     const next = advanceDay(career);
     set({ career: next });
-
-    // Autosave quietly if activeSlotId exists
-    const slotId = get().activeSlotId;
-    if (slotId && !next.liveMatch) {
-      const existing = get().saveSlots.find((s) => s.slotId === slotId);
-      const club = next.database.clubs.find((c) => c.id === next.userClubId);
-      const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${next.managerName})`;
-      storage
-        .save(createSaveEnvelope({ slotId, saveName, state: next }))
-        .then(() => get().refreshSaveSlots())
-        .catch(() => {});
-    }
+    // Persist immediately (including when opening a live match so refresh works from minute 0!)
+    schedulePersistCareer(get, true);
   },
 
   stepMatch: (minutes) => {
@@ -423,6 +506,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ? stepMatchMinute(career.liveMatch, playersById)
         : advanceMatchToMinute(career.liveMatch, target, playersById);
     set({ career: { ...career, liveMatch: nextLive } });
+    schedulePersistCareer(get, nextLive.status === "halftime" || nextLive.status === "finished");
   },
 
   simMatchToEnd: () => {
@@ -434,6 +518,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       session = stepMatchMinute(session, playersById);
     }
     set({ career: { ...career, liveMatch: session } });
+    schedulePersistCareer(get, true);
   },
 
   setLiveMentality: (mentality) => {
@@ -442,6 +527,53 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const side = career.liveMatch.home.clubId === career.userClubId ? "home" : "away";
     const nextLive = applyMatchMentality(career.liveMatch, side, mentality);
     set({ career: { ...career, liveMatch: nextLive } });
+    schedulePersistCareer(get, true);
+  },
+
+  applyLiveTactics: (patch) => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const side = career.liveMatch.home.clubId === career.userClubId ? "home" : "away";
+    const nextLive = applyTacticalChange(career.liveMatch, side, patch);
+    set({ career: { ...career, liveMatch: nextLive } });
+    schedulePersistCareer(get, true);
+  },
+
+  sendLiveTeamTalk: (tone, phase) => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const side = career.liveMatch.home.clubId === career.userClubId ? "home" : "away";
+    const nextLive = applyTeamTalk(career.liveMatch, side, tone, phase);
+    set({ career: { ...career, liveMatch: nextLive } });
+    schedulePersistCareer(get, true);
+  },
+
+  sendLiveShout: (shout) => {
+    const career = get().career;
+    if (!career?.liveMatch) return { ok: false, reason: "No live match in progress." };
+    const side = career.liveMatch.home.clubId === career.userClubId ? "home" : "away";
+    const res = applyTouchlineShout(career.liveMatch, side, shout);
+    if (!res.ok) return res;
+    set({ career: { ...career, liveMatch: res.session } });
+    schedulePersistCareer(get, true);
+    return { ok: true };
+  },
+
+  answerLivePress: (questionId, tone) => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const nextLive = answerPressQuestion(career.liveMatch, questionId, tone);
+    set({ career: { ...career, liveMatch: nextLive } });
+    schedulePersistCareer(get, true);
+  },
+
+  dismissAssistantNote: (noteId) => {
+    const career = get().career;
+    if (!career?.liveMatch) return;
+    const nextNotes = career.liveMatch.assistantNotes.map((n) =>
+      n.id === noteId ? { ...n, dismissed: true } : n,
+    );
+    set({ career: { ...career, liveMatch: { ...career.liveMatch, assistantNotes: nextNotes } } });
   },
 
   makeLiveSubstitution: (outPlayerId, inPlayerId) => {
@@ -452,6 +584,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const res = applyMatchSubstitution(career.liveMatch, side, outPlayerId, inPlayerId, playersById);
     if (!res.ok) return res;
     set({ career: { ...career, liveMatch: res.session } });
+    schedulePersistCareer(get, true);
     return { ok: true };
   },
 
@@ -461,17 +594,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const next = commitLiveMatchResult(career);
     set({ career: next, activeTab: "home" });
     get().completeTutorialStep("playMatch");
-
-    const slotId = get().activeSlotId;
-    if (slotId) {
-      const existing = get().saveSlots.find((s) => s.slotId === slotId);
-      const club = next.database.clubs.find((c) => c.id === next.userClubId);
-      const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${next.managerName})`;
-      storage
-        .save(createSaveEnvelope({ slotId, saveName, state: next }))
-        .then(() => get().refreshSaveSlots())
-        .catch(() => {});
-    }
+    schedulePersistCareer(get, true);
   },
 
   setFormation: (formation) => {
@@ -479,8 +602,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
-    set({ career: setUserTactics(career, { ...current, formation }) });
+    set({ career: setUserTactics(career, normalizeTactics({ ...current, formation })) });
     get().completeTutorialStep("setTeam");
+    schedulePersistCareer(get);
   },
 
   setMentality: (mentality) => {
@@ -488,8 +612,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
-    set({ career: setUserTactics(career, { ...current, mentality }) });
+    set({ career: setUserTactics(career, normalizeTactics({ ...current, mentality })) });
     get().completeTutorialStep("setTeam");
+    schedulePersistCareer(get);
+  },
+
+  updateClubTacticsPatch: (patch) => {
+    const career = get().career;
+    if (!career) return;
+    const current = career.tacticsByClubId[career.userClubId];
+    if (!current) return;
+    const updated = normalizeTactics(applyPatchToTactics(current, patch));
+    set({ career: setUserTactics(career, updated) });
+    get().completeTutorialStep("setTeam");
+    schedulePersistCareer(get);
   },
 
   pickBestXI: () => {
@@ -497,6 +633,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     set({ career: pickBestUserXI(career), toast: "Picked your strongest available XI." });
     get().completeTutorialStep("setTeam");
+    schedulePersistCareer(get);
   },
 
   swapSquadPlayers: (playerAId, playerBId) => {
@@ -533,7 +670,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       bench[bBenchIdx] = playerAId;
     }
 
-    set({ career: setUserTactics(career, { ...current, lineup, bench }) });
+    set({ career: setUserTactics(career, normalizeTactics({ ...current, lineup, bench })) });
+    get().completeTutorialStep("setTeam");
+    schedulePersistCareer(get);
   },
 
   scoutPlayerAction: (playerId) => {
@@ -541,6 +680,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     set({ career: scoutPlayer(career, playerId), toast: "Scout report completed." });
     get().completeTutorialStep("makeTransfer");
+    schedulePersistCareer(get);
   },
 
   toggleShortlistAction: (playerId) => {
@@ -551,6 +691,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       career: toggleShortlist(career, playerId),
       toast: wasListed ? "Removed from shortlist." : "Added to shortlist.",
     });
+    schedulePersistCareer(get);
   },
 
   submitBidAction: (params) => {
@@ -559,6 +700,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const res = submitTransferOffer(career, params);
     set({ career: res.state, toast: res.message });
     get().completeTutorialStep("makeTransfer");
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -567,6 +709,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = renewPlayerContract(career, playerId, proposedWageEur, years);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
     return { ok: res.ok, message: res.message };
   },
 
@@ -579,6 +722,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedPlayerId: res.ok ? null : get().selectedPlayerId,
       toast: res.message,
     });
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -587,6 +731,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = respondToIncomingOffer(career, offerId, accept);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -595,6 +740,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = upgradeFacility(career, facility);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -603,6 +749,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = signSponsorDeal(career, offerId);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -611,6 +758,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = hireStaff(career, staffId);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
     return { ok: res.ok, message: res.message };
   },
 
@@ -619,6 +767,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = fireStaff(career, staffId);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
     return { ok: res.ok, message: res.message };
   },
 
@@ -629,6 +778,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       career: setTrainingPlan(career, focus, intensity),
       toast: `Training set to ${focus} (${intensity} intensity).`,
     });
+    schedulePersistCareer(get);
   },
 
   promoteYouthAction: (prospectId) => {
@@ -636,6 +786,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = promoteYouthProspect(career, prospectId);
     set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -648,17 +799,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       activeTab: "home",
       toast: `Welcome to Season ${next.season}/${next.season + 1}!`,
     });
-
-    const slotId = get().activeSlotId;
-    if (slotId) {
-      const existing = get().saveSlots.find((s) => s.slotId === slotId);
-      const club = next.database.clubs.find((c) => c.id === next.userClubId);
-      const saveName = existing?.saveName ?? `${club?.name ?? "Career"} (${next.managerName})`;
-      storage
-        .save(createSaveEnvelope({ slotId, saveName, state: next }))
-        .then(() => get().refreshSaveSlots())
-        .catch(() => {});
-    }
+    schedulePersistCareer(get, true);
   },
 
   acceptJobOfferAction: (offerId) => {
@@ -666,6 +807,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return { ok: false, message: "No active career." };
     const res = acceptJobOffer(career, offerId);
     set({ career: res.state, activeTab: "home", toast: res.message });
+    schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
   },
 
@@ -771,6 +913,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
       window.localStorage.setItem("fm-theme", theme);
     }
     set({ theme });
+  },
+
+  toggleSound: () => {
+    const next = !get().soundEnabled;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
+    }
+    set({ soundEnabled: next });
   },
 
   setToast: (toast) => set({ toast }),
