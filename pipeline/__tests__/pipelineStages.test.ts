@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { CORE_ATTRIBUTES } from "../../src/engine/data/registry.js";
 import { estimatePlayerRatings } from "../src/stages/ratings.js";
 import { mapTransfermarktPosition, normalizeConfederation } from "../src/stages/convert.js";
-import { pseudonymizePlayerName } from "../src/stages/pseudonymize.js";
+import { misspellPhrase, pseudonymizePlayerName } from "../src/stages/pseudonymize.js";
 
 describe("Pipeline stages: ratings, convert helpers, pseudonymize", () => {
   it("estimates deterministic ratings within 1-100 for all 16 core attributes", () => {
@@ -72,12 +72,17 @@ describe("Pipeline stages: ratings, convert helpers, pseudonymize", () => {
     expect(normalizeConfederation("amerika", "Brazil")).toBe("CONMEBOL");
   });
 
-  it("generates deterministic parody player names that never match the real surname", () => {
-    const p1 = pseudonymizePlayerName("p_999", "Marcus", "Ashford", "n_ENG", "UEFA");
-    const p2 = pseudonymizePlayerName("p_999", "Marcus", "Ashford", "n_ENG", "UEFA");
+  it("generates deterministic recognizable misspellings that never match the real surname", () => {
+    const p1 = pseudonymizePlayerName("p_999", "Erling", "Haaland");
+    const p2 = pseudonymizePlayerName("p_999", "Erling", "Haaland");
     expect(p1).toEqual(p2);
-    expect(p1.firstName.length).toBeGreaterThan(0);
-    expect(p1.lastName.length).toBeGreaterThan(0);
-    expect(p1.lastName.toLowerCase()).not.toBe("ashford");
+    expect(p1.firstName).toBe("Erling");
+    expect(p1.lastName[0]).toBe("H");
+    expect(p1.lastName.toLowerCase()).not.toBe("haaland");
+
+    const clubParody = misspellPhrase("Arsenal FC", "club:c_11");
+    expect(clubParody.toLowerCase()).not.toBe("arsenal fc");
+    expect(clubParody.startsWith("A")).toBe(true);
+    expect(clubParody.endsWith("FC")).toBe(true);
   });
 });

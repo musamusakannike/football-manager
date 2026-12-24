@@ -16,6 +16,7 @@ import {
   streamTransfermarktTable,
 } from "../sources/transfermarkt/load.js";
 import type { RawPlayerRow } from "../sources/transfermarkt/types.js";
+import { CLUB_IDENTITY_COLORS } from "../data/clubColors.js";
 import { estimatePlayerRatings } from "./ratings.js";
 
 export interface ConvertedDataset {
@@ -481,7 +482,7 @@ export async function runConvertStage(): Promise<ConvertedDataset> {
     const stadiumName = row.stadium_name?.trim() || `${cleanName} Ground`;
     const capacity = clampInt(Number(row.stadium_seats) || 18000, 3000, 110000);
     const rng = createSeededRng(`club:${clubId}`);
-    const palette = pickOne(KIT_PALETTES, rng);
+    const palette = CLUB_IDENTITY_COLORS[clubId] ?? pickOne(KIT_PALETTES, rng);
 
     // Derive a clean city token from club name (later refined or kept neutral)
     const cityGuess =
