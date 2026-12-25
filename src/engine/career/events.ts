@@ -46,8 +46,10 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 const euros = (v: number) =>
   v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(1)}M` : `€${Math.round(v / 1_000)}K`;
 
+import { getDatabaseIndexes } from "../game/indexes";
+
 function userSquad(state: GameState): Player[] {
-  return state.database.players.filter((p) => p.clubId === state.userClubId);
+  return [...(getDatabaseIndexes(state.database).playersByClubId.get(state.userClubId) ?? [])];
 }
 
 const byOvr = (a: Player, b: Player) => calculatePlayerOverall(b) - calculatePlayerOverall(a);

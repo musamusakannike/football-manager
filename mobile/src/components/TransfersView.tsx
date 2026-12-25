@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   getAgeOnDate,
   getClubWeeklyWageTotal,
+  getDatabaseIndexes,
   getPositionGroup,
   getTransferDeadline,
   playerName,
@@ -18,7 +19,7 @@ import { useAppTheme } from '@/theme/tokens';
 
 type PosFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 type MarketSub = 'market' | 'shortlist' | 'offers' | 'history';
-const PAGE = 15;
+const PAGE = 40;
 
 export function TransfersView({ view }: { view: MarketSub }) {
   const theme = useAppTheme();
@@ -51,17 +52,13 @@ export function TransfersView({ view }: { view: MarketSub }) {
   const [count, setCount] = useState(PAGE);
   const [bidTarget, setBidTarget] = useState<Player | null>(null);
 
-  const clubsById = useMemo(
-    () => new Map((career?.database.clubs ?? []).map((c) => [c.id, c])),
-    [career]
-  );
-  const playersById = useMemo(
-    () => new Map((career?.database.players ?? []).map((p) => [p.id, p])),
-    [career]
-  );
+  const indexes = career ? getDatabaseIndexes(career.database) : null;
+  const clubsById = indexes?.clubsById ?? new Map();
+  const playersById = indexes?.playersById ?? new Map();
 
   const found = useMemo(() => {
     if (!career || view !== 'market') return [];
+    const { clubsById: cMap } = getDatabaseIndexes(career.database);
     const q = query.trim().toLowerCase();
     return career.database.players
       .filter((p) => {
@@ -70,11 +67,11 @@ export function TransfersView({ view }: { view: MarketSub }) {
           return false;
         }
         if (posFilter !== 'ALL' && getPositionGroup(p.positions.primary) !== posFilter) return false;
-        const clubName = p.clubId ? (clubsById.get(p.clubId)?.name ?? '') : '';
+        const clubName = p.clubId ? (cMap.get(p.clubId)?.name ?? '') : '';
         return !q || `${p.firstName} ${p.lastName} ${clubName}`.toLowerCase().includes(q);
       })
       .sort((a, b) => (b.marketValueEur ?? 0) - (a.marketValueEur ?? 0));
-  }, [career, view, query, posFilter, freeOnly, maxFeeM, clubsById]);
+  }, [career, view, query, posFilter, freeOnly, maxFeeM]);
 
   if (!career) return null;
 
@@ -112,19 +109,27 @@ export function TransfersView({ view }: { view: MarketSub }) {
   };
 
   const renderPlayerList = (players: Player[], emptyMsg: string) => (
-    <View style={{ gap: 10 }}>
-      <Panel>
-        {players.length === 0 ? (
-          <Text style={{ padding: 18, fontSize: 14, color: theme.muted }}>{emptyMsg}</Text>
-        ) : (
-          players.slice(0, count).map((p, idx) => {
+    <Panel style={{ overflow: 'hidden' }}>
+      {players.length === 0 ? (
+        <Text style={{ padding: 18, fontSize: 14, color: theme.muted }}>{emptyMsg}</Text>
+      ) : (
+        <FlatList
+          data={players}
+          keyExtractor={(p) => p.id}
+          nestedScrollEnabled
+          style={{ maxHeight: 540 }}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews
+          keyboardShouldPersistTaps="handled"
+          renderItem={({ item: p, index: idx }) => {
             const club = p.clubId ? clubsById.get(p.clubId) : null;
             const report = career.transfers.scoutReportsByPlayerId[p.id];
             const watched = career.transfers.shortlistPlayerIds.includes(p.id);
             const openThread = activeNegotiations.find((t) => t.playerId === p.id);
             return (
               <View
-                key={p.id}
                 style={[
                   styles.playerCard,
                   idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
@@ -182,13 +187,10 @@ export function TransfersView({ view }: { view: MarketSub }) {
                 </View>
               </View>
             );
-          })
-        )}
-      </Panel>
-      {players.length > count ? (
-        <Button label="Show more players" onPress={() => setCount((n) => n + PAGE)} />
-      ) : null}
-    </View>
+          }}
+        />
+      )}
+    </Panel>
   );
 
   return (

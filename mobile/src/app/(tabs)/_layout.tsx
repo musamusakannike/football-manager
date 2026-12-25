@@ -15,7 +15,18 @@ const TAB_ROUTES = {
 
 export default function CareerTabsLayout() {
   const theme = useAppTheme();
-  const career = useGameStore((s) => s.career);
+  const hasCareer = useGameStore((s) => s.career !== null);
+  const hasLiveMatch = useGameStore((s) => Boolean(s.career?.liveMatch));
+  const inboxAlerts = useGameStore((s) =>
+    s.career ? s.career.news.filter(needsAnswer).length : 0
+  );
+  const offerAlerts = useGameStore((s) =>
+    s.career
+      ? s.career.transfers.offers.filter(
+          (o) => o.status === 'pending' && o.fromClubId === s.career!.userClubId
+        ).length
+      : 0
+  );
   const navRequest = useGameStore((s) => s.navRequest);
   const clearNavRequest = useGameStore((s) => s.clearNavRequest);
 
@@ -25,17 +36,12 @@ export default function CareerTabsLayout() {
     clearNavRequest();
   }, [navRequest, clearNavRequest]);
 
-  if (!career) {
+  if (!hasCareer) {
     return <Redirect href="/" />;
   }
-  if (career.liveMatch) {
+  if (hasLiveMatch) {
     return <Redirect href="/live-match" />;
   }
-
-  const inboxAlerts = career.news.filter(needsAnswer).length;
-  const offerAlerts = career.transfers.offers.filter(
-    (o) => o.status === 'pending' && o.fromClubId === career.userClubId
-  ).length;
 
   return (
     <Tabs

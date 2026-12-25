@@ -18,7 +18,9 @@ import {
   exerciseLoanOption,
   exportSaveToJson,
   fireStaff,
+  getDatabaseIndexes,
   getPlayerAvailability,
+  simulatePendingRoundChunk,
   hireStaff,
   importSaveFromJson,
   markNewsRead,
@@ -144,6 +146,49 @@ function schedulePersistCareer(get: () => GameStore, immediate = false): void {
   }
 }
 
+let pendingRoundTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleMobileBackgroundPendingRound(
+  set: (partial: Partial<GameStore>) => void,
+  get: () => GameStore
+): void {
+  const initial = get().career;
+  const pending = initial?.pendingRound;
+  if (!initial || !pending || pending.fixtureIds.length === 0) return;
+
+  const batchDate = pending.date;
+  if (pendingRoundTimer) {
+    clearTimeout(pendingRoundTimer);
+    pendingRoundTimer = null;
+  }
+
+  const scheduleNext = (delayMs: number) => {
+    pendingRoundTimer = setTimeout(() => {
+      pendingRoundTimer = null;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => runChunk());
+      } else {
+        runChunk();
+      }
+    }, delayMs);
+  };
+
+  const runChunk = () => {
+    const cur = get().career;
+    if (!cur?.pendingRound || cur.pendingRound.date !== batchDate) return;
+    // Cost-weighted chunk (maxCost 5 = 1 full-sim user-league match or 5 fast-sim matches) keeps frame time tiny on Hermes
+    const next = simulatePendingRoundChunk(cur, 5);
+    set({ career: next });
+    if (next.pendingRound) {
+      scheduleNext(4);
+    } else {
+      schedulePersistCareer(get, false);
+    }
+  };
+
+  scheduleNext(16);
+}
+
 async function runCalendar(
   set: (partial: Partial<GameStore>) => void,
   get: () => GameStore,
@@ -152,12 +197,20 @@ async function runCalendar(
   const career = get().career;
   if (!career || get().isAdvancing) return;
   set({ isAdvancing: true });
-  await new Promise((resolve) => setTimeout(resolve, 24));
+  await new Promise((resolve) => setTimeout(resolve, 16));
+  let hasPending = false;
   try {
     const current = get().career;
-    if (current) set({ career: advance(current) });
+    if (current) {
+      const next = advance(current);
+      hasPending = Boolean(next.pendingRound);
+      set({ career: next });
+    }
   } finally {
     set({ isAdvancing: false });
+  }
+  if (hasPending) {
+    scheduleMobileBackgroundPendingRound(set, get);
   }
   schedulePersistCareer(get, true);
 }
@@ -522,8 +575,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
-  continueDay: () => runCalendar(set, get, advanceToNextBeat),
-  continueOneDay: () => runCalendar(set, get, advanceDay),
+  continueDay: () =>
+    runCalendar(set, get, (s) => advanceToNextBeat(s, { deferOtherFixtures: true })),
+  continueOneDay: () =>
+    runCalendar(set, get, (s) => advanceDay(s, { deferOtherFixtures: true })),
 
   answerStory: (newsId, choiceId) => {
     const career = get().career;
@@ -559,7 +614,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   stepMatch: (minutes) => {
     const career = get().career;
     if (!career?.liveMatch) return;
-    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const { playersById } = getDatabaseIndexes(career.database);
     const target = career.liveMatch.minute + minutes;
     const nextLive =
       minutes === 1
@@ -575,7 +630,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   simMatchToEnd: () => {
     const career = get().career;
     if (!career?.liveMatch) return;
-    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const { playersById } = getDatabaseIndexes(career.database);
     let session = career.liveMatch;
     while (session.status !== 'finished') {
       session = stepMatchMinute(session, playersById);

@@ -225,3 +225,31 @@ Running log of foundational architectural and design decisions for the Football 
 - **Context**: The dark "control room" look was dense: hairline boxes, mint accents, and many numbers at once. New managers did not know where to start.
 - **Decision**: A neutral base, light by default, where the managed club's colours are the only brand colour (`--club`, `--club-ink`, chosen for contrast in `src/ui/color.ts`). Green, amber, and red mean status only. `src/ui/nav.ts` is the single list of sections and screens; the sidebar, tabs, search, and address bar all read it. Each screen answers one question, and detail sits behind a tab, a disclosure, or a sheet. The first-week guide takes over the Hub one step at a time.
 - **Consequences**: A new screen is added in `nav.ts` and becomes reachable everywhere. `StadiumBackdrop` and `NewsIllustration` were removed. Saved theme choices are respected.
+
+---
+
+## ADR 23: Fast Statistical Background League Simulator & Deferred Atomic Matchday Rounds
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Profiling showed 94% of a matchday's 3.06 s desktop runtime (2.89 s) went to running the full 90-minute possession-chain simulator on 89 background-league fixtures synchronously before the user's own match opened.
+- **Decision:**
+  1. Keep `simulateFullMatch` for all user-league fixtures and all cup/continental ties, and run a calibrated deterministic statistical model (`src/engine/match/fastSimulator.ts`) for non-user domestic leagues (`competitionType === "league" && competitionId !== userLeagueId`).
+  2. Add `deferOtherFixtures` to `advanceDay` / `advanceToNextBeat`, opening `liveMatch` immediately (~12 ms) and staging remaining fixtures in `GameState.pendingRound`.
+  3. On Web, simulate `pendingRound` off the main thread in `src/workers/simWorker.ts`. On Mobile (Expo SDK 58 / React Native 0.88, where `InteractionManager` was removed and `simulateFullMatch` relies on standard JS closures), execute cost-weighted chunks (`simulatePendingRoundChunk(state, 5)`) scheduled between animation frames.
+  4. Never publish partial results into `resultsByFixtureId` or flip fixture status until the final fixture in the batch finishes, committing atomically via `commitPendingRoundResults`. Flushing inside `commitLiveMatchResult` guarantees bit-for-bit identical outcomes regardless of worker or chunk timing.
+- **Consequences:** Matchday Continue drops from ~2,500–3,300 ms to ~12–22 ms on desktop Node.js, tables never show half-finished rounds, and statistical parity is enforced by `src/engine/__tests__/speedAndPersistence.test.ts`.
+
+---
+
+## ADR 24: WeakMap Database Indexes & Split Incremental Persistence
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Rebuilding 6,495-entry `playersById` Maps daily and serializing a single 7.1 MB JSON blob (half of which is the static base database) on every autosave caused unnecessary CPU and I/O stalls on mobile Hermes.
+- **Decision:**
+  1. Introduce `getDatabaseIndexes(db)` and `getCachedPlayerTraits(player)` (`src/engine/game/indexes.ts`) backed by `WeakMap` so immutable `DatabaseFile` snapshots get O(1) indexed lookups without mutating `GameState` or leaking memory.
+  2. Split storage into `base_databases`, `save_meta`, `save_core`, `save_fixtures`, `save_results`, and `save_player_states` in both IndexedDB v2 (`src/engine/saves/indexedDbStorage.ts`) and SQLite (`mobile/src/lib/sqliteStorage.ts`), writing only deltas inside a single atomic transaction (`withExclusiveTransactionAsync` / single `readwrite` IDB transaction).
+  3. Keep legacy v1 stores readable and transparently migrate old saves on first load without data loss.
+- **Consequences:** Static 3.53 MB database is written once across all saves, incremental writes touch only changed rows, and all v1–v4 saves migrate losslessly.
+

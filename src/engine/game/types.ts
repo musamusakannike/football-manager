@@ -107,6 +107,14 @@ export interface NewsItem {
   payload?: Record<string, string | number>;
 }
 
+export interface PendingMatchdayBatch {
+  date: IsoDate;
+  /** All non-user fixture IDs scheduled for this matchday date that must finish before atomic commit. */
+  fixtureIds: string[];
+  /** Buffered results accumulated by chunks or background worker; hidden from standings until all finish. */
+  completedResults: Record<string, MatchResult>;
+}
+
 export interface GameState {
   seed: number;
   season: number;
@@ -120,6 +128,8 @@ export interface GameState {
   fixtures: Fixture[];
   resultsByFixtureId: Record<string, MatchResult>;
   liveMatch: LiveMatchSession | null;
+  /** Non-user fixtures deferred while the user's matchday opens immediately; committed atomically when complete. */
+  pendingRound?: PendingMatchdayBatch | null;
   transfers: TransferState;
   clubOps: ClubOperationsState;
   competitions: CompetitionsState;

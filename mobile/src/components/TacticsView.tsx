@@ -6,6 +6,7 @@ import {
   FORMATION_IDS,
   FORMATIONS,
   calculatePlayerOverall,
+  getDatabaseIndexes,
   getFormationFamiliarity,
   getPlayerAvailability,
   getPositionFit,
@@ -47,10 +48,8 @@ export function TacticsView() {
   const [roleTargetId, setRoleTargetId] = useState('');
   const [boardSize, setBoardSize] = useState({ width: 320, height: 400 });
 
-  const playersById = useMemo(
-    () => new Map((career?.database.players ?? []).map((p) => [p.id, p])),
-    [career]
-  );
+  const indexes = career ? getDatabaseIndexes(career.database) : null;
+  const playersById = indexes?.playersById ?? new Map();
 
   if (!career) return null;
   const rawTactics = career.tacticsByClubId[career.userClubId];
@@ -58,7 +57,7 @@ export function TacticsView() {
 
   const tactics = normalizeTactics(rawTactics);
   const familiarity = getFormationFamiliarity(tactics);
-  const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
+  const userClub = indexes?.clubsById.get(career.userClubId);
   const clubPrimary = userClub?.colors.primary ?? '#17201b';
 
   const formDef = FORMATIONS[tactics.formation];

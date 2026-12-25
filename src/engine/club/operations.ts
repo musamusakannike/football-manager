@@ -7,6 +7,7 @@ import { calculatePlayerOverall } from "../core/tactics";
 import { getClubWeeklyWageTotal } from "../transfers/transfers";
 import { createInitialPlayerState } from "../career/availability";
 import { derivePlayerTraits, selectDressingRoomLeaders } from "../career/traits";
+import { getCachedPlayerTraits, getDatabaseIndexes } from "../game/indexes";
 import type { GameState, NewsItem } from "../game/types";
 import type {
   ClubOperationsState,
@@ -595,26 +596,40 @@ export function runDailyClubOperations(state: GameState): GameState {
     getDayOfWeek(state.currentDate) !== 1 || assistantRating === 0 ? 0 : assistantRating >= 80 ? 5 : 3;
 
   // Apply small physio fitness bonus to user squad (iron_man recovers even faster)
-  const nextPlayerStates = { ...state.playerStateById };
-  const userSquad = state.database.players.filter((p) => p.clubId === state.userClubId);
+  const indexes = getDatabaseIndexes(state.database);
+  const userSquad = indexes.playersByClubId.get(state.userClubId) ?? [];
+  let nextPlayerStates: Record<string, typeof state.playerStateById[string]> = state.playerStateById;
+  let copiedStates = false;
+  const ensureMutableStates = () => {
+    if (!copiedStates) {
+      nextPlayerStates = { ...state.playerStateById };
+      copiedStates = true;
+    }
+    return nextPlayerStates;
+  };
+
   for (const p of userSquad) {
     const ps = nextPlayerStates[p.id];
     if (ps) {
-      const ironBonus = derivePlayerTraits(p).includes("iron_man") ? 2 : 0;
-      nextPlayerStates[p.id] = {
-        ...ps,
-        fitness: Math.min(100, ps.fitness + extraPhysioRecovery + ironBonus),
-        sharpness:
-          extraSharpness > 0 && ps.daysSincePlayed > 7 && ps.injuryDays === 0
-            ? Math.max(ps.sharpness, Math.min(80, ps.sharpness + extraSharpness))
-            : ps.sharpness,
-      };
+      const ironBonus = getCachedPlayerTraits(p).includes("iron_man") ? 2 : 0;
+      const nextFitness = Math.min(100, ps.fitness + extraPhysioRecovery + ironBonus);
+      const nextSharpness =
+        extraSharpness > 0 && ps.daysSincePlayed > 7 && ps.injuryDays === 0
+          ? Math.max(ps.sharpness, Math.min(80, ps.sharpness + extraSharpness))
+          : ps.sharpness;
+      if (nextFitness !== ps.fitness || nextSharpness !== ps.sharpness) {
+        ensureMutableStates()[p.id] = {
+          ...ps,
+          fitness: nextFitness,
+          sharpness: nextSharpness,
+        };
+      }
     }
   }
 
   // Only run weekly finances & training tick on Mondays (day === 1)
   if (getDayOfWeek(state.currentDate) !== 1) {
-    return { ...state, playerStateById: nextPlayerStates };
+    return copiedStates ? { ...state, playerStateById: nextPlayerStates } : state;
   }
 
   // 1. Weekly Finances
@@ -673,10 +688,14 @@ export function runDailyClubOperations(state: GameState): GameState {
     if (p.clubId !== state.userClubId || !p.attributes) return p;
 
     if (fitnessCost > 0 && nextPlayerStates[p.id]) {
-      nextPlayerStates[p.id] = {
-        ...nextPlayerStates[p.id],
-        fitness: Math.max(40, nextPlayerStates[p.id].fitness - fitnessCost),
-      };
+      const curPs = nextPlayerStates[p.id];
+      const nextFit = Math.max(40, curPs.fitness - fitnessCost);
+      if (nextFit !== curPs.fitness) {
+        ensureMutableStates()[p.id] = {
+          ...curPs,
+          fitness: nextFit,
+        };
+      }
     }
 
     const age = getAgeOnDate(p.dateOfBirth, state.currentDate);

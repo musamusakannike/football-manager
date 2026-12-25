@@ -59,16 +59,18 @@ export const DARK_PALETTE: Omit<AppPalette, 'club' | 'clubInk'> = {
   onStatus: '#171b18',
 };
 
+import { getDatabaseIndexes } from '@/engine';
+
 export function useAppTheme(): AppPalette {
   const systemScheme = useColorScheme();
   const pref = useGameStore((s) => s.themePreference);
-  const club = useGameStore((s) =>
-    s.career?.database.clubs.find((c) => c.id === s.career?.userClubId)
+  const clubColorsData = useGameStore((s) =>
+    s.career ? getDatabaseIndexes(s.career.database).clubsById.get(s.career.userClubId)?.colors : undefined
   );
 
   const isDark = pref === 'dark' || (pref === 'system' && systemScheme === 'dark');
   const base = isDark ? DARK_PALETTE : LIGHT_PALETTE;
-  const cc = clubColors(club?.colors);
+  const cc = clubColors(clubColorsData);
 
   return {
     ...base,

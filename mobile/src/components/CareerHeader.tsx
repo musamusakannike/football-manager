@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { getDatabaseIndexes } from '@/engine';
 import { formatDate } from '@shared-ui/readings';
 import { Crest } from '@/components/ProceduralAssets';
 import { useGameStore } from '@/store/gameStore';
@@ -10,15 +11,18 @@ import { useAppTheme } from '@/theme/tokens';
 
 /**
  * Persistent club-branded top bar shown across all career tabs.
- * Shows the club crest, name, in-game date, Quick Find, and Menu/Saves actions.
+ * Uses narrow Zustand selectors so unrelated state changes never re-render the header.
  */
 export function CareerHeader({ title }: { title?: string }) {
   const insets = useSafeAreaInsets();
   const theme = useAppTheme();
-  const career = useGameStore((s) => s.career);
-  const club = career?.database.clubs.find((c) => c.id === career.userClubId);
+  const currentDate = useGameStore((s) => s.career?.currentDate ?? null);
+  const season = useGameStore((s) => s.career?.season ?? 2026);
+  const club = useGameStore((s) =>
+    s.career ? getDatabaseIndexes(s.career.database).clubsById.get(s.career.userClubId) : undefined
+  );
 
-  if (!career || !club) return null;
+  if (!currentDate || !club) return null;
 
   return (
     <View
@@ -38,7 +42,7 @@ export function CareerHeader({ title }: { title?: string }) {
             {title ?? club.name}
           </Text>
           <Text style={[styles.dateText, { color: theme.muted }]} numberOfLines={1}>
-            {formatDate(career.currentDate, true)} · Season {career.season}/{career.season + 1}
+            {formatDate(currentDate, true)} · Season {season}/{season + 1}
           </Text>
         </View>
       </View>

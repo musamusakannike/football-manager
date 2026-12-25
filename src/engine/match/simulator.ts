@@ -13,7 +13,7 @@ import {
 } from "../core/tactics";
 import type { Fixture } from "../league/schedule";
 import { pickInjuryType } from "../career/injuries";
-import { derivePlayerTraits } from "../career/traits";
+import { getCachedPlayerTraits } from "../game/indexes";
 import type { AiManagerArchetype } from "../career/managers";
 import { runAiManagerForSide } from "./aiManager";
 import * as say from "./commentary";
@@ -148,7 +148,7 @@ function getAttr(
   const composureBump = (key === "composure" || key === "decisions" ? shoutComposure : 0) + captainAura;
 
   // Subtle playstyle trait boost (keeps tuned engine averages intact while differentiating players)
-  const traits = derivePlayerTraits(player);
+  const traits = getCachedPlayerTraits(player);
   let traitBump = 0;
   if (key === "finishing" && traits.includes("clinical_finisher")) traitBump += 2.2;
   if (key === "shooting" && traits.includes("long_shot_specialist")) traitBump += 2.2;
@@ -1461,7 +1461,7 @@ function resolveShot(params: {
           (atkTeam.priorSeasonGoalsByPlayerId?.[shooter.id] ?? 0) +
           (atkTeam.goalsByPlayerId[shooter.id] ?? 1),
         isDebut: (atkTeam.priorAppearancesByPlayerId?.[shooter.id] ?? 1) === 0,
-        isBigGamePlayer: derivePlayerTraits(shooter).includes("big_game_player"),
+        isBigGamePlayer: getCachedPlayerTraits(shooter).includes("big_game_player"),
       }),
     });
 
