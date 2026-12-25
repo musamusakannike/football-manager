@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ordinal } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { TONE_TEXT, formatMoney, readBoard } from "@/ui/readings";
+import { ManagerBust } from "./assets/ModularArt";
 import { TrophyGraphic } from "./assets/ProceduralAssets";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HairlineMeter, Panel, SectionBar } from "./ui/BroadcastPrimitives";
@@ -27,12 +28,12 @@ export function BoardHistoryScreen() {
     <div className="space-y-4">
       {career.sacked && (
         <Panel className="border-2 border-[var(--danger)] p-5 sm:p-6 space-y-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-[var(--danger)]">Board Decision</p>
-          <h2 className="display text-2xl sm:text-3xl">You have been relieved of your duties</h2>
+          <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--danger)]">Board Decision</p>
+          <h2 className="display text-3xl sm:text-4xl">You have been relieved of your duties</h2>
           <p className="text-sm text-[var(--muted)]">
             Your managerial career continues. Choose a new club from the offers below to rebuild your reputation.
           </p>
-          <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
+          <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
             {sackedOffers.map((offer) => (
               <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span>
@@ -51,17 +52,17 @@ export function BoardHistoryScreen() {
       )}
 
       <Panel className="p-5 sm:p-7">
-        <p className="text-sm text-[var(--muted)]">The board is</p>
-        <p className={`display mt-1 text-3xl sm:text-4xl ${TONE_TEXT[mood.tone]}`}>{mood.label.toLowerCase()}</p>
+        <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--muted)]">Board Mood</p>
+        <p className={`display mt-1 text-4xl sm:text-5xl ${TONE_TEXT[mood.tone]}`}>{mood.label}</p>
         <div className="mt-4 max-w-md">
           <HairlineMeter value={board.confidence} tone="auto" />
-          <p className="mt-2 text-xs text-[var(--muted)]">Confidence {board.confidence} of 100</p>
+          <p className="mt-2 text-xs font-bold text-[var(--muted)]">Confidence {board.confidence} of 100</p>
         </div>
         <p className="mt-4 text-sm">
-          Goal this season: <strong>{board.expectationLabel.toLowerCase()}</strong>.
+          Goal this season: <strong className="text-[var(--foreground)]">{board.expectationLabel}</strong>.
         </p>
         {review && (
-          <p className="mt-4 max-w-prose rounded-lg bg-[var(--surface-2)] p-4 text-sm leading-relaxed">
+          <p className="mt-4 max-w-prose rounded-xl border border-[var(--danger)]/40 bg-[var(--surface-2)] p-4 text-sm leading-relaxed">
             <strong className="text-[var(--danger)]">They want points soon.</strong> Win {needed} more from the next{" "}
             {review.matchesLeft} league {review.matchesLeft === 1 ? "match" : "matches"}, or you risk the sack.
           </p>
@@ -69,36 +70,41 @@ export function BoardHistoryScreen() {
       </Panel>
 
       {profile && (
-        <Panel className="p-5 sm:p-6 space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Manager Profile</p>
-              <h3 className="text-lg font-bold">{career.managerName}</h3>
+        <Panel className="p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <ManagerBust seedId={`mgr_${career.managerName}`} accent="#FACC15" size={62} />
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--muted)]">Manager Profile</p>
+                <h3 className="display text-2xl">{career.managerName}</h3>
+              </div>
             </div>
-            <span className="rounded bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold tabular-nums">
-              Reputation {profile.reputation}/99
+            <span className="display rounded-lg bg-[#FACC15] px-3 py-1 text-sm tabular-nums text-[#091326]">
+              REP {profile.reputation}/99
             </span>
           </div>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm tabular-nums">
-            <div className="rounded-lg bg-[var(--surface-2)] p-3">
-              <dt className="text-xs text-[var(--muted)]">Matches</dt>
-              <dd className="text-lg font-bold">{profile.matchesManaged}</dd>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+              <dt className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">Matches</dt>
+              <dd className="display mt-0.5 text-2xl">{profile.matchesManaged}</dd>
             </div>
-            <div className="rounded-lg bg-[var(--surface-2)] p-3">
-              <dt className="text-xs text-[var(--muted)]">Record (W-D-L)</dt>
-              <dd className="text-lg font-bold">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+              <dt className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">W-D-L</dt>
+              <dd className="display mt-0.5 text-2xl">
                 {profile.wins}-{profile.draws}-{profile.losses}
               </dd>
             </div>
-            <div className="rounded-lg bg-[var(--surface-2)] p-3">
-              <dt className="text-xs text-[var(--muted)]">Win Rate</dt>
-              <dd className="text-lg font-bold">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+              <dt className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">Win Rate</dt>
+              <dd className="display mt-0.5 text-2xl">
                 {profile.matchesManaged > 0 ? `${Math.round((profile.wins / profile.matchesManaged) * 100)}%` : "—"}
               </dd>
             </div>
-            <div className="rounded-lg bg-[var(--surface-2)] p-3">
-              <dt className="text-xs text-[var(--muted)]">Trophies</dt>
-              <dd className="text-lg font-bold">{profile.trophiesWon.length}</dd>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+              <dt className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">Trophies</dt>
+              <dd className="display mt-0.5 text-2xl text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#0B1D3A]">
+                {profile.trophiesWon.length}
+              </dd>
             </div>
           </dl>
         </Panel>

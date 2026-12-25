@@ -12,6 +12,7 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 import { hashString, type Club } from '@/engine';
+import { PlayerBust } from '@/components/ModularArt';
 
 function contrastHex(hex: string): string {
   const clean = hex.replace('#', '');
@@ -207,13 +208,10 @@ export function ClubKit({
   );
 }
 
-const SKIN_TONES = ['#F3D0B5', '#E2B28D', '#C98F67', '#A46B46', '#7A4B2E', '#5A3520'] as const;
-const HAIR_TONES = ['#18181B', '#3B2618', '#6B4423', '#B4833E', '#27272A', '#4A2C1D'] as const;
-
 export function PlayerAvatar({
   playerId,
-  primary = '#17201b',
-  secondary = '#ffffff',
+  primary = '#1D4ED8',
+  secondary = '#FACC15',
   size = 40,
 }: {
   playerId: string;
@@ -221,54 +219,7 @@ export function PlayerAvatar({
   secondary?: string;
   size?: number;
 }) {
-  const uid = useId().replace(/:/g, '');
-  const h = hashString(playerId);
-  const skin = SKIN_TONES[h % SKIN_TONES.length];
-  const hair = HAIR_TONES[(h >>> 3) % HAIR_TONES.length];
-  const hairStyle = (h >>> 6) % 5;
-  const clipId = `avatar_${uid}`;
-
-  return (
-    <Svg width={size} height={size} viewBox="0 0 64 64">
-      <Defs>
-        <ClipPath id={clipId}>
-          <Rect x="0" y="0" width="64" height="64" rx="10" />
-        </ClipPath>
-      </Defs>
-      <G clipPath={`url(#${clipId})`}>
-        <Rect width="64" height="64" fill="#cfd6d0" />
-        <Path d="M8 64 C10 49 20 45 32 45 C44 45 54 49 56 64 Z" fill={primary} />
-        <Path d="M25 46 L32 54 L39 46" fill="none" stroke={secondary} strokeWidth={3} />
-        <Rect x="27" y="37" width="10" height="10" rx="2" fill={skin} />
-        <Ellipse cx="32" cy="27" rx="12" ry="14" fill={skin} />
-        {hairStyle === 0 && (
-          <Path d="M20 24 C20 12 44 12 44 24 C40 18 24 18 20 24 Z" fill={hair} />
-        )}
-        {hairStyle === 1 && (
-          <Path
-            d="M19 26 C19 10 45 10 45 26 C42 20 38 17 32 17 C26 17 22 20 19 26 Z"
-            fill={hair}
-          />
-        )}
-        {hairStyle === 2 && <Rect x="20" y="12" width="24" height="9" rx="4" fill={hair} />}
-        {hairStyle === 3 && (
-          <Path
-            d="M19 29 C18 11 46 11 45 29 C43 22 41 18 32 18 C23 18 21 22 19 29 Z"
-            fill={hair}
-          />
-        )}
-        <Circle cx="27.5" cy="27" r="1.4" fill="#0B0E14" />
-        <Circle cx="36.5" cy="27" r="1.4" fill="#0B0E14" />
-        <Path
-          d="M28.5 34 Q32 36 35.5 34"
-          fill="none"
-          stroke="#0B0E14"
-          strokeOpacity={0.45}
-          strokeWidth={1.4}
-        />
-      </G>
-    </Svg>
-  );
+  return <PlayerBust playerId={playerId} primary={primary} secondary={secondary} size={size} />;
 }
 
 export function TrophyGraphic({

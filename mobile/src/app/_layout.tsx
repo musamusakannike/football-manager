@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { BreakingNewsModal } from '@/components/BreakingNewsModal';
 import { CelebrationOverlay } from '@/components/CelebrationOverlay';
 import { PlayerProfileModal } from '@/components/PlayerProfileModal';
 import { ToastBanner } from '@/components/Primitives';
@@ -43,6 +44,7 @@ export default function RootLayout() {
             <Stack.Screen name="help" options={{ presentation: 'modal' }} />
           </Stack>
           <PlayerProfileModal />
+          <BreakingNewsModal />
           <CelebrationOverlay />
           <ToastBanner />
         </ThemeProvider>

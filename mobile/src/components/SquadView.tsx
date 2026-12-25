@@ -15,8 +15,8 @@ import {
   readMorale,
   readRatings,
 } from '@shared-ui/readings';
+import { PlayerBust } from '@/components/ModularArt';
 import { Choice, Panel, PickerButton } from '@/components/Primitives';
-import { PlayerAvatar } from '@/components/ProceduralAssets';
 import { useGameStore } from '@/store/gameStore';
 import { toneColor, useAppTheme } from '@/theme/tokens';
 
@@ -162,7 +162,7 @@ export function SquadView() {
                   <Text
                     style={[
                       styles.groupHead,
-                      { color: theme.muted, backgroundColor: theme.surface2 },
+                      { color: theme.accent, backgroundColor: theme.surface2 },
                     ]}
                   >
                     {ROLE_TITLES[row.roleTag].toUpperCase()}
@@ -173,11 +173,11 @@ export function SquadView() {
                   onPress={() => setSelectedPlayerId(row.player.id)}
                   style={[styles.row, { borderTopColor: theme.border }]}
                 >
-                  <PlayerAvatar
+                  <PlayerBust
                     playerId={row.player.id}
                     primary={userClub?.colors.primary}
                     secondary={userClub?.colors.secondary}
-                    size={38}
+                    size={42}
                   />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: theme.foreground }]} numberOfLines={1}>

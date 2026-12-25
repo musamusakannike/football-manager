@@ -13,7 +13,7 @@ import {
 } from "../core/tactics";
 import type { Fixture } from "../league/schedule";
 import { pickInjuryType } from "../career/injuries";
-import { derivePlayerTraits } from "../career/traits";
+import { getCachedPlayerTraits } from "../game/indexes";
 import type { AiManagerArchetype } from "../career/managers";
 import { runAiManagerForSide } from "./aiManager";
 import * as say from "./commentary";
@@ -148,7 +148,7 @@ function getAttr(
   const composureBump = (key === "composure" || key === "decisions" ? shoutComposure : 0) + captainAura;
 
   // Subtle playstyle trait boost (keeps tuned engine averages intact while differentiating players)
-  const traits = derivePlayerTraits(player);
+  const traits = getCachedPlayerTraits(player);
   let traitBump = 0;
   if (key === "finishing" && traits.includes("clinical_finisher")) traitBump += 2.2;
   if (key === "shooting" && traits.includes("long_shot_specialist")) traitBump += 2.2;
@@ -1074,9 +1074,15 @@ function resolveShot(params: {
     if (situation === "corner") baseXg = clamp(baseXg * 0.85, 0.04, 0.20);
   }
 
-  // Shoot-more instruction slightly lowers average shot xG (takes harder shots)
-  if (atkTeam.tactics.playerInstructions[shooter.id] === "shoot_more" && situation !== "penalty") {
-    baseXg *= 0.92;
+  // Shoot-more instruction & visual tactics final-third/shooting choices shape shot quality vs volume
+  if (situation !== "penalty") {
+    if (atkTeam.tactics.playerInstructions[shooter.id] === "shoot_more") {
+      baseXg *= 0.92;
+    }
+    const qMod = atkTeam.effectiveProfile.shotQualityMod;
+    if (qMod && qMod !== 1) {
+      baseXg *= qMod;
+    }
   }
 
   const xg = round2(clamp(baseXg, 0.02, 0.78));
@@ -1461,7 +1467,7 @@ function resolveShot(params: {
           (atkTeam.priorSeasonGoalsByPlayerId?.[shooter.id] ?? 0) +
           (atkTeam.goalsByPlayerId[shooter.id] ?? 1),
         isDebut: (atkTeam.priorAppearancesByPlayerId?.[shooter.id] ?? 1) === 0,
-        isBigGamePlayer: derivePlayerTraits(shooter).includes("big_game_player"),
+        isBigGamePlayer: getCachedPlayerTraits(shooter).includes("big_game_player"),
       }),
     });
 
@@ -1907,9 +1913,13 @@ export function stepMatchMinute(
         : defR.defense * 0.6 + defR.midfield * 0.4;
 
       const progressSuccessProb = clamp(
-        0.54 * (atkDuel / Math.max(25, defDuel)) * atkTeam.effectiveProfile.transitionSpeed * 0.96,
+        0.54 *
+          (atkDuel / Math.max(25, defDuel)) *
+          atkTeam.effectiveProfile.transitionSpeed *
+          (atkTeam.effectiveProfile.shotVolumeMod ?? 1) *
+          0.96,
         0.24,
-        0.82,
+        0.84,
       );
 
       if (!rng.chance(progressSuccessProb)) {

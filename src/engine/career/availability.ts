@@ -6,6 +6,7 @@ import type { Fixture } from "../league/schedule";
 import type { MatchResult } from "../match/types";
 import type { GameState, PlayerCareerState } from "../game/types";
 import { describeLayoff, getInjuryType, pickInjuryType } from "./injuries";
+import { getDatabaseIndexes } from "../game/indexes";
 
 /** Every fifth booking of the season costs a one-match ban. */
 export const YELLOWS_PER_BAN = 5;
@@ -205,22 +206,70 @@ export function getResultWinnerSide(result: MatchResult): "home" | "away" | null
  * One day of rest: fitness returns at a steady rate, sharpness fades after a week without
  * a match, and morale drifts back toward "settled" on Mondays.
  */
-export function recoverPlayerOneDay(ps: PlayerCareerState, isMonday: boolean): PlayerCareerState {
+export function recoverPlayerOneDay(
+  ps: PlayerCareerState,
+  isMonday: boolean,
+  backgroundClub = false,
+): PlayerCareerState {
+  if (backgroundClub) {
+    const injured = ps.injuryDays > 0;
+    const injuryDays = Math.max(0, ps.injuryDays - 1);
+    const justReturned = injured && injuryDays === 0;
+    const fitness = Math.min(100, ps.fitness + 4);
+    const morale = isMonday ? ps.morale + Math.sign(70 - ps.morale) : ps.morale;
+    const sharpness = isMonday && ps.daysSincePlayed >= 1 && ps.sharpness > 60
+      ? Math.max(60, ps.sharpness - 3)
+      : ps.sharpness;
+    const recurrenceRiskDays = justReturned
+      ? (getInjuryType(ps.injuryType)?.recurrenceDays ?? 0)
+      : Math.max(0, ps.recurrenceRiskDays - 1);
+    const injuryType = injuryDays > 0 ? ps.injuryType : undefined;
+    const daysSincePlayed = ps.daysSincePlayed > 0 ? ps.daysSincePlayed : 1;
+
+    if (
+      fitness === ps.fitness &&
+      sharpness === ps.sharpness &&
+      morale === ps.morale &&
+      injuryDays === ps.injuryDays &&
+      injuryType === ps.injuryType &&
+      recurrenceRiskDays === ps.recurrenceRiskDays &&
+      daysSincePlayed === ps.daysSincePlayed
+    ) {
+      return ps;
+    }
+
+    return {
+      ...ps,
+      fitness,
+      sharpness,
+      morale,
+      injuryDays,
+      injuryType,
+      recurrenceRiskDays,
+      daysSincePlayed,
+    };
+  }
+
   const injured = ps.injuryDays > 0;
   const injuryDays = Math.max(0, ps.injuryDays - 1);
   const justReturned = injured && injuryDays === 0;
   const daysSincePlayed = ps.daysSincePlayed + 1;
   const morale = isMonday ? ps.morale + Math.sign(70 - ps.morale) : ps.morale;
+  const fitness = Math.min(100, ps.fitness + 4);
+  const sharpness = daysSincePlayed > 7 ? Math.max(45, ps.sharpness - 1) : ps.sharpness;
+  const recurrenceRiskDays = justReturned
+    ? (getInjuryType(ps.injuryType)?.recurrenceDays ?? 0)
+    : Math.max(0, ps.recurrenceRiskDays - 1);
+  const injuryType = injuryDays > 0 ? ps.injuryType : undefined;
+
   return {
     ...ps,
-    fitness: Math.min(100, ps.fitness + 4),
-    sharpness: daysSincePlayed > 7 ? Math.max(45, ps.sharpness - 1) : ps.sharpness,
+    fitness,
+    sharpness,
     morale,
     injuryDays,
-    injuryType: injuryDays > 0 ? ps.injuryType : undefined,
-    recurrenceRiskDays: justReturned
-      ? (getInjuryType(ps.injuryType)?.recurrenceDays ?? 0)
-      : Math.max(0, ps.recurrenceRiskDays - 1),
+    injuryType,
+    recurrenceRiskDays,
     daysSincePlayed,
   };
 }
@@ -325,7 +374,7 @@ export interface SquadReadiness {
 }
 
 export function getSquadReadiness(state: GameState): SquadReadiness {
-  const squad = state.database.players.filter((p) => p.clubId === state.userClubId);
+  const squad = getDatabaseIndexes(state.database).playersByClubId.get(state.userClubId) ?? [];
   const tactics = state.tacticsByClubId[state.userClubId];
   const lineup = new Set(tactics?.lineup ?? []);
   const matchday = new Set([...(tactics?.lineup ?? []), ...(tactics?.bench ?? [])]);

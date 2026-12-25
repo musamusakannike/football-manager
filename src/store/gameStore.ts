@@ -21,8 +21,11 @@ import {
   applyTeamTalk,
   applyTouchlineShout,
   commitLiveMatchResult,
+  commitPendingRoundResults,
   createNewCareer,
   createSaveEnvelope,
+  getDatabaseIndexes,
+  simulatePendingRoundChunk,
   exerciseLoanOption,
   exportDatabase,
   exportSaveToJson,
@@ -111,8 +114,28 @@ const FRESH_TUTORIAL: TutorialSteps = {
 const storage = new IndexedDbSaveStorage();
 const TUTORIAL_STORAGE_KEY = "fm-tutorial-state-v2";
 const TIPS_STORAGE_KEY = "fm-seen-tips-v1";
+const BREAKING_STORAGE_KEY = "fm-dismissed-breaking-v1";
 const ACTIVE_SLOT_STORAGE_KEY = "fm-active-slot-v1";
 const SOUND_STORAGE_KEY = "fm-sound-enabled-v1";
+
+function loadPersistedBreakingNews(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(BREAKING_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedBreakingNews(ids: Record<string, boolean>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BREAKING_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadPersistedTips(): Record<string, boolean> {
   if (typeof window === "undefined") return {};
@@ -217,7 +240,92 @@ function schedulePersistCareer(
   }
 }
 
-/** Lets the button show it is working before the simulation takes the main thread. */
+let simWorker: Worker | null = null;
+let simWorkerReqId = 0;
+
+function getSimWorker(): Worker | null {
+  if (typeof window === "undefined" || typeof Worker === "undefined") return null;
+  if (!simWorker) {
+    try {
+      simWorker = new Worker(new URL("../workers/simWorker.ts", import.meta.url), {
+        type: "module",
+      });
+    } catch {
+      simWorker = null;
+    }
+  }
+  return simWorker;
+}
+
+function scheduleBackgroundPendingRound(
+  set: (partial: Partial<GameStore>) => void,
+  get: () => GameStore,
+): void {
+  const snapshot = get().career;
+  const pending = snapshot?.pendingRound;
+  if (!snapshot || !pending || pending.fixtureIds.length === 0) return;
+
+  const batchDate = pending.date;
+  const worker = getSimWorker();
+
+  const runChunkedFallback = () => {
+    const tick = () => {
+      const cur = get().career;
+      if (!cur?.pendingRound || cur.pendingRound.date !== batchDate) return;
+      const next = simulatePendingRoundChunk(cur, 14);
+      set({ career: next });
+      if (next.pendingRound) {
+        setTimeout(tick, 4);
+      } else {
+        schedulePersistCareer(get, false);
+      }
+    };
+    setTimeout(tick, 16);
+  };
+
+  if (!worker) {
+    runChunkedFallback();
+    return;
+  }
+
+  const reqId = ++simWorkerReqId;
+  const handleMessage = (ev: MessageEvent) => {
+    if (ev.data?.requestId !== reqId) return;
+    worker.removeEventListener("message", handleMessage);
+    worker.removeEventListener("error", handleError);
+    const latest = get().career;
+    if (!latest?.pendingRound || latest.pendingRound.date !== batchDate) return;
+    const committed = commitPendingRoundResults(
+      latest,
+      ev.data.completedResults,
+      ev.data.updatedTactics,
+    );
+    set({ career: committed });
+    schedulePersistCareer(get, false);
+  };
+
+  const handleError = () => {
+    worker.removeEventListener("message", handleMessage);
+    worker.removeEventListener("error", handleError);
+    runChunkedFallback();
+  };
+
+  worker.addEventListener("message", handleMessage);
+  worker.addEventListener("error", handleError);
+  try {
+    worker.postMessage({
+      requestId: reqId,
+      state: snapshot,
+      fixtureIds: pending.fixtureIds,
+    });
+  } catch {
+    worker.removeEventListener("message", handleMessage);
+    worker.removeEventListener("error", handleError);
+    runChunkedFallback();
+  }
+}
+
+/** Opens the user's matchday immediately and runs other fixtures off the UI thread. */
 async function runCalendar(
   set: (partial: Partial<GameStore>) => void,
   get: () => GameStore,
@@ -226,13 +334,21 @@ async function runCalendar(
   const career = get().career;
   if (!career || get().isAdvancing) return;
   set({ isAdvancing: true });
-  await new Promise((resolve) => setTimeout(resolve, 32));
+  await new Promise((resolve) => setTimeout(resolve, 16));
+  let hasPending = false;
   try {
     // Answers given while waiting for the paint must not be lost.
     const current = get().career;
-    if (current) set({ career: advance(current) });
+    if (current) {
+      const next = advance(current);
+      hasPending = Boolean(next.pendingRound);
+      set({ career: next });
+    }
   } finally {
     set({ isAdvancing: false });
+  }
+  if (hasPending) {
+    scheduleBackgroundPendingRound(set, get);
   }
   // Persist immediately (including when opening a live match so refresh works from minute 0!)
   schedulePersistCareer(get, true);
@@ -263,6 +379,8 @@ interface GameStore {
   tutorialDismissed: boolean;
   tutorialSteps: TutorialSteps;
   seenScreenTips: Record<string, boolean>;
+  dismissedBreakingNewsIds: Record<string, boolean>;
+  seenLineupRevealIds: Record<string, boolean>;
 
   initApp: () => Promise<void>;
   refreshSaveSlots: () => Promise<void>;
@@ -372,6 +490,8 @@ interface GameStore {
   replayTutorial: () => void;
   dismissScreenTip: (tipKey: string) => void;
   resetScreenTips: () => void;
+  dismissBreakingNews: (breakingNewsId: string) => void;
+  markLineupRevealSeen: (fixtureId: string) => void;
 
   /** Opens a place in the game. Without `sub`, the section opens where it was left. */
   go: (tab: MainTab, sub?: SubTab) => void;
@@ -398,7 +518,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showHelp: false,
   showSaves: false,
   isAdvancing: false,
-  theme: "light",
+  theme: "dark",
   soundEnabled: false,
   selectedPlayerId: null,
   toast: null,
@@ -406,6 +526,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   tutorialDismissed: false,
   tutorialSteps: FRESH_TUTORIAL,
   seenScreenTips: {},
+  dismissedBreakingNewsIds: {},
+  seenLineupRevealIds: {},
 
   initApp: async () => {
     if (get().baseDatabase || get().isLoadingDb) return;
@@ -418,13 +540,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
           : null;
       const persistedTut = loadPersistedTutorial();
       const persistedTips = loadPersistedTips();
+      const persistedBreaking = loadPersistedBreakingNews();
       const persistedSound = loadPersistedSound();
       set({
-        ...(savedTheme === "light" || savedTheme === "dark" ? { theme: savedTheme } : {}),
+        ...(savedTheme === "light" || savedTheme === "dark" ? { theme: savedTheme } : { theme: "dark" }),
         soundEnabled: persistedSound,
         tutorialDismissed: persistedTut.dismissed,
         tutorialSteps: persistedTut.steps,
         seenScreenTips: persistedTips,
+        dismissedBreakingNewsIds: persistedBreaking,
       });
 
       const [db, slots] = await Promise.all([
@@ -594,8 +718,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ career: null, activeSlotId: null, selectedPlayerId: null, activeTab: "home", subTabs: FIRST_SUBS, showSaves: false });
   },
 
-  continueDay: () => runCalendar(set, get, advanceToNextBeat),
-  continueOneDay: () => runCalendar(set, get, advanceDay),
+  continueDay: () =>
+    runCalendar(set, get, (s) => advanceToNextBeat(s, { deferOtherFixtures: true })),
+  continueOneDay: () =>
+    runCalendar(set, get, (s) => advanceDay(s, { deferOtherFixtures: true })),
 
   answerStory: (newsId, choiceId) => {
     const career = get().career;
@@ -631,7 +757,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   stepMatch: (minutes) => {
     const career = get().career;
     if (!career?.liveMatch) return;
-    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const { playersById } = getDatabaseIndexes(career.database);
     const target = career.liveMatch.minute + minutes;
     const nextLive =
       minutes === 1
@@ -644,7 +770,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   simMatchToEnd: () => {
     const career = get().career;
     if (!career?.liveMatch) return;
-    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const { playersById } = getDatabaseIndexes(career.database);
     let session = career.liveMatch;
     while (session.status !== "finished") {
       session = stepMatchMinute(session, playersById);
@@ -738,7 +864,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
-    set({ career: setUserTactics(career, normalizeTactics({ ...current, formation })) });
+    set({ career: setUserTactics(career, normalizeTactics({ ...current, formation, customFormation: null })) });
     schedulePersistCareer(get);
   },
 
@@ -1129,6 +1255,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   resetScreenTips: () => {
     savePersistedTips({});
     set({ seenScreenTips: {}, toast: "First-visit screen tips restored." });
+  },
+
+  dismissBreakingNews: (breakingNewsId) => {
+    const next = { ...get().dismissedBreakingNewsIds, [breakingNewsId]: true };
+    savePersistedBreakingNews(next);
+    set({ dismissedBreakingNewsIds: next });
+  },
+
+  markLineupRevealSeen: (fixtureId) => {
+    if (get().seenLineupRevealIds[fixtureId]) return;
+    set({ seenLineupRevealIds: { ...get().seenLineupRevealIds, [fixtureId]: true } });
   },
 
   go: (activeTab, sub) => {

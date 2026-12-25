@@ -113,7 +113,7 @@ export function PlayerJob({
   const currentRole: PlayerRole = tactics.playerRoles?.[playerId] ?? "default";
   const pickedSlot = players.find((p) => p.id === playerId)?.slot;
   const roleOptions = pickedSlot ? getRolesForPosition(pickedSlot) : Object.values(PLAYER_ROLES);
-  const field = "mt-1.5 min-h-[48px] w-full bg-[var(--surface-2)] px-3 text-sm";
+  const field = "mt-1.5 min-h-[46px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] px-3 text-sm font-semibold";
   return (
     <div className="space-y-4">
       <label className="block text-sm font-semibold">

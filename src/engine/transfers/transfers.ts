@@ -62,20 +62,16 @@ export function createInitialTransferState(db: DatabaseFile): TransferState {
   };
 }
 
+import { getDatabaseIndexes } from "../game/indexes";
+
 export function getClubWeeklyWageTotal(state: GameState, clubId: string): number {
-  let total = 0;
-  for (const p of state.database.players) {
-    if (p.clubId === clubId) {
-      total += p.contract?.weeklyWageEur ?? 0;
-    }
-  }
-  return total;
+  return getDatabaseIndexes(state.database).weeklyWagesByClubId.get(clubId) ?? 0;
 }
 
 function refreshClubTacticsAfterSquadChange(state: GameState, clubId: string): GameState {
   const tactics = state.tacticsByClubId[clubId];
   if (!tactics) return state;
-  const squad = state.database.players.filter((p) => p.clubId === clubId);
+  const squad = getDatabaseIndexes(state.database).playersByClubId.get(clubId) ?? [];
   const squadIds = new Set(squad.map((p) => p.id));
 
   const lineupValid =

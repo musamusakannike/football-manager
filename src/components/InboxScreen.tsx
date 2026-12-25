@@ -38,7 +38,7 @@ export function InboxScreen() {
           setFilter(e.target.value as typeof filter);
           setCount(PAGE);
         }}
-        className="min-h-[44px] bg-[var(--surface)] px-3 text-sm font-semibold"
+        className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-bold"
       >
         {FILTERS.map((f) => (
           <option key={f.id} value={f.id}>

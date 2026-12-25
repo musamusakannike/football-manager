@@ -52,20 +52,21 @@ export function PreMatchView({
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <section className="rounded-2xl bg-[var(--surface)] p-5 sm:p-8">
+      <section className="rounded-3xl border-2 border-[var(--border-strong)] bg-[var(--surface)] p-5 shadow-xl sm:p-8">
         <MatchTeams session={session} userSide={userSide}>
-          <p className="text-xl font-medium text-[var(--muted)]">v</p>
+          <p className="display rounded-lg bg-[#2563EB] px-2.5 py-1 text-lg text-white">VS</p>
         </MatchTeams>
         {session.occasion && (
-          <p className="mx-auto mt-5 max-w-md text-center text-sm leading-relaxed">
-            <strong>{session.occasion.label}.</strong> <span className="text-[var(--muted)]">{session.occasion.detail}</span>
+          <p className="mx-auto mt-5 max-w-md rounded-xl border border-[#FACC15]/40 bg-[#FACC15]/10 px-4 py-2 text-center text-sm leading-relaxed">
+            <strong className="text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#0B1D3A]">{session.occasion.label}.</strong>{" "}
+            <span className="text-[var(--muted)]">{session.occasion.detail}</span>
           </p>
         )}
         <div className="mx-auto mt-6 max-w-sm text-center">
-          <Button kind="primary" onClick={onKickOff} className="min-h-[56px] w-full text-base">
-            Kick off
+          <Button kind="primary" onClick={onKickOff} className="min-h-[56px] w-full text-lg">
+            KICK OFF
           </Button>
-          <Button kind="quiet" onClick={onSkip} className="mt-1 font-normal text-[var(--muted)]">
+          <Button kind="quiet" onClick={onSkip} className="mt-1.5 font-semibold text-[var(--muted)]">
             Skip to the result
           </Button>
         </div>

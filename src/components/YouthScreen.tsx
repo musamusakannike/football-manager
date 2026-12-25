@@ -4,7 +4,7 @@ import { useState } from "react";
 import { getAgeOnDate } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { POSITION_NAMES } from "@/ui/readings";
-import { PlayerAvatar } from "./assets/ProceduralAssets";
+import { PlayerBust } from "./assets/ModularArt";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TermHint } from "./TermHint";
 import { Panel } from "./ui/BroadcastPrimitives";
@@ -29,9 +29,9 @@ export function YouthScreen() {
           <ul className="divide-y divide-[var(--border)]">
             {ops.youthProspects.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
-                <PlayerAvatar playerId={p.id} primary={club?.colors.primary} secondary={club?.colors.secondary} size={44} />
+                <PlayerBust playerId={p.id} primary={club?.colors.primary} secondary={club?.colors.secondary} size={48} />
                 <div className="min-w-0 flex-1 basis-40">
-                  <p className="text-sm font-semibold">
+                  <p className="text-sm font-bold">
                     {p.firstName} {p.lastName}
                   </p>
                   <p className="text-xs text-[var(--muted)]">
@@ -39,11 +39,12 @@ export function YouthScreen() {
                   </p>
                 </div>
                 <p className="text-sm">
-                  <TermHint termKey="OVR" label="Ability" className="text-[var(--muted)]" /> <strong>{p.estimatedOvr}</strong>
+                  <TermHint termKey="OVR" label="Ability" className="text-[var(--muted)]" />{" "}
+                  <strong className="display text-base">{p.estimatedOvr}</strong>
                   <span className="mx-1.5 text-[var(--muted)]">could reach</span>
-                  <strong>{p.potential}</strong>
+                  <strong className="display text-base text-[var(--good)]">{p.potential}</strong>
                 </p>
-                <Button onClick={() => setPromoteId(p.id)}>Promote</Button>
+                <Button kind="primary" onClick={() => setPromoteId(p.id)}>Promote</Button>
               </li>
             ))}
           </ul>

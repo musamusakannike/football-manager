@@ -1,8 +1,13 @@
 import type {
+  AttackArea,
+  AttackCreation,
+  BuildUpPlay,
   ClubTactics,
   CornerRoutine,
+  CustomFormation,
   DefensiveLine,
   EffectiveTacticalProfile,
+  FinalThirdStyle,
   FormationId,
   Mentality,
   NormalizedClubTactics,
@@ -13,6 +18,7 @@ import type {
   PlayerRole,
   PressingIntensity,
   SetPieceTakers,
+  ShootingPolicy,
   TacticalWidth,
   Tempo,
 } from "../core/tactics";
@@ -293,6 +299,12 @@ export interface TacticalChangePatch {
   setPieceTakers?: Partial<SetPieceTakers>;
   cornerRoutine?: CornerRoutine;
   oppositionInstructions?: OppositionInstructions;
+  buildUpPlay?: BuildUpPlay;
+  attackCreation?: AttackCreation;
+  attackArea?: AttackArea;
+  finalThird?: FinalThirdStyle;
+  shootingPolicy?: ShootingPolicy;
+  customFormation?: CustomFormation | null;
 }
 
 export interface TacticalTransition {

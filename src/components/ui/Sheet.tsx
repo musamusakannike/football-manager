@@ -49,12 +49,12 @@ export function Sheet({
     >
       <div className="p-4 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
-          {header ?? <h2 className="pt-2 text-lg font-bold leading-snug">{title}</h2>}
+          {header ?? <h2 className="display pt-1.5 text-2xl leading-none">{title}</h2>}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
+            className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
           >
             <CloseIcon size={20} />
           </button>

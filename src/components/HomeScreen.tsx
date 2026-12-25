@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import {
   diffDays,
+  generateNewspapers,
   getManagerFocus,
   getMatchOccasion,
   getNextActionSummary,
@@ -16,14 +17,15 @@ import {
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { daysAway, formatDate, readBoard, TONE_TEXT, type Tone } from "@/ui/readings";
+import { ManagerBust, StadiumBackdropImage } from "./assets/ModularArt";
 import { GuideCard, GuideFinished, GUIDE_STEPS, useGuideStep } from "./Guide";
 import { StoryBody } from "./StoryCard";
-import { Panel } from "./ui/BroadcastPrimitives";
+import { FormStrip, Panel } from "./ui/BroadcastPrimitives";
 import { Button } from "./ui/Buttons";
 import { Crest } from "./ui/Crest";
-import { ArrowRightIcon, ChevronIcon } from "./ui/Icons";
+import { ArrowRightIcon, ChevronIcon, NewspaperIcon } from "./ui/Icons";
 
-/** Today: the next match, one thing that needs you, and three readings. Nothing else. */
+/** Today: stadium-backed matchday hero, latest Press headline, manager focus, and bold stat tiles. */
 export function HomeScreen() {
   const career = useGameStore((s) => s.career);
   const isAdvancing = useGameStore((s) => s.isAdvancing);
@@ -31,12 +33,14 @@ export function HomeScreen() {
   const continueOneDay = useGameStore((s) => s.continueOneDay);
   const rolloverSeasonAction = useGameStore((s) => s.rolloverSeasonAction);
   const openTarget = useGameStore((s) => s.openTarget);
+  const go = useGameStore((s) => s.go);
   const guide = useGuideStep();
 
   const view = useMemo(() => {
     if (!career) return null;
     const table = getUserLeagueTable(career);
     const fixture = getUserFixture(career);
+    const papers = generateNewspapers(career);
     return {
       table,
       row: table.find((r) => r.clubId === career.userClubId),
@@ -47,13 +51,14 @@ export function HomeScreen() {
       seasonDone: isSeasonComplete(career),
       readiness: getSquadReadiness(career),
       focus: getManagerFocus(career),
+      frontPage: papers[0],
     };
   }, [career]);
 
   if (!career || !view) return null;
   if (guide === 0 || guide === 1 || guide === 2) return <GuideCard step={guide} />;
 
-  const { table, row, fixture, opponent, occasion, summary, seasonDone, readiness, focus } = view;
+  const { table, row, fixture, opponent, occasion, summary, seasonDone, readiness, focus, frontPage } = view;
   const club = career.database.clubs.find((c) => c.id === career.userClubId);
   if (!club) return null;
 
@@ -89,31 +94,31 @@ export function HomeScreen() {
   const focusStory = focus.newsId ? career.news.find((n) => n.id === focus.newsId) : undefined;
 
   const readings = [
-    { label: "Your team", ...squad, target: "tactics" },
+    { label: "YOUR TEAM", ...squad, target: "tactics" as const },
     {
-      label: "League",
+      label: "LEAGUE TABLE",
       value: played ? `${ordinal(row.position)} place` : "Not started",
-      note: played ? `${row.points} points from ${row.played} ${row.played === 1 ? "match" : "matches"}` : `${table.length} clubs, all level`,
-      tone: played && row.position > table.length - 3 ? "bad" : "plain",
-      target: "table",
+      note: played ? `${row.points} pts from ${row.played} ${row.played === 1 ? "match" : "matches"}` : `${table.length} clubs, all level`,
+      tone: (played && row.position > table.length - 3 ? "bad" : "plain") as Tone | "plain",
+      target: "table" as const,
     },
     {
-      label: "Board",
+      label: "BOARD CONFIDENCE",
       value: mood.label,
       note: review
-        ? `Wants ${review.pointsNeeded - review.points} more points in ${review.matchesLeft}`
+        ? `Wants ${review.pointsNeeded - review.points} more pts in ${review.matchesLeft}`
         : `Goal: ${board.expectationLabel.toLowerCase()}`,
-      tone: mood.tone === "good" ? "plain" : mood.tone,
-      target: "board",
+      tone: (mood.tone === "good" ? "plain" : mood.tone) as Tone | "plain",
+      target: "board" as const,
     },
-  ] as const;
+  ];
 
   return (
     <div className="space-y-4">
       {career.sacked && (
         <Panel className="flex flex-wrap items-center justify-between gap-3 border-2 border-[var(--danger)] p-4">
           <div>
-            <p className="text-sm font-bold text-[var(--danger)]">You have been sacked by the board.</p>
+            <p className="display text-lg text-[var(--danger)]">YOU HAVE BEEN SACKED BY THE BOARD</p>
             <p className="text-xs text-[var(--muted)]">Review your emergency job offers to continue your career at a new club.</p>
           </div>
           <Button kind="primary" onClick={() => openTarget("board")}>
@@ -122,110 +127,188 @@ export function HomeScreen() {
         </Panel>
       )}
       {guide === 3 && (
-        <p className="px-1 text-sm leading-relaxed">
-          <strong>Last step.</strong> {GUIDE_STEPS[3].why}
-        </p>
+        <div className="rounded-xl border border-[#FACC15]/50 bg-[#FACC15]/10 px-4 py-3 text-sm leading-relaxed">
+          <strong className="text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#0B1D3A]">Last step.</strong>{" "}
+          {GUIDE_STEPS[3].why}
+        </div>
       )}
 
-      {/* The next match, in the club's colours, and the one button that moves the game on */}
-      <section className="rounded-2xl bg-[var(--club)] text-[var(--club-ink)]">
-        <div className="flex items-center justify-between gap-4 p-5 sm:gap-8 sm:p-8">
-          <div className="min-w-0">
-            {seasonDone ? (
-              <>
-                <p className="text-sm font-medium">
-                  Season {career.season}/{career.season + 1} is over
-                </p>
-                <h1 className="display mt-2 text-3xl sm:text-5xl">
-                  {row ? `You finished ${ordinal(row.position)} with ${row.points} points` : "Season complete"}
-                </h1>
-                <p className="mt-3 max-w-prose text-sm leading-relaxed">
-                  The next season brings a fresh budget and new youth players. Players you turned down will leave.
-                </p>
-              </>
-            ) : fixture && opponent ? (
-              <>
-                <p className="text-sm font-medium">
-                  {daysToMatch === 0 ? "Matchday" : `Next match ${daysAway(daysToMatch)}`}, {formatDate(fixture.date)}
-                </p>
-                <h1 className="display mt-2 text-3xl sm:text-5xl">{opponent.name}</h1>
-                <p className="mt-2 text-sm font-medium sm:text-base">
-                  {isHome ? "At home" : "Away"} in the {competition}
-                  {occasion && `. ${occasion.label}.`}
-                </p>
-              </>
-            ) : (
-              <h1 className="display text-3xl">{summary.detail}</h1>
+      {/* Stadium-Backed Matchday Hero */}
+      <section className="relative overflow-hidden rounded-3xl border-2 border-[#345388] bg-[#071021] text-white shadow-[0_18px_50px_rgba(2,8,23,0.55)]">
+        <StadiumBackdropImage variant="night" priority />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+          style={{ backgroundColor: club.colors.primary }}
+        />
+
+        <div className="relative z-10 p-5 sm:p-8">
+          <div className="flex items-start justify-between gap-3 sm:gap-8">
+            <div className="min-w-0 flex-1 pr-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="display rounded-md bg-[#FACC15] px-2.5 py-0.5 text-xs text-[#091326]">
+                  {seasonDone
+                    ? `SEASON ${career.season}/${career.season + 1} COMPLETE`
+                    : daysToMatch === 0
+                      ? "MATCHDAY"
+                      : `NEXT MATCH · ${daysAway(daysToMatch).toUpperCase()}`}
+                </span>
+                {fixture && !seasonDone && (
+                  <span className="text-xs font-bold text-[#CBD5E1]">{formatDate(fixture.date)}</span>
+                )}
+              </div>
+
+              {seasonDone ? (
+                <>
+                  <h1 className="display mt-3 break-words text-2xl leading-none sm:text-4xl">
+                    {row ? `FINISHED ${ordinal(row.position)} · ${row.points} PTS` : "SEASON COMPLETE"}
+                  </h1>
+                  <p className="mt-3 max-w-prose text-sm leading-relaxed text-[#CBD5E1]">
+                    The next season brings a fresh budget and new youth players. Players you turned down will leave.
+                  </p>
+                </>
+              ) : fixture && opponent ? (
+                <>
+                  <h1 className="display mt-3 break-words text-2xl leading-[0.98] sm:text-4xl lg:text-5xl">
+                    {opponent.name}
+                  </h1>
+                  <p className="mt-2 text-sm font-semibold text-[#CBD5E1] sm:text-base">
+                    {isHome ? "At home" : "Away"} in the <strong className="text-white">{competition}</strong>
+                    {occasion && <span className="text-[#FACC15]"> · {occasion.label}</span>}
+                  </p>
+                </>
+              ) : (
+                <h1 className="display mt-3 break-words text-2xl sm:text-4xl">{summary.detail}</h1>
+              )}
+
+              {/* Manager mini strip & recent form */}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center gap-2 rounded-xl border border-[#2A4576] bg-[#0B162C]/85 px-2.5 py-1.5">
+                  <ManagerBust seedId={`mgr_${career.managerName}`} accent="#FACC15" size={32} className="rounded-lg" />
+                  <span className="text-xs font-bold text-white">{career.managerName}</span>
+                </div>
+                {row && row.form.length > 0 && <FormStrip form={row.form} size="xs" />}
+              </div>
+            </div>
+
+            {!seasonDone && opponent && (
+              <span className="shrink-0">
+                <Crest club={opponent} size={120} className="h-20 w-20 drop-shadow-2xl sm:h-32 sm:w-32" />
+              </span>
             )}
           </div>
-          {!seasonDone && opponent && (
-            <span className="shrink-0">
-              <Crest club={opponent} size={120} className="h-20 w-20 sm:h-32 sm:w-32" />
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 pb-5 sm:px-8 sm:pb-8">
-          <Button
-            kind="club"
-            disabled={isAdvancing}
-            onClick={() => (seasonDone ? rolloverSeasonAction() : continueDay())}
-            className="min-h-[54px] w-full px-8 text-base sm:w-auto"
-          >
-            {isAdvancing ? "Moving on…" : seasonDone ? "Start the next season" : summary.label}
-            {!isAdvancing && <ArrowRightIcon size={18} />}
-          </Button>
-          {!seasonDone && summary.kind === "advance_day" && daysToMatch > 1 && !deadlineDay && guide !== 3 && (
-            <button
-              type="button"
+
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Button
+              kind="primary"
               disabled={isAdvancing}
-              onClick={continueOneDay}
-              className="min-h-[44px] w-full text-sm font-medium underline underline-offset-4 disabled:opacity-50 sm:w-auto"
+              onClick={() => (seasonDone ? rolloverSeasonAction() : continueDay())}
+              className="min-h-[54px] w-full px-8 text-lg sm:w-auto"
             >
-              Move one day only
-            </button>
-          )}
-          {deadlineDay && <p className="text-sm">Deadline day: each press moves on a few hours.</p>}
+              {isAdvancing ? "Moving on…" : seasonDone ? "Start the next season" : summary.label}
+              {!isAdvancing && <ArrowRightIcon size={20} />}
+            </Button>
+            {!seasonDone && summary.kind === "advance_day" && daysToMatch > 1 && !deadlineDay && guide !== 3 && (
+              <Button
+                kind="ghost"
+                disabled={isAdvancing}
+                onClick={continueOneDay}
+                className="min-h-[50px] w-full border-[#345388] bg-[#0F1D36]/85 text-white hover:bg-[#162849] sm:w-auto"
+              >
+                Move 1 Day
+              </Button>
+            )}
+            {deadlineDay && (
+              <span className="rounded-lg bg-[#DC2626] px-3 py-1.5 text-xs font-black uppercase tracking-wider text-white">
+                Deadline Day · Hour-by-Hour
+              </span>
+            )}
+          </div>
         </div>
       </section>
 
       {guide === "done" && <GuideFinished />}
 
-      {/* At most one thing to deal with first */}
+      {/* Press Quick Card */}
+      {frontPage && (
+        <Panel className="overflow-hidden border-[#345388]">
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="display inline-flex items-center gap-1.5 rounded-md bg-[#DC2626] px-2 py-0.5 text-[11px] tracking-wider text-white">
+                  <NewspaperIcon size={13} />
+                  PRESS DESK
+                </span>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                  {frontPage.paperName}
+                </span>
+              </div>
+              <h2 className="display mt-2 text-xl leading-tight sm:text-2xl">
+                {frontPage.lead.headline}
+              </h2>
+              <p className="mt-1 line-clamp-2 text-xs text-[var(--muted)] sm:text-sm">
+                {frontPage.lead.summary}
+              </p>
+            </div>
+            <Button
+              kind="secondary"
+              onClick={() => go("home", "press")}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              READ PAPERS
+              <ArrowRightIcon size={16} />
+            </Button>
+          </div>
+        </Panel>
+      )}
+
+      {/* Manager Focus Card */}
       {!seasonDone && focus.id !== "clear" && (
-        <Panel className="p-5">
-          <h2 className="text-lg font-bold leading-snug">{focus.title}</h2>
+        <Panel className="border-l-4 border-l-[#FACC15] p-5">
+          <h2 className="display text-xl leading-snug">{focus.title}</h2>
           {focusStory ? (
             <div className="mt-2">
               <StoryBody item={focusStory} />
             </div>
           ) : (
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-prose text-sm leading-relaxed text-[var(--muted)]">{focus.why}</p>
-              {focus.link && <Button onClick={() => openTarget(focus.link!.target)}>{focus.link.label}</Button>}
+              {focus.link && (
+                <Button kind="secondary" onClick={() => openTarget(focus.link!.target)}>
+                  {focus.link.label}
+                </Button>
+              )}
             </div>
           )}
         </Panel>
       )}
 
-      <Panel className="grid divide-y divide-[var(--border)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      {/* Bold Navy Stat Tiles */}
+      <div className="grid gap-3 sm:grid-cols-3">
         {readings.map((r) => (
           <button
             key={r.label}
             type="button"
             onClick={() => openTarget(r.target)}
-            className="flex min-w-0 items-center gap-3 !rounded-none px-5 py-4 text-left -outline-offset-2 hover:bg-[var(--surface-2)]"
+            className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-left shadow-md transition-all hover:border-[#FACC15] hover:bg-[var(--surface-2)]"
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-xs text-[var(--muted)]">{r.label}</span>
-              <span className={`mt-0.5 block text-lg font-bold leading-tight ${r.tone === "plain" ? "" : TONE_TEXT[r.tone]}`}>
+              <span className="block text-[11px] font-extrabold uppercase tracking-widest text-[var(--muted)]">
+                {r.label}
+              </span>
+              <span
+                className={`display mt-1 block text-2xl leading-tight ${
+                  r.tone === "plain" ? "" : TONE_TEXT[r.tone]
+                }`}
+              >
                 {r.value}
               </span>
               <span className="mt-1 block text-xs leading-snug text-[var(--muted)]">{r.note}</span>
             </span>
-            <ChevronIcon size={18} className="text-[var(--muted)]" />
+            <ChevronIcon size={18} className="shrink-0 text-[var(--muted)]" />
           </button>
         ))}
-      </Panel>
+      </div>
     </div>
   );
 }

@@ -15,7 +15,7 @@ import {
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { POSITION_NAMES, TONE_TEXT, formatDate, formatMoney, readFitness, readMorale, readOverall, readRatings, readSharpness } from "@/ui/readings";
-import { PlayerAvatar } from "./assets/ProceduralAssets";
+import { PlayerBust } from "./assets/ModularArt";
 import { BidSheet } from "./BidSheet";
 import { PlayerRadarChart } from "./ui/AnalyticsCharts";
 import { HairlineMeter, SegmentedTabs } from "./ui/BroadcastPrimitives";
@@ -115,14 +115,27 @@ export function PlayerProfileModal() {
       width="sm:max-w-lg"
       header={
         <div className="flex min-w-0 items-center gap-4">
-          <PlayerAvatar playerId={player.id} primary={club?.colors.primary} secondary={club?.colors.secondary} size={64} />
+          <div className="relative shrink-0">
+            <PlayerBust
+              playerId={player.id}
+              primary={player.positions.primary === "GK" ? "#FACC15" : club?.colors.primary}
+              secondary={player.positions.primary === "GK" ? "#091326" : club?.colors.secondary}
+              size={72}
+              className="rounded-2xl border-[#345388]"
+            />
+            {!isMasked && (
+              <span className="display absolute -bottom-1.5 -right-1.5 flex h-7 min-w-7 items-center justify-center rounded-lg border-2 border-[#091326] bg-[#FACC15] px-1.5 text-sm tabular-nums text-[#091326] shadow">
+                {ovr}
+              </span>
+            )}
+          </div>
           <div className="min-w-0">
-            <h2 className="display text-xl sm:text-2xl">{playerName(player)}</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              {POSITION_NAMES[player.positions.primary]}, {age}. {club?.name ?? "No club"}
+            <h2 className="display text-2xl sm:text-3xl">{playerName(player)}</h2>
+            <p className="mt-1 text-sm font-semibold text-[var(--muted)]">
+              {POSITION_NAMES[player.positions.primary]}, {age} · {club?.name ?? "No club"}
             </p>
             <p className="mt-0.5 text-xs font-medium text-[var(--muted)]">
-              Personality: <span className="text-[var(--foreground)]">{PERSONALITY_LABELS[personality]}</span>
+              Personality: <span className="font-bold text-[var(--foreground)]">{PERSONALITY_LABELS[personality]}</span>
             </p>
           </div>
         </div>

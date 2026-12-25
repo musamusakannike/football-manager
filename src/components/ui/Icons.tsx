@@ -193,3 +193,32 @@ export function SaveIcon(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function NewspaperIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 5h13a1 1 0 011 1v12a2 2 0 01-2 2H6a2 2 0 01-2-2V5z" />
+      <path d="M18 9h2a1 1 0 011 1v8a2 2 0 01-2 2h-1" />
+      <path d="M8 9h6M8 13h6M8 17h4" />
+    </BaseIcon>
+  );
+}
+
+export function ShareIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="18" cy="5" r="2.5" />
+      <circle cx="6" cy="12" r="2.5" />
+      <circle cx="18" cy="19" r="2.5" />
+      <path d="M8.3 10.8l7.4-4.5M8.3 13.2l7.4 4.5" />
+    </BaseIcon>
+  );
+}
+
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M15 5l-7 7 7 7" />
+    </BaseIcon>
+  );
+}

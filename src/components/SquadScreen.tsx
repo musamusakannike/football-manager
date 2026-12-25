@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { calculatePlayerOverall, getAgeOnDate, getPlayerAvailability, getPositionGroup, playerName, YELLOWS_PER_BAN } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { POSITION_NAMES, TONE_TEXT, formatMoney, readFitness, readMorale, readRatings } from "@/ui/readings";
-import { PlayerAvatar } from "./assets/ProceduralAssets";
+import { PlayerBust } from "./assets/ModularArt";
 import { Choice, Panel } from "./ui/BroadcastPrimitives";
 import { TermHint } from "./TermHint";
 
@@ -31,6 +31,8 @@ export function SquadScreen() {
     const tactics = career.tacticsByClubId[career.userClubId];
     const starterSet = new Set(tactics?.lineup ?? []);
     const benchSet = new Set(tactics?.bench ?? []);
+    const lineupIdx = new Map((tactics?.lineup ?? []).map((id, i) => [id, i + 1]));
+    const benchIdx = new Map((tactics?.bench ?? []).map((id, i) => [id, i + 12]));
 
     return career.database.players
       .filter((p) => p.clubId === career.userClubId)
@@ -50,6 +52,7 @@ export function SquadScreen() {
           group,
           ovr,
           age,
+          shirtNumber: lineupIdx.get(player.id) ?? benchIdx.get(player.id),
           fitness: Math.round(ps?.fitness ?? 100),
           morale: ps?.morale ?? 70,
           availability: getPlayerAvailability(ps, career.currentDate),
@@ -89,17 +92,17 @@ export function SquadScreen() {
   type Row = (typeof squadRows)[number];
   const warning = (row: Row): ReactNode =>
     !row.availability.available ? (
-      <span className="text-[var(--danger)]">{row.availability.detail}</span>
+      <span className="font-semibold text-[var(--danger)]">{row.availability.detail}</span>
     ) : row.leaving ? (
-      <span className="text-[var(--warning)]">Leaves in the summer</span>
+      <span className="font-semibold text-[var(--warning)]">Leaves in the summer</span>
     ) : row.oneBookingAway ? (
-      <span className="text-[var(--warning)]">One yellow card from a ban</span>
+      <span className="font-semibold text-[var(--warning)]">One yellow card from a ban</span>
     ) : null;
 
   const columns: ReadonlyArray<{ head: ReactNode; cell: (row: Row) => ReactNode; phone?: boolean }> = {
     condition: [
-      { head: <TermHint termKey="Fitness" />, cell: (r: Row) => <span className={TONE_TEXT[readFitness(r.fitness).tone]}>{readFitness(r.fitness).label}</span>, phone: true },
-      { head: <TermHint termKey="Morale" label="Mood" />, cell: (r: Row) => <span className={TONE_TEXT[readMorale(r.morale).tone]}>{readMorale(r.morale).label}</span> },
+      { head: <TermHint termKey="Fitness" />, cell: (r: Row) => <span className={`font-semibold ${TONE_TEXT[readFitness(r.fitness).tone]}`}>{readFitness(r.fitness).label}</span>, phone: true },
+      { head: <TermHint termKey="Morale" label="Mood" />, cell: (r: Row) => <span className={`font-semibold ${TONE_TEXT[readMorale(r.morale).tone]}`}>{readMorale(r.morale).label}</span> },
     ],
     season: [
       { head: "Played", cell: (r: Row) => r.apps },
@@ -134,7 +137,7 @@ export function SquadScreen() {
           aria-label="Which players"
           value={posFilter}
           onChange={(e) => setPosFilter(e.target.value as PosFilter)}
-          className="min-h-[44px] flex-1 bg-[var(--surface)] px-3 text-sm sm:ml-auto sm:flex-none"
+          className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold sm:ml-auto sm:flex-none"
         >
           <option value="ALL">Everyone</option>
           <option value="GK">Goalkeepers</option>
@@ -147,7 +150,7 @@ export function SquadScreen() {
           aria-label="Order"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as SortBy)}
-          className="min-h-[44px] flex-1 bg-[var(--surface)] px-3 text-sm sm:flex-none"
+          className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold sm:flex-none"
         >
           <option value="role">Your team first</option>
           <option value="ovr">Best first</option>
@@ -166,15 +169,15 @@ export function SquadScreen() {
         ) : (
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="text-xs text-[var(--muted)]">
-                <th className="py-3 pl-4 font-medium sm:pl-5">Player</th>
+              <tr className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                <th className="py-3 pl-4 sm:pl-5">Player</th>
                 {columns.map((c, i) => (
-                  <th key={i} className={`px-2 py-3 text-right font-medium ${c.phone ? "" : "hidden sm:table-cell"}`}>
+                  <th key={i} className={`px-2 py-3 text-right ${c.phone ? "" : "hidden sm:table-cell"}`}>
                     {c.head}
                   </th>
                 ))}
-                <th className="py-3 pl-2 pr-4 text-right font-medium sm:pr-5">
-                  <TermHint termKey="OVR" label="Ability" />
+                <th className="py-3 pl-2 pr-4 text-right sm:pr-5">
+                  <TermHint termKey="OVR" label="OVR" />
                 </th>
               </tr>
             </thead>
@@ -183,22 +186,27 @@ export function SquadScreen() {
                 <Fragment key={row.player.id}>
                   {grouped && row.roleTag !== squadRows[i - 1]?.roleTag && (
                     <tr>
-                      <th colSpan={columns.length + 2} scope="rowgroup" className="bg-[var(--surface-2)] px-4 py-2 text-xs font-semibold sm:px-5">
+                      <th
+                        colSpan={columns.length + 2}
+                        scope="rowgroup"
+                        className="display bg-[var(--surface-2)] px-4 py-2 text-xs tracking-widest text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#0B1D3A] sm:px-5"
+                      >
                         {ROLE_TITLES[row.roleTag]}
                       </th>
                     </tr>
                   )}
                   <tr
                     onClick={() => setSelectedPlayerId(row.player.id)}
-                    className="cursor-pointer border-t border-[var(--border)] hover:bg-[var(--surface-2)]"
+                    className="cursor-pointer border-t border-[var(--border)] transition-colors hover:bg-[var(--surface-2)]"
                   >
-                    <td className="py-1.5 pl-4 sm:pl-5">
+                    <td className="py-2 pl-4 sm:pl-5">
                       <span className="flex items-center gap-3">
-                        <PlayerAvatar
+                        <PlayerBust
                           playerId={row.player.id}
-                          primary={userClub?.colors.primary}
-                          secondary={userClub?.colors.secondary}
-                          size={36}
+                          primary={row.player.positions.primary === "GK" ? "#FACC15" : userClub?.colors.primary}
+                          secondary={row.player.positions.primary === "GK" ? "#091326" : userClub?.colors.secondary}
+                          shirtNumber={row.shirtNumber}
+                          size={44}
                         />
                         <button
                           type="button"
@@ -208,7 +216,7 @@ export function SquadScreen() {
                           }}
                           className="min-h-[44px] min-w-0 text-left"
                         >
-                          <span className="block font-semibold leading-tight">{playerName(row.player)}</span>
+                          <span className="block font-bold leading-tight">{playerName(row.player)}</span>
                           <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
                             {warning(row) ?? POSITION_NAMES[row.player.positions.primary]}
                           </span>
@@ -216,11 +224,15 @@ export function SquadScreen() {
                       </span>
                     </td>
                     {columns.map((c, j) => (
-                      <td key={j} className={`px-2 py-1.5 text-right tabular-nums ${c.phone ? "" : "hidden sm:table-cell"}`}>
+                      <td key={j} className={`px-2 py-2 text-right tabular-nums ${c.phone ? "" : "hidden sm:table-cell"}`}>
                         {c.cell(row)}
                       </td>
                     ))}
-                    <td className="py-1.5 pl-2 pr-4 text-right text-base font-bold tabular-nums sm:pr-5">{row.ovr}</td>
+                    <td className="py-2 pl-2 pr-4 text-right sm:pr-5">
+                      <span className="display inline-flex h-8 min-w-9 items-center justify-center rounded-lg bg-[var(--surface-2)] px-2 text-base tabular-nums text-[var(--foreground)]">
+                        {row.ovr}
+                      </span>
+                    </td>
                   </tr>
                 </Fragment>
               ))}

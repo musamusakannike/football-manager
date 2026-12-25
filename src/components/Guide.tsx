@@ -45,16 +45,16 @@ export function useGuideStep(): number | "done" | null {
   return index === -1 ? "done" : index;
 }
 
-/** A big, plain choice with its consequence underneath. */
+/** A big, tactile choice card with its consequence underneath. */
 export function ChoiceCard({ label, effect, onClick }: { label: string; effect: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[72px] w-full items-center gap-3 rounded-xl bg-[var(--surface-2)] px-4 py-3.5 text-left hover:bg-[var(--surface-hover)]"
+      className="flex min-h-[72px] w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3.5 text-left transition-all hover:border-[#FACC15] hover:bg-[var(--surface-hover)]"
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">{label}</span>
+        <span className="display block text-base tracking-wide">{label}</span>
         <span className="mt-0.5 block text-sm leading-snug text-[var(--muted)]">{effect}</span>
       </span>
       <ChevronIcon size={18} className="shrink-0 text-[var(--muted)]" />
@@ -75,13 +75,13 @@ export function GuideCard({ step }: { step: 0 | 1 | 2 }) {
   const { key, title, why } = GUIDE_STEPS[step];
 
   return (
-    <Panel className="mx-auto max-w-2xl p-5 sm:p-8">
-      <ol aria-label="First week" className="flex gap-1.5">
+    <Panel className="mx-auto max-w-2xl border-2 border-[#345388] p-5 sm:p-8">
+      <ol aria-label="First week" className="flex gap-2">
         {GUIDE_STEPS.map((g, i) => (
           <li key={g.key} aria-current={i === step ? "step" : undefined} className="min-w-0 flex-1">
-            <span className={`block h-1.5 rounded-full ${i <= step ? "bg-[var(--foreground)]" : "bg-[var(--surface-hover)]"}`} />
-            <span className={`mt-2 hidden items-center gap-1 text-xs sm:flex ${i === step ? "font-semibold" : "text-[var(--muted)]"}`}>
-              {i < step && <CheckIcon size={14} />}
+            <span className={`block h-2 rounded-full ${i <= step ? "bg-[#FACC15]" : "bg-[var(--surface-hover)]"}`} />
+            <span className={`mt-2 hidden items-center gap-1 text-xs font-bold sm:flex ${i === step ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>
+              {i < step && <CheckIcon size={14} className="text-[var(--good)]" />}
               {g.short}
             </span>
           </li>
@@ -89,27 +89,31 @@ export function GuideCard({ step }: { step: 0 | 1 | 2 }) {
       </ol>
 
       <div key={key} className="animate-broadcast-in">
-        {step === 0 && managerName && <p className="mt-7 text-sm text-[var(--muted)]">Welcome, {managerName}.</p>}
-        <h1 className={`display text-2xl sm:text-3xl ${step === 0 && managerName ? "mt-1" : "mt-7"}`}>{title}</h1>
+        {step === 0 && managerName && (
+          <p className="mt-7 text-xs font-extrabold uppercase tracking-widest text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#2563EB]">
+            Welcome to the dugout, {managerName}
+          </p>
+        )}
+        <h1 className={`display text-3xl sm:text-4xl ${step === 0 && managerName ? "mt-1" : "mt-7"}`}>{title}</h1>
         <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-[var(--muted)]">
           {key === "decide" && !question ? "You have already answered. Nothing more to do here." : why}
         </p>
 
-        <div className="mt-6 space-y-2">
+        <div className="mt-6 space-y-2.5">
           {key === "pickTeam" && (
             <>
-              <Button kind="primary" onClick={pickBestXI} className="min-h-[52px] w-full">
+              <Button kind="primary" onClick={pickBestXI} className="min-h-[54px] w-full text-base">
                 Pick the best team for me
               </Button>
-              <Button onClick={() => openTarget("tactics")} className="min-h-[52px] w-full">
-                I will choose them myself
+              <Button kind="secondary" onClick={() => openTarget("tactics")} className="min-h-[54px] w-full text-base">
+                Open Visual Tactics &amp; pick myself
               </Button>
             </>
           )}
           {key === "setTactic" && (
             <>
               <ChoiceCard label="Careful" effect="Harder to beat, but fewer chances to score." onClick={() => setMentality("defensive")} />
-              <ChoiceCard label="Balanced" effect="A bit of both. The safe way to start." onClick={() => setMentality("balanced")} />
+              <ChoiceCard label="Balanced" effect="A bit of both. Fine-tune all 5 visual attack phases anytime." onClick={() => setMentality("balanced")} />
               <ChoiceCard label="Go for it" effect="More chances to score, more space behind you." onClick={() => setMentality("attacking")} />
             </>
           )}
@@ -119,7 +123,7 @@ export function GuideCard({ step }: { step: 0 | 1 | 2 }) {
                 <ChoiceCard key={c.id} label={c.label} effect={c.effect} onClick={() => answerStory(question.id, c.id)} />
               ))
             ) : (
-              <Button kind="primary" onClick={() => completeTutorialStep("decide")} className="min-h-[52px] w-full">
+              <Button kind="primary" onClick={() => completeTutorialStep("decide")} className="min-h-[54px] w-full text-base">
                 Next
               </Button>
             ))}
@@ -143,15 +147,15 @@ export function GuideBar() {
   const picking = GUIDE_STEPS[step].key === "pickTeam" && sub === "tactics";
 
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-[var(--club)] px-4 py-3 text-[var(--club-ink)]">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-[#345388] bg-[#0B162C] px-4 py-3 text-white shadow-md">
       <p className="text-sm">
-        <strong>
+        <strong className="text-[#FACC15]">
           Step {step + 1} of {GUIDE_STEPS.length}.
         </strong>{" "}
-        {picking ? "Tap a player, then tap who should take their place." : `${GUIDE_STEPS[step].short} on the Hub.`}
+        {picking ? "Tap or drag players to swap, or step through the 5 visual tactics arrows." : `${GUIDE_STEPS[step].short} on the Hub.`}
       </p>
       <Button
-        kind="club"
+        kind="primary"
         onClick={() => {
           if (picking) completeTutorialStep("pickTeam");
           go("home", "today");
@@ -164,9 +168,9 @@ export function GuideBar() {
 }
 
 const WHERE_NEXT: ReadonlyArray<{ label: string; effect: string; to: [MainTab, SubTab] }> = [
-  { label: "Rest tired players", effect: "Squad, then Team & tactics", to: ["squad", "tactics"] },
-  { label: "Sign someone new", effect: "Market, then Find players", to: ["transfers", "market"] },
-  { label: "See where you stand", effect: "League, then Table", to: ["league", "table"] },
+  { label: "Visual Tactics & Shape", effect: "Live pitch arrows, 5 attack phases, Formation Creator & Effectiveness", to: ["squad", "tactics"] },
+  { label: "Read the Press", effect: "4 fictional newspapers, transfer strip & shareable PNG front pages", to: ["home", "press"] },
+  { label: "Sign someone new", effect: "Scout, negotiate deals & watch targets in the Market", to: ["transfers", "market"] },
 ];
 
 /** Shown once, after the first match. */
@@ -174,17 +178,17 @@ export function GuideFinished() {
   const go = useGameStore((s) => s.go);
   const skipTutorial = useGameStore((s) => s.skipTutorial);
   return (
-    <Panel className="p-5">
-      <h2 className="text-lg font-bold">That is the whole game: prepare, play, repeat</h2>
+    <Panel className="border-2 border-[#345388] p-5">
+      <h2 className="display text-2xl">THAT IS THE WHOLE GAME: PREPARE, PLAY, DOMINATE</h2>
       <p className="mt-1 max-w-prose text-sm leading-relaxed text-[var(--muted)]">
-        The main button always takes you forward. When you want to do more, here are three good places to look.
+        The yellow button always takes you forward — with Breaking News alerts and Line-up Reveals on big days. Explore these next:
       </p>
-      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+      <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
         {WHERE_NEXT.map((w) => (
           <ChoiceCard key={w.label} label={w.label} effect={w.effect} onClick={() => go(...w.to)} />
         ))}
       </div>
-      <Button onClick={skipTutorial} className="mt-4">
+      <Button kind="ghost" onClick={skipTutorial} className="mt-4">
         Got it
       </Button>
     </Panel>

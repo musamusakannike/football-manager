@@ -4,7 +4,13 @@ import type { ReactNode } from "react";
 import { ChevronIcon } from "./Icons";
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-xl bg-[var(--surface)] ${className}`}>{children}</section>;
+  return (
+    <section
+      className={`rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_8px_24px_rgb(2_8_23/0.22)] ${className}`}
+    >
+      {children}
+    </section>
+  );
 }
 
 interface SectionBarProps {
@@ -16,9 +22,9 @@ interface SectionBarProps {
 
 export function SectionBar({ title, subtitle, right, className = "" }: SectionBarProps) {
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-2 pt-4 sm:px-5 ${className}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-2.5 pt-4 sm:px-5 ${className}`}>
       <div className="min-w-0">
-        <h2 className="text-base font-bold">{title}</h2>
+        <h2 className="display text-lg tracking-wide">{title}</h2>
         {subtitle && <p className="mt-0.5 max-w-prose text-xs text-[var(--muted)]">{subtitle}</p>}
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
@@ -40,7 +46,7 @@ export function SegmentedTabs<T extends string>({ items, value, onChange, ariaLa
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`flex gap-5 overflow-x-auto border-b border-[var(--border-strong)] [scrollbar-width:none] ${className}`}
+      className={`flex gap-2 overflow-x-auto border-b border-[var(--border)] pb-2 [scrollbar-width:none] ${className}`}
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -51,14 +57,22 @@ export function SegmentedTabs<T extends string>({ items, value, onChange, ariaLa
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`min-h-[44px] shrink-0 !rounded-none border-b-[3px] pt-1 text-sm font-semibold -outline-offset-2 ${
+            className={`display min-h-[42px] shrink-0 rounded-xl px-3.5 text-sm tracking-wide transition-colors -outline-offset-2 ${
               active
-                ? "border-[var(--foreground)] text-[var(--foreground)]"
-                : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
+                ? "border-b-2 border-[#CA8A04] bg-[#FACC15] text-[#091326] shadow-sm"
+                : "bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
             }`}
           >
             {item.label}
-            {Boolean(item.count) && <span className="ml-1.5 tabular-nums text-[var(--muted)]">{item.count}</span>}
+            {Boolean(item.count) && (
+              <span
+                className={`ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-black tabular-nums ${
+                  active ? "bg-[#091326] text-[#FACC15]" : "bg-[#DC2626] text-white"
+                }`}
+              >
+                {item.count}
+              </span>
+            )}
           </button>
         );
       })}
@@ -83,23 +97,30 @@ export function Choice<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={`flex rounded-[9px] bg-[var(--surface-2)] p-0.5 ${className}`}>
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          disabled={disabled}
-          aria-pressed={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={`min-h-[44px] min-w-0 flex-1 px-2 text-xs font-semibold leading-tight disabled:opacity-50 ${
-            value === o.id
-              ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-              : "text-[var(--muted)] hover:text-[var(--foreground)]"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div
+      role="group"
+      aria-label={label}
+      className={`flex gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-1 ${className}`}
+    >
+      {options.map((o) => {
+        const active = value === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            disabled={disabled}
+            aria-pressed={active}
+            onClick={() => onChange(o.id)}
+            className={`min-h-[42px] min-w-0 flex-1 rounded-lg px-2 text-xs font-extrabold uppercase tracking-wide leading-tight transition-colors disabled:opacity-50 ${
+              active
+                ? "border-b-2 border-[#CA8A04] bg-[#FACC15] text-[#091326] shadow-sm"
+                : "text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -108,7 +129,7 @@ export function Choice<T extends string>({
 export function More({ label, note, children, className = "" }: { label: string; note?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <details className={`group ${className}`}>
-      <summary className="flex min-h-[48px] list-none items-center justify-between gap-3 rounded-lg text-sm font-semibold">
+      <summary className="flex min-h-[48px] list-none items-center justify-between gap-3 rounded-lg text-sm font-bold">
         <span>
           {label}
           {note && <span className="ml-2 font-normal text-[var(--muted)]">{note}</span>}
@@ -120,17 +141,22 @@ export function More({ label, note, children, className = "" }: { label: string;
   );
 }
 
-const FORM_TONE = { W: "var(--good)", D: "var(--muted)", L: "var(--danger)" } as const;
+const FORM_STYLE = {
+  W: { bg: "#16A34A", fg: "#FFFFFF" },
+  D: { bg: "#64748B", fg: "#FFFFFF" },
+  L: { bg: "#DC2626", fg: "#FFFFFF" },
+} as const;
 
-export function FormStrip({ form }: { form: ReadonlyArray<"W" | "D" | "L">; size?: "xs" | "sm" }) {
+export function FormStrip({ form, size = "sm" }: { form: ReadonlyArray<"W" | "D" | "L">; size?: "xs" | "sm" }) {
   if (form.length === 0) return <span className="text-xs text-[var(--muted)]">–</span>;
+  const dim = size === "xs" ? "h-5 w-5 text-[11px]" : "h-6 w-6 text-xs";
   return (
-    <span className="inline-flex gap-0.5">
+    <span className="inline-flex gap-1">
       {form.map((f, idx) => (
         <span
           key={idx}
-          className="flex h-5 w-5 items-center justify-center rounded text-[12px] font-semibold"
-          style={{ color: FORM_TONE[f], backgroundColor: `color-mix(in srgb, ${FORM_TONE[f]} 14%, transparent)` }}
+          className={`flex ${dim} items-center justify-center rounded-md font-black shadow-xs`}
+          style={{ backgroundColor: FORM_STYLE[f].bg, color: FORM_STYLE[f].fg }}
         >
           {f}
         </span>
@@ -142,9 +168,9 @@ export function FormStrip({ form }: { form: ReadonlyArray<"W" | "D" | "L">; size
 export function HairlineMeter({ value, max = 100, tone = "plain" }: { value: number; max?: number; tone?: "plain" | "auto" }) {
   const pct = Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100));
   const color =
-    tone === "plain" ? "var(--foreground)" : pct >= 72 ? "var(--good)" : pct >= 48 ? "var(--warning)" : "var(--danger)";
+    tone === "plain" ? "#2563EB" : pct >= 72 ? "var(--good)" : pct >= 48 ? "var(--warning)" : "var(--danger)";
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
       <div className="h-full rounded-full transition-[width]" style={{ width: `${pct}%`, backgroundColor: color }} />
     </div>
   );

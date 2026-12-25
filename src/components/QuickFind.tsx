@@ -38,7 +38,7 @@ export function QuickFind({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title="Go to" onClose={onClose} width="sm:max-w-lg sm:mt-[10vh]">
-      <label className="flex items-center gap-2 rounded-lg bg-[var(--surface-2)] px-3">
+      <label className="flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] px-3">
         <SearchIcon size={18} className="text-[var(--muted)]" />
         <input
           data-autofocus

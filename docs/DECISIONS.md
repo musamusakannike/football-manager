@@ -225,3 +225,77 @@ Running log of foundational architectural and design decisions for the Football 
 - **Context**: The dark "control room" look was dense: hairline boxes, mint accents, and many numbers at once. New managers did not know where to start.
 - **Decision**: A neutral base, light by default, where the managed club's colours are the only brand colour (`--club`, `--club-ink`, chosen for contrast in `src/ui/color.ts`). Green, amber, and red mean status only. `src/ui/nav.ts` is the single list of sections and screens; the sidebar, tabs, search, and address bar all read it. Each screen answers one question, and detail sits behind a tab, a disclosure, or a sheet. The first-week guide takes over the Hub one step at a time.
 - **Consequences**: A new screen is added in `nav.ts` and becomes reachable everywhere. `StadiumBackdrop` and `NewsIllustration` were removed. Saved theme choices are respected.
+
+---
+
+## ADR 23: Fast Statistical Background League Simulator & Deferred Atomic Matchday Rounds
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Profiling showed 94% of a matchday's 3.06 s desktop runtime (2.89 s) went to running the full 90-minute possession-chain simulator on 89 background-league fixtures synchronously before the user's own match opened.
+- **Decision:**
+  1. Keep `simulateFullMatch` for all user-league fixtures and all cup/continental ties, and run a calibrated deterministic statistical model (`src/engine/match/fastSimulator.ts`) for non-user domestic leagues (`competitionType === "league" && competitionId !== userLeagueId`).
+  2. Add `deferOtherFixtures` to `advanceDay` / `advanceToNextBeat`, opening `liveMatch` immediately (~12 ms) and staging remaining fixtures in `GameState.pendingRound`.
+  3. On Web, simulate `pendingRound` off the main thread in `src/workers/simWorker.ts`. On Mobile (Expo SDK 58 / React Native 0.88, where `InteractionManager` was removed and `simulateFullMatch` relies on standard JS closures), execute cost-weighted chunks (`simulatePendingRoundChunk(state, 5)`) scheduled between animation frames.
+  4. Never publish partial results into `resultsByFixtureId` or flip fixture status until the final fixture in the batch finishes, committing atomically via `commitPendingRoundResults`. Flushing inside `commitLiveMatchResult` guarantees bit-for-bit identical outcomes regardless of worker or chunk timing.
+- **Consequences:** Matchday Continue drops from ~2,500–3,300 ms to ~12–22 ms on desktop Node.js, tables never show half-finished rounds, and statistical parity is enforced by `src/engine/__tests__/speedAndPersistence.test.ts`.
+
+---
+
+## ADR 24: WeakMap Database Indexes & Split Incremental Persistence
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Rebuilding 6,495-entry `playersById` Maps daily and serializing a single 7.1 MB JSON blob (half of which is the static base database) on every autosave caused unnecessary CPU and I/O stalls on mobile Hermes.
+- **Decision:**
+  1. Introduce `getDatabaseIndexes(db)` and `getCachedPlayerTraits(player)` (`src/engine/game/indexes.ts`) backed by `WeakMap` so immutable `DatabaseFile` snapshots get O(1) indexed lookups without mutating `GameState` or leaking memory.
+  2. Split storage into `base_databases`, `save_meta`, `save_core`, `save_fixtures`, `save_results`, and `save_player_states` in both IndexedDB v2 (`src/engine/saves/indexedDbStorage.ts`) and SQLite (`mobile/src/lib/sqliteStorage.ts`), writing only deltas inside a single atomic transaction (`withExclusiveTransactionAsync` / single `readwrite` IDB transaction).
+  3. Keep legacy v1 stores readable and transparently migrate old saves on first load without data loss.
+- **Consequences:** Static 3.53 MB database is written once across all saves, incremental writes touch only changed rows, and all v1–v4 saves migrate losslessly.
+
+---
+
+## ADR 25: Bold Mobile-Game UI System (Supersedes ADR 22)
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The flat light-neutral UI (ADR 22) lacked the punch, atmosphere, and tactile energy of a modern mobile football manager. Note: the 5 reference screenshots referenced in the mission brief were not staged in `/home/antigravity/upload` or attached in the VM environment, so the visual direction is derived strictly from the mission brief's explicit design specification while using 100% original parody art and branding.
+- **Decision:** Adopt a dark-navy default (`#071021` canvas, `#0F1D36` / `#162849` panels, `#21375E` borders) paired with heavy condensed uppercase headlines (`Barlow Condensed` on web, heavy uppercase tracking on mobile), chunky 3D-beveled tactile buttons (`#FACC15` yellow primary with `#CA8A04` lip; `#2563EB` electric blue secondary with `#1D4ED8` lip; `#DC2626` breaking-news red), floodlit stadium backdrops, a 70 px bottom icon dock on mobile/tablet, and snappy haptics. Preserve a crisp light mode option in settings.
+- **Consequences:** Cohesive AAA mobile-game presence across every screen on phone, tablet, and desktop with accessible contrast and 44 px+ touch targets.
+
+---
+
+## ADR 26: Modular Semi-3D WebP Portraits + Live Club-Tinted Kit Composite
+
+- **Date:** 2026-12-25
+- **Status:** Accepted (extends ADR 15)
+- **Context:** Generating unique raster art for 6,495+ players would violate bundle budgets and break on transfers, youth intake, or modded databases.
+- **Decision:** Ship a compact modular WebP pack (`290.8 KB` total per app: 8 fictional player busts, 4 fictional manager busts, 2 floodlit stadium backdrops, and 2 editorial news illustrations — 4–5 KB per portrait, 74–95 KB per backdrop). Deterministically pick a bust from `hashString(entityId)` and composite a live SVG club-tinted jersey/collar layer at render time. Lazy-load and cache everywhere via `expo-image` (`memory-disk`) and `next/image`.
+- **Consequences:** Every player and manager has a consistent semi-3D likeness that automatically wears their current club's colors, with <0.3 MB added per app (50× under the 15 MB budget) and zero startup decode stall.
+
+---
+
+## ADR 27: Five-Phase Visual Tactics with Match-Engine Trade-offs, Formation Creator & Fictional Press
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Managers need intuitive visual pitch feedback where tactical arrows reflect their instructions and every choice genuinely alters match outcomes with trade-offs, plus immersive career media (Breaking News takeovers, fictional newspapers, and pre-match Line-up Reveal).
+- **Decision:** Extend `ClubTactics` with optional backwards-compatible fields (`buildUpPlay`, `attackCreation`, `attackArea`, `finalThird`, `shootingPolicy`, `customFormation`), wire all 5 into `computeEffectiveTacticalProfile()` and `simulator.ts` (`shotQualityMod`, `shotVolumeMod`, possession, crossing, tempo, fatigue), expose `computeTacticalEffectiveness()`, and build `src/engine/career/media.ts` for deterministic Breaking News cards and 4 original fictional newspapers (*The Touchline Chronicle*, *Goalpost Daily*, *Continental Football Gazette*, *The Backpage Wire*).
+- **Consequences:** All v1–v4 saves migrate cleanly with neutral defaults, every visual tactics selector is unit-tested to shift match statistics with a real trade-off, and newspapers + breaking news stay 100% deterministic and parody-safe.
+
+---
+
+## ADR 28: Mobile Expo SDK 58 UI Parity & Native Newspaper Image Capture
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The Expo SDK 58 app (`mobile/`) must share the same bold dark-navy mobile-game design language, modular WebP portraits, and all four signature screens as Web while staying fast on Hermes and Expo Go.
+- **Decision:**
+  1. Default `themePreference` to `'dark'` (`#071021` / `#0F1D36` / `#FACC15` yellow primary / `#2563EB` blue secondary / `#DC2626` breaking red) in `mobile/src/theme/tokens.ts` and `mobile/src/components/Primitives.tsx`, with a 70 px bottom icon dock (`mobile/src/app/(tabs)/_layout.tsx`).
+  2. Delegate `PlayerAvatar` in `mobile/src/components/ProceduralAssets.tsx` to `PlayerBust` (`expo-image` `memory-disk` cache + SVG club kit layer) so Squad, Market, Player Profile, Youth, and Match views share one consistent semi-3D art pipeline.
+  3. Install `react-native-view-shot` (SDK 58 / Expo Go built-in) via `npx @expo/agent-cli install` so `NewspapersView` captures any of the 4 fictional newspaper front pages to PNG and shares natively via `expo-sharing`.
+  4. Verify Android bundling via `npx expo export --platform android` (`7.9 MB` Hermes `.hbc`, `13 MB` total export including embedded DB, icon fonts, and `290.8 KB` WebP art). Note: no Android emulator binary or physical device was available in the remote Linux VM; runtime timings in `docs/PERFORMANCE.md` are explicitly labeled as Desktop Node.js.
+- **Consequences:** Full feature & visual parity across Web and Mobile with zero TypeScript errors and clean Android Hermes production export.
+
+
+

@@ -22,15 +22,21 @@ export default function HelpModal() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 32 }}>
-        <Panel style={{ padding: 16, gap: 6 }}>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: theme.foreground }}>
-            How Touchline works
+        <Panel style={{ padding: 16, gap: 10 }}>
+          <Text style={{ fontSize: 16, fontWeight: '900', color: theme.accent, letterSpacing: 0.6 }}>
+            HOW TOUCHLINE WORKS
+          </Text>
+          <Text style={{ fontSize: 13, lineHeight: 20, color: theme.foreground }}>
+            • <Text style={{ fontWeight: '900' }}>Hub &amp; Press:</Text> Hit Continue to jump to your next match or key decision. Switch to the Press tab to read 4 fictional newspapers and share front-page images.
+          </Text>
+          <Text style={{ fontSize: 13, lineHeight: 20, color: theme.foreground }}>
+            • <Text style={{ fontWeight: '900' }}>Visual Tactics:</Text> Open Squad → Tactics to set Building Play, Creating Attacks, Area to Exploit, Final Third, and Shooting — arrows update live on the pitch and change match outcomes with real trade-offs. Use Creator for custom shapes and Effect for tactical fit.
+          </Text>
+          <Text style={{ fontSize: 13, lineHeight: 20, color: theme.foreground }}>
+            • <Text style={{ fontWeight: '900' }}>Matchday:</Text> Every fixture opens with a Line-up Reveal (auto-continues or tap to skip), followed by live touchline coaching, shouts, and substitutions.
           </Text>
           <Text style={{ fontSize: 13, lineHeight: 20, color: theme.muted }}>
-            Pick your starting eleven and tactics, press Continue on the Hub to move toward your
-            next match, coach from the touchline during live matches, and manage transfers,
-            finances, facilities, and youth across seasons. Your career saves automatically to your
-            device.
+            Your career saves automatically and incrementally to SQLite on your device.
           </Text>
         </Panel>
 

@@ -4,6 +4,7 @@ import { needsAnswer } from '@/engine';
 import { CareerHeader } from '@/components/CareerHeader';
 import { HomeView } from '@/components/HomeView';
 import { InboxView } from '@/components/InboxView';
+import { NewspapersView } from '@/components/NewspapersView';
 import { SegmentedTabs } from '@/components/Primitives';
 import { useGameStore } from '@/store/gameStore';
 import { useAppTheme } from '@/theme/tokens';
@@ -14,21 +15,30 @@ export default function HubTabScreen() {
   const setSubTab = useGameStore((s) => s.setSubTab);
   const unreadAnswers = useGameStore((s) => (s.career?.news.filter(needsAnswer).length ?? 0));
 
+  const activeSub = sub === 'inbox' ? 'inbox' : sub === 'press' ? 'press' : 'today';
+
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
       <CareerHeader />
       <View style={styles.subBar}>
         <SegmentedTabs
-          value={sub === 'inbox' ? 'inbox' : 'today'}
+          value={activeSub}
           onChange={(next) => setSubTab('home', next)}
           items={[
             { id: 'today', label: 'Today' },
+            { id: 'press', label: 'Press' },
             { id: 'inbox', label: 'Inbox', badge: unreadAnswers },
           ]}
         />
       </View>
       <ScrollView contentContainerStyle={styles.body}>
-        {sub === 'inbox' ? <InboxView /> : <HomeView />}
+        {activeSub === 'inbox' ? (
+          <InboxView />
+        ) : activeSub === 'press' ? (
+          <NewspapersView />
+        ) : (
+          <HomeView />
+        )}
       </ScrollView>
     </View>
   );

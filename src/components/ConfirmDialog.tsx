@@ -28,12 +28,11 @@ export function ConfirmDialog({
   return (
     <Sheet title={title} onClose={onCancel}>
       <p className="text-sm leading-relaxed text-[var(--muted)]">{message}</p>
-      <div className="mt-6 grid grid-cols-2 gap-2">
-        <Button onClick={onCancel}>{cancelLabel}</Button>
+      <div className="mt-6 grid grid-cols-2 gap-2.5">
+        <Button kind="ghost" onClick={onCancel}>{cancelLabel}</Button>
         <Button
-          kind="primary"
+          kind={destructive ? "danger" : "primary"}
           onClick={onConfirm}
-          className={destructive ? "!bg-[var(--danger)] !text-[var(--on-status)]" : ""}
         >
           {confirmLabel}
         </Button>

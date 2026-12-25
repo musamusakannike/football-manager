@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   getAgeOnDate,
   getClubWeeklyWageTotal,
+  getDatabaseIndexes,
   getPositionGroup,
   getTransferDeadline,
   playerName,
@@ -17,9 +18,9 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { More, Panel, SectionBar } from "./ui/BroadcastPrimitives";
 import { Button } from "./ui/Buttons";
 import { StarIcon } from "./ui/Icons";
+import { VirtualList } from "./ui/VirtualList";
 
 type PosFilter = "ALL" | "GK" | "DEF" | "MID" | "FWD";
-const PAGE = 12;
 
 export function TransfersScreen() {
   const career = useGameStore((s) => s.career);
@@ -43,34 +44,35 @@ export function TransfersScreen() {
   const [maxFeeM, setMaxFeeM] = useState(() =>
     Math.min(200, Math.max(1, Math.floor((career?.transfers.budgetsByClubId[career.userClubId]?.transferBudgetEur ?? 0) / 1_000_000))),
   );
-  const [count, setCount] = useState(PAGE);
   const [bidTarget, setBidTarget] = useState<Player | null>(null);
   const [sellOfferId, setSellOfferId] = useState<string | null>(null);
 
-  const clubsById = useMemo(() => new Map((career?.database.clubs ?? []).map((c) => [c.id, c])), [career]);
-  const playersById = useMemo(() => new Map((career?.database.players ?? []).map((p) => [p.id, p])), [career]);
+  const indexes = career ? getDatabaseIndexes(career.database) : null;
+  const clubsById = indexes?.clubsById ?? new Map();
+  const playersById = indexes?.playersById ?? new Map();
 
   const found = useMemo(() => {
     if (!career || view !== "market") return [];
+    const { clubsById: cMap } = getDatabaseIndexes(career.database);
     const q = query.trim().toLowerCase();
     return career.database.players
       .filter((p) => {
         if (p.clubId === career.userClubId) return false;
         if (freeOnly ? p.clubId !== null : (p.marketValueEur ?? 0) > maxFeeM * 1_000_000) return false;
         if (posFilter !== "ALL" && getPositionGroup(p.positions.primary) !== posFilter) return false;
-        const clubName = p.clubId ? (clubsById.get(p.clubId)?.name ?? "") : "";
+        const clubName = p.clubId ? (cMap.get(p.clubId)?.name ?? "") : "";
         return !q || `${p.firstName} ${p.lastName} ${clubName}`.toLowerCase().includes(q);
       })
       .sort((a, b) => (b.marketValueEur ?? 0) - (a.marketValueEur ?? 0));
-  }, [career, view, query, posFilter, freeOnly, maxFeeM, clubsById]);
+  }, [career, view, query, posFilter, freeOnly, maxFeeM]);
 
   if (!career) return null;
 
   const deadline = getTransferDeadline(career.currentDate);
   const budget = career.transfers.budgetsByClubId[career.userClubId];
   const wageRoom = Math.max(0, (budget?.weeklyWageBudgetEur ?? 0) - getClubWeeklyWageTotal(career, career.userClubId));
-  const reset = () => setCount(PAGE);
-  const field = "min-h-[44px] bg-[var(--surface)] px-3 text-sm";
+  const reset = () => {};
+  const field = "min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold";
 
   const activeNegotiations = (career.transfers.negotiations ?? []).filter(
     (n) => n.stage === "club_talks" || n.stage === "personal_terms",
@@ -98,58 +100,56 @@ export function TransfersScreen() {
   );
 
   const playerList = (players: Player[], empty: ReactNode) => (
-    <>
-      <Panel className="overflow-hidden">
-        {players.length === 0 ? (
-          <div className="p-5 text-sm text-[var(--muted)]">{empty}</div>
-        ) : (
-          <ul className="divide-y divide-[var(--border)]">
-            {players.slice(0, count).map((p) => {
-              const club = p.clubId ? clubsById.get(p.clubId) : null;
-              const report = career.transfers.scoutReportsByPlayerId[p.id];
-              const watched = career.transfers.shortlistPlayerIds.includes(p.id);
-              const openThread = activeNegotiations.find((t) => t.playerId === p.id);
-              return (
-                <li key={p.id} className="flex flex-wrap items-center gap-x-3 px-2 py-1.5 sm:flex-nowrap sm:px-3">
-                  <button
-                    type="button"
-                    aria-pressed={watched}
-                    aria-label={`Watch ${playerName(p)}`}
-                    onClick={() => toggleShortlistAction(p.id)}
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center hover:bg-[var(--surface-2)] ${watched ? "" : "text-[var(--muted)]"}`}
-                  >
-                    <StarIcon size={20} filled={watched} />
-                  </button>
-                  <button type="button" onClick={() => setSelectedPlayerId(p.id)} className="min-h-[52px] min-w-0 flex-1 text-left">
-                    <span className="block truncate text-sm font-semibold">{playerName(p)}</span>
-                    <span className="block text-xs leading-snug text-[var(--muted)]">
-                      {POSITION_NAMES[p.positions.primary]}, {getAgeOnDate(p.dateOfBirth, career.currentDate)}. {club?.name ?? "No club"}
-                    </span>
-                  </button>
-                  <span className="w-24 shrink-0 text-right text-sm">
-                    <span className="block font-semibold tabular-nums">{p.clubId === null ? "Free" : formatMoney(p.marketValueEur)}</span>
-                    {report ? (
-                      <span className="block text-xs tabular-nums text-[var(--muted)]">
-                        OVR {report.estimatedOvrMin}–{report.estimatedOvrMax}
-                      </span>
-                    ) : career.transfers.fogOfWar ? (
-                      <span className="block text-xs text-[var(--muted)]">Unscouted</span>
-                    ) : null}
+    <Panel className="overflow-hidden">
+      <VirtualList
+        items={players}
+        itemHeight={68}
+        maxHeight={560}
+        getKey={(p) => p.id}
+        emptyState={<div className="p-5 text-sm text-[var(--muted)]">{empty}</div>}
+        renderItem={(p) => {
+          const club = p.clubId ? clubsById.get(p.clubId) : null;
+          const report = career.transfers.scoutReportsByPlayerId[p.id];
+          const watched = career.transfers.shortlistPlayerIds.includes(p.id);
+          const openThread = activeNegotiations.find((t) => t.playerId === p.id);
+          return (
+            <div className="flex flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-2 py-1.5 sm:flex-nowrap sm:px-3">
+              <button
+                type="button"
+                aria-pressed={watched}
+                aria-label={`Watch ${playerName(p)}`}
+                onClick={() => toggleShortlistAction(p.id)}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center hover:bg-[var(--surface-2)] ${watched ? "" : "text-[var(--muted)]"}`}
+              >
+                <StarIcon size={20} filled={watched} />
+              </button>
+              <button type="button" onClick={() => setSelectedPlayerId(p.id)} className="min-h-[52px] min-w-0 flex-1 text-left">
+                <span className="block truncate text-sm font-semibold">{playerName(p)}</span>
+                <span className="block text-xs leading-snug text-[var(--muted)]">
+                  {POSITION_NAMES[p.positions.primary]}, {getAgeOnDate(p.dateOfBirth, career.currentDate)}. {club?.name ?? "No club"}
+                </span>
+              </button>
+              <span className="w-24 shrink-0 text-right text-sm">
+                <span className="block font-semibold tabular-nums">{p.clubId === null ? "Free" : formatMoney(p.marketValueEur)}</span>
+                {report ? (
+                  <span className="block text-xs tabular-nums text-[var(--muted)]">
+                    OVR {report.estimatedOvrMin}–{report.estimatedOvrMax}
                   </span>
-                  <span className="ml-14 flex gap-2 pb-1.5 sm:ml-0 sm:w-44 sm:justify-end sm:pb-0">
-                    {!report && <Button onClick={() => scoutPlayerAction(p.id)}>Scout</Button>}
-                    <Button onClick={() => setBidTarget(p)}>
-                      {openThread ? "Resume" : p.clubId === null ? "Sign" : "Offer"}
-                    </Button>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Panel>
-      {players.length > count && <Button onClick={() => setCount((n) => n + PAGE)}>Show more players</Button>}
-    </>
+                ) : career.transfers.fogOfWar ? (
+                  <span className="block text-xs text-[var(--muted)]">Unscouted</span>
+                ) : null}
+              </span>
+              <span className="ml-14 flex gap-2 pb-1.5 sm:ml-0 sm:w-44 sm:justify-end sm:pb-0">
+                {!report && <Button onClick={() => scoutPlayerAction(p.id)}>Scout</Button>}
+                <Button onClick={() => setBidTarget(p)}>
+                  {openThread ? "Resume" : p.clubId === null ? "Sign" : "Offer"}
+                </Button>
+              </span>
+            </div>
+          );
+        }}
+      />
+    </Panel>
   );
 
   const incoming = career.transfers.offers.filter((o) => o.status === "pending" && o.fromClubId === career.userClubId);
@@ -467,31 +467,29 @@ export function TransfersScreen() {
       )}
 
       {view === "history" && (
-        <>
-          <Panel className="overflow-hidden">
-            {done.length === 0 ? (
-              <p className="p-5 text-sm text-[var(--muted)]">Nobody has moved yet.</p>
-            ) : (
-              <ul className="divide-y divide-[var(--border)]">
-                {done.slice(0, count).map((tr) => (
-                  <li key={tr.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5">
-                    <span className="min-w-0">
-                      <span className="block font-semibold">{tr.playerName}</span>
-                      <span className="block text-xs text-[var(--muted)]">
-                        {tr.fromClubName} to {tr.toClubName}, {formatDate(tr.date)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums">
-                      {tr.feeEur === 0 ? "Free" : formatMoney(tr.feeEur)}
-                      {tr.type === "loan" && <span className="block text-right text-xs font-normal text-[var(--muted)]">Loan</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+        <Panel className="overflow-hidden">
+          <VirtualList
+            items={done}
+            itemHeight={62}
+            maxHeight={520}
+            getKey={(tr) => tr.id}
+            emptyState={<p className="p-5 text-sm text-[var(--muted)]">Nobody has moved yet.</p>}
+            renderItem={(tr) => (
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 text-sm sm:px-5">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{tr.playerName}</span>
+                  <span className="block text-xs text-[var(--muted)]">
+                    {tr.fromClubName} to {tr.toClubName}, {formatDate(tr.date)}
+                  </span>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {tr.feeEur === 0 ? "Free" : formatMoney(tr.feeEur)}
+                  {tr.type === "loan" && <span className="block text-right text-xs font-normal text-[var(--muted)]">Loan</span>}
+                </span>
+              </div>
             )}
-          </Panel>
-          {done.length > count && <Button onClick={() => setCount((n) => n + PAGE)}>Show older deals</Button>}
-        </>
+          />
+        </Panel>
       )}
 
       {bidTarget && <BidSheet player={bidTarget} onClose={() => setBidTarget(null)} />}
