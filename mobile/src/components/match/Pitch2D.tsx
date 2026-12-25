@@ -14,8 +14,9 @@ export interface Pitch2DProps {
 }
 
 /**
- * Web fallback for Pitch2D using react-native-svg so static web builds need no CanvasKit WASM.
- * iOS & Android automatically resolve Pitch2D.native.tsx (@shopify/react-native-skia).
+ * Lightweight, cross-platform 2D match pitch powered by react-native-svg.
+ * Renders mowed turf stripes, pitch markings, goals, kit-clash-resolved tokens,
+ * pass/shot trajectory trails, and highlight animations across iOS, Android, and Web.
  */
 export function Pitch2D({
   session,
@@ -77,51 +78,180 @@ export function Pitch2D({
     [session, mode, activeStep, progress]
   );
 
-  const px = (x: number) => 6 + (x / 100) * 188;
-  const py = (y: number) => 6 + (y / 100) * 112;
+  const padX = 8;
+  const padY = 6;
+  const pw = 184;
+  const ph = 112;
+  const px = (x: number) => padX + (x / 100) * pw;
+  const py = (y: number) => padY + (y / 100) * ph;
+  const stripes = 10;
+  const stripeW = pw / stripes;
 
   return (
     <View style={styles.wrap}>
       <Svg width="100%" height="100%" viewBox="0 0 200 124">
+        {/* Stadium surround */}
         <Rect x={0} y={0} width={200} height={124} fill="#0D1612" />
-        <Rect x={6} y={6} width={188} height={112} fill="#1E5636" />
-        <Rect x={6} y={6} width={188} height={112} fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth={0.9} />
-        <Line x1={100} y1={6} x2={100} y2={118} stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />
-        <Circle cx={100} cy={62} r={16} fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />
-        <Rect x={6} y={29.5} width={30} height={65} fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />
-        <Rect x={164} y={29.5} width={30} height={65} fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />
 
+        {/* Turf & alternating mowed stripes */}
+        <Rect x={padX} y={padY} width={pw} height={ph} fill="#1E5636" />
+        {Array.from({ length: stripes }).map((_, i) =>
+          i % 2 === 0 ? (
+            <Rect
+              key={i}
+              x={padX + i * stripeW}
+              y={padY}
+              width={stripeW}
+              height={ph}
+              fill="#FFFFFF"
+              fillOpacity={0.045}
+            />
+          ) : null
+        )}
+
+        {/* Pitch boundary & halfway line */}
+        <Rect
+          x={padX}
+          y={padY}
+          width={pw}
+          height={ph}
+          fill="none"
+          stroke="rgba(255,255,255,0.6)"
+          strokeWidth={0.9}
+        />
+        <Line
+          x1={px(50)}
+          y1={py(0)}
+          x2={px(50)}
+          y2={py(100)}
+          stroke="rgba(255,255,255,0.52)"
+          strokeWidth={0.8}
+        />
+        <Circle
+          cx={px(50)}
+          cy={py(50)}
+          r={ph * 0.16}
+          fill="none"
+          stroke="rgba(255,255,255,0.52)"
+          strokeWidth={0.8}
+        />
+        <Circle cx={px(50)} cy={py(50)} r={1.3} fill="rgba(255,255,255,0.8)" />
+
+        {/* Penalty boxes */}
+        <Rect
+          x={px(0)}
+          y={py(21)}
+          width={pw * 0.16}
+          height={ph * 0.58}
+          fill="none"
+          stroke="rgba(255,255,255,0.5)"
+          strokeWidth={0.8}
+        />
+        <Rect
+          x={px(84)}
+          y={py(21)}
+          width={pw * 0.16}
+          height={ph * 0.58}
+          fill="none"
+          stroke="rgba(255,255,255,0.5)"
+          strokeWidth={0.8}
+        />
+
+        {/* 6-yard boxes */}
+        <Rect
+          x={px(0)}
+          y={py(36)}
+          width={pw * 0.055}
+          height={ph * 0.28}
+          fill="none"
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth={0.7}
+        />
+        <Rect
+          x={px(94.5)}
+          y={py(36)}
+          width={pw * 0.055}
+          height={ph * 0.28}
+          fill="none"
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth={0.7}
+        />
+
+        {/* Goals */}
+        <Rect
+          x={padX - 4}
+          y={py(42)}
+          width={4}
+          height={ph * 0.16}
+          fill="none"
+          stroke="rgba(255,255,255,0.82)"
+          strokeWidth={0.9}
+        />
+        <Rect
+          x={padX + pw}
+          y={py(42)}
+          width={4}
+          height={ph * 0.16}
+          fill="none"
+          stroke="rgba(255,255,255,0.82)"
+          strokeWidth={0.9}
+        />
+
+        {/* Pass / shot trajectory trail */}
+        {activeStep ? (
+          <Line
+            x1={px(activeStep.from.x)}
+            y1={py(activeStep.from.y)}
+            x2={px(frame.ball.x)}
+            y2={py(frame.ball.y)}
+            stroke="rgba(255,255,255,0.45)"
+            strokeWidth={1.1}
+          />
+        ) : null}
+
+        {/* Home team tokens */}
         {frame.homeTokens.map((t) => (
-          <Circle
-            key={t.playerId}
-            cx={px(t.x)}
-            cy={py(t.y)}
-            r={4.2}
-            fill={t.isGk ? GK_HOME : frame.kits.homePrimary}
-            stroke={t.isGk ? '#0B0E14' : frame.kits.homeSecondary}
-            strokeWidth={0.9}
-          />
+          <React.Fragment key={t.playerId}>
+            <Circle cx={px(t.x)} cy={py(t.y) + 1} r={4.4} fill="rgba(0,0,0,0.34)" />
+            <Circle
+              cx={px(t.x)}
+              cy={py(t.y)}
+              r={4.4}
+              fill={t.isGk ? GK_HOME : frame.kits.homePrimary}
+              stroke={t.isGk ? '#0B0E14' : frame.kits.homeSecondary}
+              strokeWidth={1}
+            />
+          </React.Fragment>
         ))}
+
+        {/* Away team tokens */}
         {frame.awayTokens.map((t) => (
-          <Circle
-            key={t.playerId}
-            cx={px(t.x)}
-            cy={py(t.y)}
-            r={4.2}
-            fill={t.isGk ? GK_AWAY : frame.kits.awayPrimary}
-            stroke={t.isGk ? '#0B0E14' : frame.kits.awaySecondary}
-            strokeWidth={0.9}
-          />
+          <React.Fragment key={t.playerId}>
+            <Circle cx={px(t.x)} cy={py(t.y) + 1} r={4.4} fill="rgba(0,0,0,0.34)" />
+            <Circle
+              cx={px(t.x)}
+              cy={py(t.y)}
+              r={4.4}
+              fill={t.isGk ? GK_AWAY : frame.kits.awayPrimary}
+              stroke={t.isGk ? '#0B0E14' : frame.kits.awaySecondary}
+              strokeWidth={1}
+            />
+          </React.Fragment>
         ))}
+
+        {/* Match ball */}
         {mode === 'live' ? (
-          <Circle
-            cx={px(frame.ball.x)}
-            cy={py(frame.ball.y)}
-            r={2.4}
-            fill="#FFFFFF"
-            stroke="#0B0E14"
-            strokeWidth={0.6}
-          />
+          <>
+            <Circle cx={px(frame.ball.x) + 0.7} cy={py(frame.ball.y) + 1.1} r={2.5} fill="rgba(0,0,0,0.45)" />
+            <Circle
+              cx={px(frame.ball.x)}
+              cy={py(frame.ball.y)}
+              r={2.5}
+              fill="#FFFFFF"
+              stroke="#0B0E14"
+              strokeWidth={0.7}
+            />
+          </>
         ) : null}
       </Svg>
 

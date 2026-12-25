@@ -1,13 +1,12 @@
 # Touchline — Mobile App (Expo SDK 58 + React Native)
 
-Native iOS & Android companion app for **Touchline (Football Manager)**, built with **Expo SDK 58**, **Expo Router**, **React Native 0.88**, **Zustand**, **expo-sqlite**, **expo-updates**, and **@shopify/react-native-skia**.
+Native iOS & Android companion app for **Touchline (Football Manager)**, built with **Expo SDK 58**, **Expo Router**, **React Native 0.88**, **Zustand**, **expo-sqlite**, **expo-updates**, and **react-native-svg**.
 
 ## Architecture
 
 - **100% shared simulation engine:** Imports directly from `../src/engine/` and `../src/ui/` (and bundles `../public/databases/default.json` offline via `metro.config.js`), so there is zero duplicated game logic between web and mobile.
 - **Persistent SQLite saves:** `src/lib/sqliteStorage.ts` implements the engine's `SaveStorage` interface on top of `expo-sqlite` (WAL mode) plus JSON backup export/import via `expo-file-system`, `expo-sharing`, and `expo-document-picker`.
-- **GPU-accelerated 2D Live Match Pitch:** `src/components/match/Pitch2D.native.tsx` renders the live pitch, player tokens, kit-clash resolution, and highlight sequences using `@shopify/react-native-skia` (with an SVG fallback in `Pitch2D.tsx` for web preview).
-- **Procedural SVG Graphics:** Club crests, home/away kits, player portraits, trophies, tactical pitch, and match momentum graph rendered via `react-native-svg`.
+- **2D Live Match Pitch & Procedural SVG Graphics:** `src/components/match/Pitch2D.tsx`, club crests, home/away kits, player portraits, trophies, tactical pitch, and match momentum graph are rendered cross-platform via `react-native-svg` (keeping native APK builds lean and fast).
 - **Tactile Matchday Feedback:** Goals, cards, woodwork, and whistles trigger haptics via `expo-haptics`.
 - **Over-the-Air Updates:** Configured with `expo-updates`, `runtimeVersion: { policy: "appVersion" }`, channel-matched build profiles in `eas.json`, and a manual **Check for updates** option in the in-app Menu.
 
