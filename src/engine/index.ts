@@ -33,3 +33,4 @@ export * from "./career/availability";
 export * from "./career/occasion";
 export * from "./career/pulse";
 export * from "./career/events";
+export * from "./career/media";

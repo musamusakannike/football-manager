@@ -33,7 +33,7 @@ export function CupsScreen() {
   const leaguePhaseTable = hasLeaguePhase
     ? computeCupLeaguePhaseTable(cup, clubsById, career.fixtures, career.resultsByFixtureId)
     : [];
-  const select = "min-h-[44px] max-w-full bg-[var(--surface)] px-3 text-sm font-semibold";
+  const select = "min-h-[44px] max-w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-bold";
 
   return (
     <div className="space-y-3">

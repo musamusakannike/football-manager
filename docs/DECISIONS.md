@@ -253,3 +253,34 @@ Running log of foundational architectural and design decisions for the Football 
   3. Keep legacy v1 stores readable and transparently migrate old saves on first load without data loss.
 - **Consequences:** Static 3.53 MB database is written once across all saves, incremental writes touch only changed rows, and all v1–v4 saves migrate losslessly.
 
+---
+
+## ADR 25: Bold Mobile-Game UI System (Supersedes ADR 22)
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The flat light-neutral UI (ADR 22) lacked the punch, atmosphere, and tactile energy of a modern mobile football manager. Note: the 5 reference screenshots referenced in the mission brief were not staged in `/home/antigravity/upload` or attached in the VM environment, so the visual direction is derived strictly from the mission brief's explicit design specification while using 100% original parody art and branding.
+- **Decision:** Adopt a dark-navy default (`#071021` canvas, `#0F1D36` / `#162849` panels, `#21375E` borders) paired with heavy condensed uppercase headlines (`Barlow Condensed` on web, heavy uppercase tracking on mobile), chunky 3D-beveled tactile buttons (`#FACC15` yellow primary with `#CA8A04` lip; `#2563EB` electric blue secondary with `#1D4ED8` lip; `#DC2626` breaking-news red), floodlit stadium backdrops, a 70 px bottom icon dock on mobile/tablet, and snappy haptics. Preserve a crisp light mode option in settings.
+- **Consequences:** Cohesive AAA mobile-game presence across every screen on phone, tablet, and desktop with accessible contrast and 44 px+ touch targets.
+
+---
+
+## ADR 26: Modular Semi-3D WebP Portraits + Live Club-Tinted Kit Composite
+
+- **Date:** 2026-12-25
+- **Status:** Accepted (extends ADR 15)
+- **Context:** Generating unique raster art for 6,495+ players would violate bundle budgets and break on transfers, youth intake, or modded databases.
+- **Decision:** Ship a compact modular WebP pack (`290.8 KB` total per app: 8 fictional player busts, 4 fictional manager busts, 2 floodlit stadium backdrops, and 2 editorial news illustrations — 4–5 KB per portrait, 74–95 KB per backdrop). Deterministically pick a bust from `hashString(entityId)` and composite a live SVG club-tinted jersey/collar layer at render time. Lazy-load and cache everywhere via `expo-image` (`memory-disk`) and `next/image`.
+- **Consequences:** Every player and manager has a consistent semi-3D likeness that automatically wears their current club's colors, with <0.3 MB added per app (50× under the 15 MB budget) and zero startup decode stall.
+
+---
+
+## ADR 27: Five-Phase Visual Tactics with Match-Engine Trade-offs, Formation Creator & Fictional Press
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Managers need intuitive visual pitch feedback where tactical arrows reflect their instructions and every choice genuinely alters match outcomes with trade-offs, plus immersive career media (Breaking News takeovers, fictional newspapers, and pre-match Line-up Reveal).
+- **Decision:** Extend `ClubTactics` with optional backwards-compatible fields (`buildUpPlay`, `attackCreation`, `attackArea`, `finalThird`, `shootingPolicy`, `customFormation`), wire all 5 into `computeEffectiveTacticalProfile()` and `simulator.ts` (`shotQualityMod`, `shotVolumeMod`, possession, crossing, tempo, fatigue), expose `computeTacticalEffectiveness()`, and build `src/engine/career/media.ts` for deterministic Breaking News cards and 4 original fictional newspapers (*The Touchline Chronicle*, *Goalpost Daily*, *Continental Football Gazette*, *The Backpage Wire*).
+- **Consequences:** All v1–v4 saves migrate cleanly with neutral defaults, every visual tactics selector is unit-tested to shift match statistics with a real trade-off, and newspapers + breaking news stay 100% deterministic and parody-safe.
+
+

@@ -5,6 +5,7 @@ import type { Club } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { clubColors } from "@/ui/color";
 import { formatDate } from "@/ui/readings";
+import { StadiumBackdropImage } from "./assets/ModularArt";
 import { ClubKit } from "./assets/ProceduralAssets";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Panel } from "./ui/BroadcastPrimitives";
@@ -70,68 +71,86 @@ export function StartScreen({ onMenu }: { onMenu: () => void }) {
 
   const question = (n: number, title: string, back: Step, body: ReactNode) => (
     <div className="animate-broadcast-in mx-auto max-w-2xl" key={title}>
-      <button type="button" onClick={() => open(back)} className="-ml-2 flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold text-[var(--muted)] hover:text-[var(--foreground)]">
+      <button type="button" onClick={() => open(back)} className="-ml-2 flex min-h-[44px] items-center gap-1 rounded-xl px-2 text-sm font-bold text-[#94A8C7] hover:text-white">
         <ChevronIcon size={16} className="rotate-180" />
         Back
       </button>
-      <p className="mt-3 text-sm text-[var(--muted)]">Step {n} of 3</p>
-      <h1 className="display mb-5 mt-1 text-3xl sm:text-4xl">{title}</h1>
+      <p className="mt-3 text-xs font-extrabold uppercase tracking-widest text-[#FACC15]">Step {n} of 3</p>
+      <h1 className="display mb-5 mt-1 text-4xl text-white sm:text-5xl">{title}</h1>
       {body}
     </div>
   );
 
   return (
-    <div className="min-h-screen">
-      <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-        <p className="display text-xl">Touchline</p>
-        <button type="button" onClick={onMenu} aria-label="Menu" className="-mr-2 flex h-11 w-11 items-center justify-center hover:bg-[var(--surface-hover)]">
+    <div className="relative min-h-screen overflow-hidden bg-[#071021]">
+      <StadiumBackdropImage variant="night" priority />
+
+      <header className="relative z-10 mx-auto flex h-16 max-w-5xl items-center justify-between px-4 text-white sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <span className="display rounded-lg bg-[#FACC15] px-2.5 py-1 text-base text-[#091326] shadow">
+            TFM
+          </span>
+          <p className="display text-2xl tracking-wider text-white">TOUCHLINE</p>
+        </div>
+        <button
+          type="button"
+          onClick={onMenu}
+          aria-label="Menu"
+          className="-mr-2 flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F1D36]/80 text-white hover:bg-[#162849] hover:text-[#FACC15]"
+        >
           <MenuIcon size={22} />
         </button>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 pb-16 pt-4 sm:px-6 sm:pt-10">
+      <main className="relative z-10 mx-auto max-w-5xl px-4 pb-16 pt-4 sm:px-6 sm:pt-10">
         {step === "welcome" && (
-          <div className="animate-broadcast-in grid items-center gap-10 lg:min-h-[calc(100vh-14rem)] lg:grid-cols-2">
+          <div className="animate-broadcast-in grid items-center gap-10 lg:min-h-[calc(100vh-12rem)] lg:grid-cols-2">
             <div>
-              <h1 className="display text-4xl sm:text-6xl">Your club. Your decisions.</h1>
-              <p className="mt-4 max-w-md text-base leading-relaxed text-[var(--muted)]">
-                Pick the team, coach the match, and build a football club over many seasons.
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#345388] bg-[#0F1D36]/90 px-3.5 py-1 text-xs font-extrabold uppercase tracking-widest text-[#FACC15]">
+                SEASON 2026/27 · TOUCHLINE EDITION
+              </span>
+              <h1 className="display mt-4 text-5xl leading-[0.96] text-white sm:text-7xl">
+                YOUR CLUB. <span className="text-[#FACC15]">YOUR DECISIONS.</span>
+              </h1>
+              <p className="mt-4 max-w-md text-base leading-relaxed text-[#CBD5E1]">
+                Build your visual tactics, dominate the back pages, and lead your club to silverware across every competition.
               </p>
-              <div className="mt-7 flex flex-wrap gap-2">
+              <div className="mt-7 flex flex-wrap gap-3">
                 {saveSlots[0] && (
-                  <Button kind="primary" onClick={() => loadCareer(saveSlots[0].slotId)} className="min-h-[54px] w-full px-7 text-base sm:w-auto">
+                  <Button kind="primary" onClick={() => loadCareer(saveSlots[0].slotId)} className="min-h-[54px] w-full px-7 text-lg sm:w-auto">
                     Continue with {saveSlots[0].clubName}
+                    <ArrowRightIcon size={18} />
                   </Button>
                 )}
                 <Button
                   kind={saveSlots[0] ? "secondary" : "primary"}
                   onClick={() => open("league")}
-                  className={`min-h-[54px] w-full px-7 text-base sm:w-auto ${saveSlots[0] ? "!bg-[var(--surface)]" : ""}`}
+                  className="min-h-[54px] w-full px-7 text-lg sm:w-auto"
                 >
                   New career
                   {!saveSlots[0] && <ArrowRightIcon size={18} />}
                 </Button>
               </div>
               <input ref={fileInputRef} type="file" accept=".json,.txt" onChange={handleImportFile} className="hidden" aria-label="Backup file" />
-              <Button kind="quiet" onClick={() => fileInputRef.current?.click()} className="mt-3 !px-0 font-normal text-[var(--muted)]">
+              <Button kind="quiet" onClick={() => fileInputRef.current?.click()} className="mt-3 !px-0 font-semibold text-[#94A8C7] hover:text-[#FACC15]">
                 Load a backup file
               </Button>
-              {importError && <p role="alert" className="mt-2 text-sm text-[var(--danger)]">{importError}</p>}
+              {importError && <p role="alert" className="mt-2 text-sm font-semibold text-[#F87171]">{importError}</p>}
             </div>
 
             {saveSlots.length > 0 ? (
-              <Panel className="overflow-hidden">
-                <h2 className="px-4 pb-2 pt-4 text-base font-bold sm:px-5">Your careers</h2>
+              <Panel className="overflow-hidden border-[#345388] bg-[var(--surface)]/95 backdrop-blur-md">
+                <h2 className="display px-4 pb-2 pt-4 text-xl sm:px-5">YOUR CAREERS</h2>
                 <ul className="max-h-[420px] divide-y divide-[var(--border)] overflow-y-auto">
                   {saveSlots.map((slot) => (
                     <li key={slot.slotId} className="flex items-center gap-1 pr-2">
                       <button type="button" onClick={() => loadCareer(slot.slotId)} className={ROW}>
                         <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold">{slot.saveName}</span>
+                          <span className="block truncate text-sm font-bold">{slot.saveName}</span>
                           <span className="block text-xs text-[var(--muted)]">{formatDate(slot.currentDate, true)}</span>
                         </span>
                       </button>
-                      <Button kind="danger" onClick={() => setDeleteTarget(slot.slotId)} className="!bg-transparent" aria-label={`Delete ${slot.saveName}`}>
+                      <Button kind="ghost" onClick={() => setDeleteTarget(slot.slotId)} className="min-h-[38px] px-3 text-xs text-[var(--danger)]" aria-label={`Delete ${slot.saveName}`}>
                         Delete
                       </Button>
                     </li>
@@ -139,9 +158,9 @@ export function StartScreen({ onMenu }: { onMenu: () => void }) {
                 </ul>
               </Panel>
             ) : (
-              <div aria-hidden="true" className="hidden grid-cols-5 place-items-center gap-6 lg:grid">
+              <div aria-hidden="true" className="hidden rounded-3xl border border-[#21375E] bg-[#0B162C]/75 p-7 backdrop-blur-sm lg:grid lg:grid-cols-5 lg:place-items-center lg:gap-6">
                 {faces.map((c) => (
-                  <Crest key={c.id} club={c} size={64} />
+                  <Crest key={c.id} club={c} size={62} />
                 ))}
               </div>
             )}

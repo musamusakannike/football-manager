@@ -8,6 +8,8 @@ import { clubColors } from "@/ui/color";
 import { parsePlace, SECTIONS, type MainTab, type SubTab } from "@/ui/nav";
 import { formatDate } from "@/ui/readings";
 import { ClubCrest } from "./assets/ProceduralAssets";
+import { ManagerBust } from "./assets/ModularArt";
+import { BreakingNewsModal } from "./BreakingNewsModal";
 import { CelebrationOverlay } from "./CelebrationOverlay";
 import { GuideBar } from "./Guide";
 import { HomeScreen } from "./HomeScreen";
@@ -22,7 +24,7 @@ import { HomeIcon, MenuIcon, SearchIcon, ShieldIcon, SquadIcon, TransfersIcon, T
 
 function ScreenLoading() {
   return (
-    <p role="status" className="p-6 text-sm text-[var(--muted)]">
+    <p role="status" className="p-6 text-sm font-semibold text-[var(--muted)]">
       Opening…
     </p>
   );
@@ -30,6 +32,7 @@ function ScreenLoading() {
 
 // Only the start screen and the Hub ship with the first load. The rest arrive on demand, and are
 // fetched ahead of time once the career is open (see the idle preload below).
+const loadPress = () => import("./NewspapersScreen").then((m) => m.NewspapersScreen);
 const loadSquad = () => import("./SquadScreen").then((m) => m.SquadScreen);
 const loadTactics = () => import("./TacticsScreen").then((m) => m.TacticsScreen);
 const loadTraining = () => import("./TrainingScreen").then((m) => m.TrainingScreen);
@@ -47,6 +50,7 @@ const loadBoard = () => import("./BoardHistoryScreen").then((m) => m.BoardHistor
 const loadLive = () => import("./LiveMatchScreen").then((m) => m.LiveMatchScreen);
 const loadProfile = () => import("./PlayerProfileModal").then((m) => m.PlayerProfileModal);
 
+const NewspapersScreen = dynamic(loadPress, { loading: ScreenLoading });
 const SquadScreen = dynamic(loadSquad, { loading: ScreenLoading });
 const TacticsScreen = dynamic(loadTactics, { loading: ScreenLoading });
 const TrainingScreen = dynamic(loadTraining, { loading: ScreenLoading });
@@ -72,7 +76,7 @@ const HelpScreen = dynamic(() => import("./HelpScreen").then((m) => m.HelpScreen
 });
 
 const PRELOAD = [
-  loadLive, loadTactics, loadSquad, loadProfile, loadLeague, loadTransfers,
+  loadLive, loadPress, loadTactics, loadSquad, loadProfile, loadLeague, loadTransfers,
   loadTraining, loadCups, loadFinances, loadStaff, loadBoard, loadSaves, loadYouth, loadFixtures, loadSponsors, loadFacilities,
 ];
 
@@ -86,6 +90,7 @@ const ICONS: Record<MainTab, typeof HomeIcon> = {
 
 const SCREENS: Record<SubTab, ComponentType> = {
   today: HomeScreen,
+  press: NewspapersScreen,
   inbox: InboxScreen,
   roster: SquadScreen,
   tactics: TacticsScreen,
@@ -152,7 +157,7 @@ function Toast({ text }: { text: string }) {
       ref={ref}
       popover="manual"
       role="status"
-      className="fixed inset-x-4 bottom-20 top-auto m-0 mx-auto w-auto max-w-md rounded-lg bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg lg:bottom-6"
+      className="fixed inset-x-4 bottom-24 top-auto m-0 mx-auto w-auto max-w-md rounded-xl border-2 border-[#CA8A04] bg-[#FACC15] px-4 py-3 text-sm font-extrabold text-[#091326] shadow-2xl lg:bottom-6"
     >
       {text}
     </div>
@@ -214,7 +219,7 @@ export function AppShell() {
   if (dbError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-lg font-bold">The game could not load its clubs and players</h1>
+        <h1 className="display text-2xl">The game could not load its clubs and players</h1>
         <p className="mt-2 max-w-md text-sm text-[var(--muted)]">
           Check your connection and try again. Your saved careers are safe.
         </p>
@@ -228,8 +233,8 @@ export function AppShell() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6">
-        <p role="status" className="text-sm text-[var(--muted)]">
+      <div className="flex min-h-screen items-center justify-center bg-[#071021] p-6 text-white">
+        <p role="status" className="display text-xl tracking-wider text-[#FACC15]">
           Getting the clubs and players ready…
         </p>
       </div>
@@ -272,12 +277,13 @@ export function AppShell() {
     );
   const count = (n: number) =>
     n > 0 && (
-      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--danger)] px-1.5 text-[12px] font-semibold tabular-nums text-[var(--on-status)]">
+      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1.5 text-[11px] font-black tabular-nums text-white shadow">
         {n}
         <span className="sr-only"> waiting</span>
       </span>
     );
-  const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center hover:bg-[var(--surface-hover)]";
+  const iconButton =
+    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-200 hover:bg-[#162849] hover:text-[#FACC15]";
   const continueButton = !isSeasonComplete(career) && (
     <Button kind="primary" disabled={isAdvancing} onClick={() => continueDay()} className="shrink-0">
       {isAdvancing ? "Moving on…" : getNextActionSummary(career).label}
@@ -285,25 +291,35 @@ export function AppShell() {
   );
 
   return (
-    <div style={clubVars} className={inLiveMatch ? "min-h-screen" : "min-h-screen pb-20 lg:pb-0 lg:pl-60"}>
+    <div style={clubVars} className={inLiveMatch ? "min-h-screen" : "min-h-screen pb-24 lg:pb-0 lg:pl-64"}>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--accent)] focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-[var(--accent-contrast)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[#FACC15] focus:px-4 focus:py-3 focus:text-sm focus:font-extrabold focus:text-[#091326]"
       >
         Skip to main content
       </a>
 
-      {/* Large screens: every section on the left, the open one unfolded */}
+      {/* Desktop Sidebar: Bold Deep Navy Rail with Club Crest, Manager Card & Glowing Yellow Active State */}
       {!inLiveMatch && (
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] p-3 lg:flex">
-          <div className="flex items-center gap-3 px-2 pb-5 pt-3">
-            {crest(44)}
-            <div className="min-w-0">
-              <p className="text-[15px] font-bold leading-tight">{club?.name}</p>
-              <p className="mt-0.5 text-xs text-[var(--muted)]">{formatDate(career.currentDate, true)}</p>
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r-2 border-[#21375E] bg-[#0B162C] p-3.5 text-slate-100 shadow-2xl lg:flex">
+          <div className="rounded-2xl border border-[#21375E] bg-[#0F1D36] p-3 shadow-inner">
+            <div className="flex items-center gap-3">
+              {crest(46)}
+              <div className="min-w-0">
+                <p className="display truncate text-lg leading-tight text-white">{club?.name}</p>
+                <p className="mt-0.5 text-xs font-bold text-[#FACC15]">{formatDate(career.currentDate, true)}</p>
+              </div>
+            </div>
+            <div className="mt-3 flex items-center gap-2.5 border-t border-[#21375E] pt-2.5">
+              <ManagerBust seedId={`mgr_${career.managerName}`} accent="#FACC15" size={36} className="rounded-xl" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-extrabold uppercase tracking-widest text-[#94A8C7]">Manager</p>
+                <p className="truncate text-xs font-bold text-white">{career.managerName}</p>
+              </div>
             </div>
           </div>
-          <nav aria-label="Main" className="flex-1 space-y-0.5">
+
+          <nav aria-label="Main" className="mt-4 flex-1 space-y-1">
             {SECTIONS.map(({ id, label, subs }) => {
               const Icon = ICONS[id];
               const open = activeTab === id;
@@ -313,54 +329,74 @@ export function AppShell() {
                     type="button"
                     aria-expanded={open}
                     onClick={() => go(id, open ? subs[0].id : undefined)}
-                    className={`flex min-h-[44px] w-full items-center gap-3 px-3 text-left text-[15px] ${open ? "font-bold" : "font-medium text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"}`}
+                    className={`display flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 text-left text-base tracking-wide transition-all ${
+                      open
+                        ? "border-b-2 border-[#CA8A04] bg-[#FACC15] text-[#091326] shadow-[0_0_20px_rgba(250,204,21,0.28)]"
+                        : "text-[#94A8C7] hover:bg-[#162849] hover:text-white"
+                    }`}
                   >
-                    <Icon size={20} />
+                    <Icon size={20} strokeWidth={open ? 2.4 : 1.9} />
                     <span className="flex-1">{label}</span>
                     {!open && count(badge(id))}
                   </button>
                   {open && (
-                    <ul className="mb-2 ml-[21px] border-l border-[var(--border-strong)] pl-3">
-                      {subs.map((x) => (
-                        <li key={x.id}>
-                          <button
-                            type="button"
-                            aria-current={sub === x.id ? "page" : undefined}
-                            onClick={() => go(id, x.id)}
-                            className={`flex min-h-[38px] w-full items-center justify-between px-3 text-left text-sm ${sub === x.id ? "bg-[var(--surface-hover)] font-semibold" : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"}`}
-                          >
-                            {x.label}
-                            {count(badge(x.id))}
-                          </button>
-                        </li>
-                      ))}
+                    <ul className="mb-2 mt-1.5 ml-5 space-y-0.5 border-l-2 border-[#345388] pl-3">
+                      {subs.map((x) => {
+                        const isCur = sub === x.id;
+                        return (
+                          <li key={x.id}>
+                            <button
+                              type="button"
+                              aria-current={isCur ? "page" : undefined}
+                              onClick={() => go(id, x.id)}
+                              className={`flex min-h-[38px] w-full items-center justify-between rounded-lg px-3 text-left text-sm transition-colors ${
+                                isCur
+                                  ? "bg-[#2563EB] font-extrabold text-white shadow-sm"
+                                  : "font-semibold text-[#94A8C7] hover:bg-[#162849] hover:text-white"
+                              }`}
+                            >
+                              {x.label}
+                              {count(badge(x.id))}
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
               );
             })}
           </nav>
-          <div className="mt-4 space-y-0.5 text-sm font-medium text-[var(--muted)]">
-            <button type="button" onClick={() => setOverlay("find")} className="flex min-h-[44px] w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]">
+
+          <div className="mt-4 space-y-1 border-t border-[#21375E] pt-3 text-sm font-bold text-[#94A8C7]">
+            <button
+              type="button"
+              onClick={() => setOverlay("find")}
+              className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-[#162849] hover:text-white"
+            >
               <SearchIcon size={20} />
-              <span className="flex-1">Find a player or screen</span>
-              <kbd className="font-sans">/</kbd>
+              <span className="flex-1">Find player / screen</span>
+              <kbd className="rounded bg-[#162849] px-1.5 py-0.5 font-sans text-xs text-[#FACC15]">/</kbd>
             </button>
-            <button type="button" onClick={() => setOverlay("menu")} className="flex min-h-[44px] w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]">
+            <button
+              type="button"
+              onClick={() => setOverlay("menu")}
+              className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-[#162849] hover:text-white"
+            >
               <MenuIcon size={20} />
-              Menu
+              Menu &amp; Settings
             </button>
           </div>
         </aside>
       )}
 
-      {/* Phones and tablets, and every size during a match */}
-      <header className={`sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] ${inLiveMatch ? "" : "lg:hidden"}`}>
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-3 pr-1 sm:pl-4">
-          {crest(32)}
+      {/* Phones & Tablets Top Header (and all sizes during live match) */}
+      <header className={`sticky top-0 z-30 border-b-2 border-[#21375E] bg-[#0B162C] text-white shadow-md ${inLiveMatch ? "" : "lg:hidden"}`}>
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1.5 pl-3 pr-1.5 sm:pl-4">
+          {crest(34)}
           <div className="ml-1.5 min-w-0 flex-1">
-            <p className="truncate text-sm font-bold leading-tight">{club?.name}</p>
-            <p className="truncate text-xs text-[var(--muted)]">{formatDate(career.currentDate)}</p>
+            <p className="display truncate text-base leading-tight text-white">{club?.name}</p>
+            <p className="truncate text-xs font-bold text-[#FACC15]">{formatDate(career.currentDate)}</p>
           </div>
           {!inLiveMatch && !isToday && continueButton}
           {!inLiveMatch && (
@@ -374,7 +410,7 @@ export function AppShell() {
         </div>
       </header>
 
-      <main id="main-content" className={`mx-auto px-3 py-4 sm:px-6 ${inLiveMatch ? "max-w-6xl" : "max-w-5xl lg:py-8"}`}>
+      <main id="main-content" className={`mx-auto px-3 py-4 sm:px-6 ${inLiveMatch ? "max-w-6xl" : "max-w-5xl lg:py-7"}`}>
         {inLiveMatch ? (
           <LiveMatchScreen />
         ) : (
@@ -389,7 +425,7 @@ export function AppShell() {
             {!isToday && (
               <>
                 <div className="mb-5 hidden items-center justify-between gap-4 lg:flex">
-                  <h1 className="display text-3xl">{section.subs.find((x) => x.id === sub)?.label}</h1>
+                  <h1 className="display text-4xl tracking-wide">{section.subs.find((x) => x.id === sub)?.label}</h1>
                   {continueButton}
                 </div>
                 <GuideBar />
@@ -403,9 +439,13 @@ export function AppShell() {
         )}
       </main>
 
+      {/* Mobile & Tablet 70px Deep Navy Bottom Dock with Vivid Yellow Active Pill */}
       {!inLiveMatch && (
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] lg:hidden">
-          <div className="mx-auto grid max-w-xl grid-cols-5">
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#21375E] bg-[#0B162C] pb-[env(safe-area-inset-bottom)] text-white shadow-[0_-10px_30px_rgba(2,8,23,0.6)] lg:hidden"
+        >
+          <div className="mx-auto grid h-[70px] max-w-xl grid-cols-5 items-center gap-1 px-1.5">
             {SECTIONS.map(({ id, label }) => {
               const Icon = ICONS[id];
               const active = activeTab === id;
@@ -415,11 +455,15 @@ export function AppShell() {
                   type="button"
                   aria-current={active ? "page" : undefined}
                   onClick={() => go(id)}
-                  className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 text-[12px] -outline-offset-2 ${active ? "font-bold" : "font-medium text-[var(--muted)]"}`}
+                  className={`relative flex h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl transition-all -outline-offset-2 ${
+                    active
+                      ? "border-b-2 border-[#CA8A04] bg-[#FACC15] text-[#091326] shadow-md"
+                      : "text-[#94A8C7] hover:bg-[#162849] hover:text-white"
+                  }`}
                 >
-                  <Icon size={22} strokeWidth={active ? 2.3 : 1.8} />
-                  {label}
-                  <span className="absolute left-1/2 top-1 ml-1.5">{count(badge(id))}</span>
+                  <Icon size={23} strokeWidth={active ? 2.4 : 1.9} />
+                  <span className="display text-[11px] tracking-wider leading-none">{label}</span>
+                  <span className="absolute right-1.5 top-1">{count(badge(id))}</span>
                 </button>
               );
             })}
@@ -429,6 +473,7 @@ export function AppShell() {
 
       {showSaves && <SavesSheet />}
       {selectedPlayerId && <PlayerProfileModal key={selectedPlayerId} />}
+      {!inLiveMatch && <BreakingNewsModal />}
       {!inLiveMatch && <CelebrationOverlay />}
       {layers}
     </div>

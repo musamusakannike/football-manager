@@ -16,7 +16,7 @@ export function LeaguePicker({ value, onChange }: { value: string; onChange: (id
       aria-label="League"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="min-h-[44px] max-w-full bg-[var(--surface)] px-3 text-sm font-semibold"
+      className="min-h-[44px] max-w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-bold"
     >
       {leagues.map((l) => (
         <option key={l.id} value={l.id}>

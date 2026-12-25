@@ -48,6 +48,51 @@ export const PASSING_STYLES: readonly PassingStyle[] = [
   "direct",
 ] as const;
 
+export type BuildUpPlay = "play_out_back" | "mixed" | "long_ball";
+export const BUILD_UP_PLAYS: readonly BuildUpPlay[] = [
+  "play_out_back",
+  "mixed",
+  "long_ball",
+] as const;
+
+export type AttackCreation = "patient_build" | "balanced" | "early_crosses" | "through_balls";
+export const ATTACK_CREATIONS: readonly AttackCreation[] = [
+  "patient_build",
+  "balanced",
+  "early_crosses",
+  "through_balls",
+] as const;
+
+export type AttackArea = "left_flank" | "wings" | "mixed" | "middle" | "right_flank";
+export const ATTACK_AREAS: readonly AttackArea[] = [
+  "left_flank",
+  "wings",
+  "mixed",
+  "middle",
+  "right_flank",
+] as const;
+
+export type FinalThirdStyle = "work_into_box" | "balanced" | "overlap" | "hit_early";
+export const FINAL_THIRD_STYLES: readonly FinalThirdStyle[] = [
+  "work_into_box",
+  "balanced",
+  "overlap",
+  "hit_early",
+] as const;
+
+export type ShootingPolicy = "selective" | "balanced" | "shoot_on_sight";
+export const SHOOTING_POLICIES: readonly ShootingPolicy[] = [
+  "selective",
+  "balanced",
+  "shoot_on_sight",
+] as const;
+
+export interface CustomFormation {
+  name: string;
+  slots: Position[];
+  coords: PitchCoord[];
+}
+
 export type PlayerInstruction =
   | "balanced"
   | "stay_back"
@@ -439,6 +484,13 @@ export interface ClubTactics {
   /** 0..100 familiarity learned per formation through training & matches */
   familiarityByFormation?: Partial<Record<FormationId, number>>;
   oppositionInstructions?: OppositionInstructions;
+  /** v5 visual tactics selectors (all optional for full v1-v4 save compatibility) */
+  buildUpPlay?: BuildUpPlay;
+  attackCreation?: AttackCreation;
+  attackArea?: AttackArea;
+  finalThird?: FinalThirdStyle;
+  shootingPolicy?: ShootingPolicy;
+  customFormation?: CustomFormation | null;
 }
 
 export interface NormalizedClubTactics {
@@ -458,6 +510,12 @@ export interface NormalizedClubTactics {
   cornerRoutine: CornerRoutine;
   familiarityByFormation: Partial<Record<FormationId, number>>;
   oppositionInstructions: OppositionInstructions;
+  buildUpPlay: BuildUpPlay;
+  attackCreation: AttackCreation;
+  attackArea: AttackArea;
+  finalThird: FinalThirdStyle;
+  shootingPolicy: ShootingPolicy;
+  customFormation?: CustomFormation | null;
 }
 
 export function normalizeTactics(tactics: ClubTactics): NormalizedClubTactics {
@@ -492,7 +550,42 @@ export function normalizeTactics(tactics: ClubTactics): NormalizedClubTactics {
         : "mixed",
     familiarityByFormation: fam,
     oppositionInstructions: tactics.oppositionInstructions ? { ...tactics.oppositionInstructions } : {},
+    buildUpPlay:
+      tactics.buildUpPlay && BUILD_UP_PLAYS.includes(tactics.buildUpPlay)
+        ? tactics.buildUpPlay
+        : "mixed",
+    attackCreation:
+      tactics.attackCreation && ATTACK_CREATIONS.includes(tactics.attackCreation)
+        ? tactics.attackCreation
+        : "balanced",
+    attackArea:
+      tactics.attackArea && ATTACK_AREAS.includes(tactics.attackArea)
+        ? tactics.attackArea
+        : "mixed",
+    finalThird:
+      tactics.finalThird && FINAL_THIRD_STYLES.includes(tactics.finalThird)
+        ? tactics.finalThird
+        : "balanced",
+    shootingPolicy:
+      tactics.shootingPolicy && SHOOTING_POLICIES.includes(tactics.shootingPolicy)
+        ? tactics.shootingPolicy
+        : "balanced",
+    customFormation: tactics.customFormation ?? null,
   };
+}
+
+export function getFormationSlots(tactics: ClubTactics | NormalizedClubTactics): readonly Position[] {
+  if (tactics.customFormation && tactics.customFormation.slots.length === 11) {
+    return tactics.customFormation.slots;
+  }
+  return FORMATIONS[tactics.formation]?.slots ?? FORMATIONS["4-3-3"].slots;
+}
+
+export function getFormationCoords(tactics: ClubTactics | NormalizedClubTactics): readonly PitchCoord[] {
+  if (tactics.customFormation && tactics.customFormation.coords.length === 11) {
+    return tactics.customFormation.coords;
+  }
+  return FORMATIONS[tactics.formation]?.coords ?? FORMATIONS["4-3-3"].coords;
 }
 
 export function getFormationFamiliarity(tactics: ClubTactics | NormalizedClubTactics): number {
@@ -726,7 +819,118 @@ export interface EffectiveTacticalProfile {
   foulRisk: number;         // 0.82..1.28 — fouls/cards propensity
   offsideTrap: number;      // 0.75..1.35 — opponent offside trigger rate
   tempoChains: number;      // 0.86..1.18 — event/chain pace multiplier
+  /** v5 visual tactics modifiers (default 1.0 for backwards compatibility) */
+  shotQualityMod?: number;
+  shotVolumeMod?: number;
 }
+
+export const VISUAL_TACTICS_META = {
+  buildUpPlay: {
+    play_out_back: {
+      label: "Play Out From Back",
+      upside: "+8% possession & calmer build-up passing",
+      downside: "Higher risk of turnovers against a fierce high press",
+    },
+    mixed: {
+      label: "Mixed Build-Up",
+      upside: "Adapts between short passes and clearances",
+      downside: "No extreme specialist edge",
+    },
+    long_ball: {
+      label: "Long Ball Direct",
+      upside: "Bypasses opponent press & launches fast breaks",
+      downside: "Lower possession & more loose second balls",
+    },
+  },
+  attackCreation: {
+    patient_build: {
+      label: "Patient Probing",
+      upside: "Keeps the ball & wears down compact defences",
+      downside: "Fewer quick transitions and fewer total shots",
+    },
+    balanced: {
+      label: "Balanced Creation",
+      upside: "Healthy mix of patient moves and quick counters",
+      downside: "Predictable unless paired with strong roles",
+    },
+    early_crosses: {
+      label: "Early Crosses",
+      upside: "Floods the box with aerial balls & wing threat",
+      downside: "Concedes possession faster when crosses miss",
+    },
+    through_balls: {
+      label: "Killer Through-Balls",
+      upside: "Slices high defensive lines for big 1v1 chances",
+      downside: "Lower pass completion & more counter exposure",
+    },
+  },
+  attackArea: {
+    left_flank: {
+      label: "Exploit Left Flank",
+      upside: "Overloads left touchline with winger & fullback",
+      downside: "Leaves right channel lightly supported",
+    },
+    wings: {
+      label: "Attack Both Wings",
+      upside: "Stretches opponent back four wide for crosses",
+      downside: "Slightly thinner central midfield screen",
+    },
+    mixed: {
+      label: "All Channels",
+      upside: "Balanced variety across wings and middle",
+      downside: "Does not overload a single weak spot",
+    },
+    middle: {
+      label: "Through The Middle",
+      upside: "Sharp central combinations & box penetration",
+      downside: "Narrower shape yields space on the touchlines",
+    },
+    right_flank: {
+      label: "Exploit Right Flank",
+      upside: "Overloads right touchline with winger & fullback",
+      downside: "Leaves left channel lightly supported",
+    },
+  },
+  finalThird: {
+    work_into_box: {
+      label: "Work Into Box",
+      upside: "Much higher xG per shot from close range",
+      downside: "Fewer total shots against packed boxes",
+    },
+    balanced: {
+      label: "Balanced Final Third",
+      upside: "Players choose freely between cutbacks and strikes",
+      downside: "No focused final-third pattern",
+    },
+    overlap: {
+      label: "Fullback Overlaps",
+      upside: "Extra width, crosses and box overloads",
+      downside: "Higher fatigue and space left behind fullbacks",
+    },
+    hit_early: {
+      label: "Hit Early",
+      upside: "High shot volume before defences can set",
+      downside: "Lower average shot quality per attempt",
+    },
+  },
+  shootingPolicy: {
+    selective: {
+      label: "Pick Your Spot",
+      upside: "Clinical high-xG chances & better conversion",
+      downside: "Lower overall shot count",
+    },
+    balanced: {
+      label: "Balanced Shooting",
+      upside: "Balanced blend of box finishes and edge strikes",
+      downside: "Standard shot volume and quality",
+    },
+    shoot_on_sight: {
+      label: "Shoot On Sight",
+      upside: "Relentless shot volume, corners & deflections",
+      downside: "Lower xG per shot & wasted possessions",
+    },
+  },
+} as const;
 
 export function computeEffectiveTacticalProfile(
   rawTactics: ClubTactics | NormalizedClubTactics,
@@ -776,7 +980,7 @@ export function computeEffectiveTacticalProfile(
     DefensiveLine,
     { space: number; press: number; trap: number; def: number }
   > = {
-    deep: { space: 0.84, press: 0.90, trap: 0.78, def: 1.02 },
+    deep: { space: 0.83, press: 0.90, trap: 0.78, def: 1.04 },
     standard: { space: 1.0, press: 1.0, trap: 1.0, def: 1.0 },
     high: { space: 1.14, press: 1.10, trap: 1.28, def: 0.98 },
   };
@@ -790,15 +994,59 @@ export function computeEffectiveTacticalProfile(
     direct: { safety: 0.91, poss: 0.91, trans: 1.10, atk: 1.0 },
   };
 
+  // Visual Tactics 5 selectors — each has a real, measurable trade-off
+  const buildUpMap: Record<BuildUpPlay, { poss: number; safety: number; trans: number; space: number }> = {
+    play_out_back: { poss: 1.07, safety: 1.06, trans: 0.93, space: 1.05 },
+    mixed: { poss: 1.0, safety: 1.0, trans: 1.0, space: 1.0 },
+    long_ball: { poss: 0.91, safety: 0.92, trans: 1.12, space: 0.95 },
+  };
+
+  const creationMap: Record<
+    AttackCreation,
+    { poss: number; safety: number; cross: number; trans: number; atk: number; chains: number }
+  > = {
+    patient_build: { poss: 1.06, safety: 1.06, cross: 0.94, trans: 0.92, atk: 1.02, chains: 0.94 },
+    balanced: { poss: 1.0, safety: 1.0, cross: 1.0, trans: 1.0, atk: 1.0, chains: 1.0 },
+    early_crosses: { poss: 0.95, safety: 0.96, cross: 1.18, trans: 1.06, atk: 1.03, chains: 1.04 },
+    through_balls: { poss: 0.97, safety: 0.94, cross: 0.90, trans: 1.11, atk: 1.06, chains: 1.03 },
+  };
+
+  const areaMap: Record<AttackArea, { width: number; cross: number; atk: number; def: number }> = {
+    left_flank: { width: 1.12, cross: 1.12, atk: 1.03, def: 0.98 },
+    wings: { width: 1.15, cross: 1.16, atk: 1.02, def: 0.98 },
+    mixed: { width: 1.0, cross: 1.0, atk: 1.0, def: 1.0 },
+    middle: { width: 0.88, cross: 0.84, atk: 1.04, def: 1.01 },
+    right_flank: { width: 1.12, cross: 1.12, atk: 1.03, def: 0.98 },
+  };
+
+  const finalThirdMap: Record<
+    FinalThirdStyle,
+    { shotQ: number; shotV: number; width: number; cross: number; fat: number; space: number }
+  > = {
+    work_into_box: { shotQ: 1.14, shotV: 0.88, width: 0.96, cross: 0.95, fat: 0.98, space: 0.98 },
+    balanced: { shotQ: 1.0, shotV: 1.0, width: 1.0, cross: 1.0, fat: 1.0, space: 1.0 },
+    overlap: { shotQ: 1.03, shotV: 1.04, width: 1.12, cross: 1.14, fat: 1.08, space: 1.09 },
+    hit_early: { shotQ: 0.90, shotV: 1.14, width: 1.0, cross: 1.02, fat: 1.02, space: 1.0 },
+  };
+
+  const shootMap: Record<ShootingPolicy, { shotQ: number; shotV: number; poss: number }> = {
+    selective: { shotQ: 1.13, shotV: 0.86, poss: 1.04 },
+    balanced: { shotQ: 1.0, shotV: 1.0, poss: 1.0 },
+    shoot_on_sight: { shotQ: 0.87, shotV: 1.18, poss: 0.95 },
+  };
+
   const m = mentalityMap[t.mentality];
   const pr = pressMap[t.pressing];
   const te = tempoMap[t.tempo];
   const w = widthMap[t.width];
   const dl = lineMap[t.defensiveLine];
   const pa = passMap[t.passingStyle];
+  const bu = buildUpMap[t.buildUpPlay];
+  const cr = creationMap[t.attackCreation];
+  const ar = areaMap[t.attackArea];
+  const ft = finalThirdMap[t.finalThird];
+  const sh = shootMap[t.shootingPolicy];
 
-  // Familiarity centered at 72% (= 1.00x) so migrated/default squads keep exact tuned balance,
-  // while drilling a system up to 100% rewards up to +3.5% pass safety/cohesion and switching cold costs -3%.
   const fam = getFormationFamiliarity(t);
   const famFactor = 1 + (fam - 72) * 0.0012;
   const oppTackling = t.oppositionInstructions?.tackleIntensity ?? "normal";
@@ -806,19 +1054,118 @@ export function computeEffectiveTacticalProfile(
   const oppDefMod = oppTackling === "hard" ? 1.03 : oppTackling === "cautious" ? 0.98 : 1.0;
 
   return {
-    attackMod: m.atk * pa.atk * (0.5 + famFactor * 0.5),
-    defenseMod: m.def * pr.def * w.def * dl.def * oppDefMod * (0.5 + famFactor * 0.5),
-    possessionMod: m.poss * pa.poss * famFactor,
+    attackMod: m.atk * pa.atk * cr.atk * ar.atk * (0.5 + famFactor * 0.5),
+    defenseMod: m.def * pr.def * w.def * dl.def * ar.def * oppDefMod * (0.5 + famFactor * 0.5),
+    possessionMod: m.poss * pa.poss * bu.poss * cr.poss * sh.poss * famFactor,
     pressHeight: pr.press * dl.press,
-    spaceBehind: m.space * pr.space * dl.space,
-    transitionSpeed: te.trans * pa.trans,
-    passSafety: te.safety * pa.safety * famFactor,
-    widthFactor: w.width,
-    crossingRate: w.cross,
-    fatigueRate: m.fat * pr.fat * te.fat,
+    spaceBehind: m.space * pr.space * dl.space * bu.space * ft.space,
+    transitionSpeed: te.trans * pa.trans * bu.trans * cr.trans,
+    passSafety: te.safety * pa.safety * bu.safety * cr.safety * famFactor,
+    widthFactor: w.width * ar.width * ft.width,
+    crossingRate: w.cross * cr.cross * ar.cross * ft.cross,
+    fatigueRate: m.fat * pr.fat * te.fat * ft.fat,
     foulRisk: pr.foul * oppFoulMod,
     offsideTrap: dl.trap,
-    tempoChains: m.chains * te.chains,
+    tempoChains: m.chains * te.chains * cr.chains * sh.shotV * ft.shotV * 0.5 + m.chains * te.chains * cr.chains * 0.5,
+    shotQualityMod: Number((ft.shotQ * sh.shotQ).toFixed(4)),
+    shotVolumeMod: Number((ft.shotV * sh.shotV).toFixed(4)),
+  };
+}
+
+export interface TacticalEffectivenessReport {
+  overall: number; // 0..100
+  axes: {
+    buildUp: number;
+    creation: number;
+    defense: number;
+    intensity: number;
+    squadFit: number;
+  };
+  strengths: string[];
+  risks: string[];
+}
+
+export function computeTacticalEffectiveness(
+  rawTactics: ClubTactics,
+  squad: readonly Player[],
+): TacticalEffectivenessReport {
+  const t = normalizeTactics(rawTactics);
+  const prof = computeEffectiveTacticalProfile(t);
+  const slots = getFormationSlots(t);
+  const byId = new Map(squad.map((p) => [p.id, p]));
+
+  let fitSum = 0;
+  let fitCount = 0;
+  let avgPassing = 0;
+  let avgPace = 0;
+  let avgStamina = 0;
+  let avgHeading = 0;
+
+  for (let i = 0; i < slots.length; i++) {
+    const p = byId.get(t.lineup[i]);
+    if (!p) continue;
+    fitSum += getPositionFit(p, slots[i]);
+    fitCount += 1;
+    avgPassing += p.attributes?.passing ?? 62;
+    avgPace += p.attributes?.pace ?? 62;
+    avgStamina += p.attributes?.stamina ?? 62;
+    avgHeading += p.attributes?.heading ?? 62;
+  }
+
+  const n = Math.max(1, fitCount);
+  const squadFit = Math.round(Math.min(100, Math.max(30, (fitSum / n) * 100)));
+  const passMean = avgPassing / n;
+  const paceMean = avgPace / n;
+  const stamMean = avgStamina / n;
+  const headMean = avgHeading / n;
+  const fam = getFormationFamiliarity(t);
+
+  const clamp100 = (v: number) => Math.round(Math.max(25, Math.min(99, v)));
+
+  const buildUp = clamp100(
+    62 + (prof.passSafety - 1) * 110 + (prof.possessionMod - 1) * 80 + (passMean - 65) * 0.65,
+  );
+  const creation = clamp100(
+    64 +
+      (prof.attackMod - 1) * 120 +
+      ((prof.shotQualityMod ?? 1) - 1) * 55 +
+      ((prof.shotVolumeMod ?? 1) - 1) * 45 +
+      (t.attackCreation === "early_crosses" ? (headMean - 62) * 0.45 : (paceMean - 62) * 0.35),
+  );
+  const defense = clamp100(
+    66 + (prof.defenseMod - 1) * 130 - (prof.spaceBehind - 1) * 65 + (fam - 72) * 0.25,
+  );
+  const intensity = clamp100(
+    65 + (prof.pressHeight - 1) * 95 + (prof.transitionSpeed - 1) * 65 + (stamMean - 66) * 0.6,
+  );
+
+  const overall = clamp100(
+    buildUp * 0.2 + creation * 0.24 + defense * 0.22 + intensity * 0.14 + squadFit * 0.2,
+  );
+
+  const strengths: string[] = [];
+  const risks: string[] = [];
+
+  if (buildUp >= 76) strengths.push("Composed ball progression under pressure");
+  if (creation >= 76) strengths.push("High-threat chance creation in the final third");
+  if (defense >= 76) strengths.push("Compact, disciplined defensive structure");
+  if (squadFit >= 92) strengths.push("Starting XI fits your chosen formation cleanly");
+  if (prof.crossingRate >= 1.15) strengths.push("Dangerous wide service and wing overloads");
+
+  if (prof.spaceBehind >= 1.14) risks.push("High line & overlaps leave space behind for fast counters");
+  if (prof.fatigueRate >= 1.14) risks.push("Demanding tempo/press will drain legs after 65 minutes");
+  if (squadFit < 84) risks.push("Players out of natural position reduce tactical cohesion");
+  if ((prof.shotQualityMod ?? 1) < 0.92) risks.push("High-volume shooting lowers average shot quality");
+  if ((prof.shotVolumeMod ?? 1) < 0.90) risks.push("Patience in the box can lead to low shot counts");
+
+  if (strengths.length === 0) strengths.push("Balanced all-round tactical setup");
+  if (risks.length === 0) risks.push("No major structural weakness detected");
+
+  return {
+    overall,
+    axes: { buildUp, creation, defense, intensity, squadFit },
+    strengths: strengths.slice(0, 3),
+    risks: risks.slice(0, 3),
   };
 }
 
@@ -843,6 +1190,8 @@ export function lerpTacticalProfile(
     foulRisk: mix(from.foulRisk, to.foulRisk),
     offsideTrap: mix(from.offsideTrap, to.offsideTrap),
     tempoChains: mix(from.tempoChains, to.tempoChains),
+    shotQualityMod: mix(from.shotQualityMod ?? 1, to.shotQualityMod ?? 1),
+    shotVolumeMod: mix(from.shotVolumeMod ?? 1, to.shotVolumeMod ?? 1),
   };
 }
 

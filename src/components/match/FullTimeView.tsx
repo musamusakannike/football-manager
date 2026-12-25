@@ -12,7 +12,7 @@ import {
   type Player,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
-import { PlayerAvatar } from "../assets/ProceduralAssets";
+import { PlayerBust } from "../assets/ModularArt";
 import { Choice, More, Panel, SegmentedTabs } from "../ui/BroadcastPrimitives";
 import { Button } from "../ui/Buttons";
 import { MatchTeams } from "./MatchTeams";
@@ -92,24 +92,24 @@ export function FullTimeView({
       <Panel className="celebrate-in">
         <div className="p-4 sm:p-6">
           <p
-            className={`text-center text-lg font-bold sm:text-xl ${outcome === "win" ? "text-[var(--good)]" : outcome === "loss" ? "text-[var(--danger)]" : ""}`}
+            className={`display text-center text-2xl sm:text-3xl ${outcome === "win" ? "text-[var(--good)]" : outcome === "loss" ? "text-[var(--danger)]" : "text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#0B1D3A]"}`}
           >
             {outcome === "win"
               ? result.shootout
                 ? "You win on penalties"
-                : "You win"
+                : "Victory!"
               : outcome === "loss"
                 ? result.shootout
                   ? "Beaten on penalties"
-                  : "Beaten"
-                : "It ends level"}
+                  : "Full-time defeat"
+                : "Honours even"}
           </p>
           <div className="mt-4">
             <MatchTeams session={session} userSide={userSide}>
-              <p className="display whitespace-nowrap text-4xl tabular-nums sm:text-6xl">
+              <p className="display whitespace-nowrap text-5xl tabular-nums sm:text-7xl">
                 {session.homeGoals}–{session.awayGoals}
               </p>
-              <p className="mt-1 text-xs text-[var(--muted)]">
+              <p className="mt-1 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                 {result.shootout
                   ? `${result.shootout.homeScore}–${result.shootout.awayScore} on penalties`
                   : result.extraTime
@@ -125,8 +125,8 @@ export function FullTimeView({
             </div>
           )}
           <div className="mt-5 flex flex-col items-center gap-2">
-            <Button kind="primary" onClick={() => finishLiveMatch()} className="min-h-[56px] w-full text-base sm:w-72">
-              Done
+            <Button kind="primary" onClick={() => finishLiveMatch()} className="min-h-[56px] w-full text-lg sm:w-72">
+              CONTINUE
             </Button>
             {session.pressQuestions.length > 0 && answered < session.pressQuestions.length && (
               <p className="text-xs text-[var(--muted)]">Reporters are waiting, but you can walk past them.</p>
@@ -137,7 +137,7 @@ export function FullTimeView({
 
       {result.shootout && <ShootoutBoard session={session} shootout={result.shootout} />}
 
-      <Panel className="px-4 pb-5 pt-1 sm:px-5">
+      <Panel className="px-4 pb-5 pt-2 sm:px-5">
         <SegmentedTabs
           ariaLabel="Match report"
           value={tab}
@@ -155,13 +155,20 @@ export function FullTimeView({
           {tab === "story" && (
             <>
               {potm && potmPerf && (
-                <div className="flex items-center gap-4">
-                  <PlayerAvatar playerId={potm.id} primary={potmTeam.colors?.primary} secondary={potmTeam.colors?.secondary} size={64} />
+                <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
+                  <PlayerBust
+                    playerId={potm.id}
+                    primary={potmTeam.colors?.primary}
+                    secondary={potmTeam.colors?.secondary}
+                    size={68}
+                  />
                   <div className="min-w-0">
-                    <p className="text-sm text-[var(--muted)]">Player of the match</p>
-                    <p className="text-lg font-bold leading-tight">{playerName(potm)}</p>
-                    <p className="text-sm text-[var(--muted)]">
-                      {potmTeam.clubName}, rated {potmPerf.rating.toFixed(1)}
+                    <p className="text-xs font-extrabold uppercase tracking-widest text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#2563EB]">
+                      Player of the match
+                    </p>
+                    <p className="display text-2xl leading-tight">{playerName(potm)}</p>
+                    <p className="text-sm font-semibold text-[var(--muted)]">
+                      {potmTeam.clubName} · Rated <strong className="text-[var(--foreground)]">{potmPerf.rating.toFixed(1)}</strong>
                     </p>
                   </div>
                 </div>

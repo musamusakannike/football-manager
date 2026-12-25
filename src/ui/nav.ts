@@ -5,6 +5,7 @@ export const SECTIONS = [
     label: "Hub",
     subs: [
       { id: "today", label: "Today", hint: "Next match and what needs you" },
+      { id: "press", label: "Press", hint: "Fictional newspapers, transfer strip, rumours" },
       { id: "inbox", label: "Inbox", hint: "Messages, news, decisions" },
     ],
   },

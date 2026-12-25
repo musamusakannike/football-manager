@@ -122,7 +122,7 @@ export function SavesSheet() {
           onChange={(e) => setSaveName(e.target.value)}
           placeholder="Name for a copy"
           aria-label="Name for a copy"
-          className="min-h-[44px] min-w-0 flex-1 bg-[var(--surface-2)] px-3 text-sm"
+          className="min-h-[46px] min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] px-3 text-sm font-semibold"
         />
         <Button type="submit">Save a copy</Button>
       </form>

@@ -26,12 +26,14 @@ export function MenuSheet({ onClose }: { onClose: () => void }) {
       <button
         type="button"
         onClick={onClick}
-        className="flex min-h-[52px] w-full items-center gap-3 px-2 text-left text-sm font-semibold hover:bg-[var(--surface-2)]"
+        className="flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-bold transition-colors hover:bg-[var(--surface-2)]"
       >
-        <span className="text-[var(--muted)]">{icon}</span>
+        <span className="text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#2563EB]">{icon}</span>
         <span className="flex-1">{label}</span>
         {state ? (
-          <span className="text-xs font-normal text-[var(--muted)]">{state}</span>
+          <span className="display rounded-lg bg-[var(--surface-2)] px-2.5 py-1 text-xs tracking-wider text-[var(--foreground)]">
+            {state}
+          </span>
         ) : (
           <ChevronIcon size={16} className="text-[var(--muted)]" />
         )}
@@ -41,11 +43,11 @@ export function MenuSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title="Menu" onClose={onClose} width="sm:max-w-sm">
-      <ul className="-mx-2">
+      <ul className="-mx-2 space-y-1">
         {row(<HelpIcon size={20} />, "How to play", null, then(() => setShowHelp(true)))}
         {hasCareer && row(<SaveIcon size={20} />, "Saves and exit", null, then(() => setShowSaves(true)))}
-        {row(soundEnabled ? <SoundOnIcon size={20} /> : <SoundOffIcon size={20} />, "Match sound", soundEnabled ? "On" : "Off", toggleSound)}
-        {row(theme === "dark" ? <MoonIcon size={20} /> : <SunIcon size={20} />, "Appearance", theme === "dark" ? "Dark" : "Light", toggleTheme)}
+        {row(soundEnabled ? <SoundOnIcon size={20} /> : <SoundOffIcon size={20} />, "Match sound", soundEnabled ? "ON" : "OFF", toggleSound)}
+        {row(theme === "dark" ? <MoonIcon size={20} /> : <SunIcon size={20} />, "Appearance", theme === "dark" ? "DARK NAVY" : "DAYLIGHT", toggleTheme)}
         {!inMatch && row(<DatabaseIcon size={20} />, "Edit clubs and players", null, then(() => setShowDbEditor(true)))}
       </ul>
     </Sheet>

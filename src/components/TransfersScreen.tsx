@@ -72,7 +72,7 @@ export function TransfersScreen() {
   const budget = career.transfers.budgetsByClubId[career.userClubId];
   const wageRoom = Math.max(0, (budget?.weeklyWageBudgetEur ?? 0) - getClubWeeklyWageTotal(career, career.userClubId));
   const reset = () => {};
-  const field = "min-h-[44px] bg-[var(--surface)] px-3 text-sm";
+  const field = "min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold";
 
   const activeNegotiations = (career.transfers.negotiations ?? []).filter(
     (n) => n.stage === "club_talks" || n.stage === "personal_terms",

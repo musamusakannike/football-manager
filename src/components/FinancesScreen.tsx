@@ -18,8 +18,8 @@ export function FinancesScreen() {
   return (
     <div className="space-y-4">
       <Panel className="p-5 sm:p-7">
-        <p className="text-sm text-[var(--muted)]">In the bank</p>
-        <p className={`display mt-1 text-4xl tabular-nums sm:text-5xl ${ops.cashBalanceEur < 0 ? "text-[var(--danger)]" : ""}`}>
+        <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--muted)]">CLUB BANK BALANCE</p>
+        <p className={`display mt-1 text-5xl tabular-nums sm:text-6xl ${ops.cashBalanceEur < 0 ? "text-[var(--danger)]" : "text-[#FACC15] dark:text-[#FACC15] [html:not(.dark)_&]:text-[#0B1D3A]"}`}>
           {formatMoney(ops.cashBalanceEur)}
         </p>
         <dl className="mt-6 max-w-md text-sm">
@@ -29,12 +29,12 @@ export function FinancesScreen() {
             ["Staff wages", -staff],
           ].map(([label, value]) => (
             <div key={label} className="flex justify-between border-b border-[var(--border)] py-2.5">
-              <dt>{label}</dt>
-              <dd className="tabular-nums">{sign(Number(value))}</dd>
+              <dt className="font-semibold">{label}</dt>
+              <dd className="font-bold tabular-nums">{sign(Number(value))}</dd>
             </div>
           ))}
-          <div className="flex justify-between py-2.5 font-bold">
-            <dt>Every week, before ticket sales</dt>
+          <div className="flex justify-between py-2.5 font-extrabold">
+            <dt>Weekly net (before gate receipts)</dt>
             <dd className={`tabular-nums ${net < 0 ? "text-[var(--danger)]" : "text-[var(--good)]"}`}>{sign(net)}</dd>
           </div>
         </dl>

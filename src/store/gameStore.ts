@@ -114,8 +114,28 @@ const FRESH_TUTORIAL: TutorialSteps = {
 const storage = new IndexedDbSaveStorage();
 const TUTORIAL_STORAGE_KEY = "fm-tutorial-state-v2";
 const TIPS_STORAGE_KEY = "fm-seen-tips-v1";
+const BREAKING_STORAGE_KEY = "fm-dismissed-breaking-v1";
 const ACTIVE_SLOT_STORAGE_KEY = "fm-active-slot-v1";
 const SOUND_STORAGE_KEY = "fm-sound-enabled-v1";
+
+function loadPersistedBreakingNews(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(BREAKING_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedBreakingNews(ids: Record<string, boolean>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BREAKING_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadPersistedTips(): Record<string, boolean> {
   if (typeof window === "undefined") return {};
@@ -359,6 +379,8 @@ interface GameStore {
   tutorialDismissed: boolean;
   tutorialSteps: TutorialSteps;
   seenScreenTips: Record<string, boolean>;
+  dismissedBreakingNewsIds: Record<string, boolean>;
+  seenLineupRevealIds: Record<string, boolean>;
 
   initApp: () => Promise<void>;
   refreshSaveSlots: () => Promise<void>;
@@ -468,6 +490,8 @@ interface GameStore {
   replayTutorial: () => void;
   dismissScreenTip: (tipKey: string) => void;
   resetScreenTips: () => void;
+  dismissBreakingNews: (breakingNewsId: string) => void;
+  markLineupRevealSeen: (fixtureId: string) => void;
 
   /** Opens a place in the game. Without `sub`, the section opens where it was left. */
   go: (tab: MainTab, sub?: SubTab) => void;
@@ -494,7 +518,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showHelp: false,
   showSaves: false,
   isAdvancing: false,
-  theme: "light",
+  theme: "dark",
   soundEnabled: false,
   selectedPlayerId: null,
   toast: null,
@@ -502,6 +526,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   tutorialDismissed: false,
   tutorialSteps: FRESH_TUTORIAL,
   seenScreenTips: {},
+  dismissedBreakingNewsIds: {},
+  seenLineupRevealIds: {},
 
   initApp: async () => {
     if (get().baseDatabase || get().isLoadingDb) return;
@@ -514,13 +540,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
           : null;
       const persistedTut = loadPersistedTutorial();
       const persistedTips = loadPersistedTips();
+      const persistedBreaking = loadPersistedBreakingNews();
       const persistedSound = loadPersistedSound();
       set({
-        ...(savedTheme === "light" || savedTheme === "dark" ? { theme: savedTheme } : {}),
+        ...(savedTheme === "light" || savedTheme === "dark" ? { theme: savedTheme } : { theme: "dark" }),
         soundEnabled: persistedSound,
         tutorialDismissed: persistedTut.dismissed,
         tutorialSteps: persistedTut.steps,
         seenScreenTips: persistedTips,
+        dismissedBreakingNewsIds: persistedBreaking,
       });
 
       const [db, slots] = await Promise.all([
@@ -836,7 +864,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
-    set({ career: setUserTactics(career, normalizeTactics({ ...current, formation })) });
+    set({ career: setUserTactics(career, normalizeTactics({ ...current, formation, customFormation: null })) });
     schedulePersistCareer(get);
   },
 
@@ -1227,6 +1255,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   resetScreenTips: () => {
     savePersistedTips({});
     set({ seenScreenTips: {}, toast: "First-visit screen tips restored." });
+  },
+
+  dismissBreakingNews: (breakingNewsId) => {
+    const next = { ...get().dismissedBreakingNewsIds, [breakingNewsId]: true };
+    savePersistedBreakingNews(next);
+    set({ dismissedBreakingNewsIds: next });
+  },
+
+  markLineupRevealSeen: (fixtureId) => {
+    if (get().seenLineupRevealIds[fixtureId]) return;
+    set({ seenLineupRevealIds: { ...get().seenLineupRevealIds, [fixtureId]: true } });
   },
 
   go: (activeTab, sub) => {

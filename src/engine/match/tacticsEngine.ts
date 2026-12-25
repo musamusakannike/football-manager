@@ -676,5 +676,16 @@ export function applyPatchToTactics(
     oppositionInstructions: patch.oppositionInstructions
       ? { ...(current.oppositionInstructions ?? {}), ...patch.oppositionInstructions }
       : current.oppositionInstructions,
+    buildUpPlay: patch.buildUpPlay ?? current.buildUpPlay,
+    attackCreation: patch.attackCreation ?? current.attackCreation,
+    attackArea: patch.attackArea ?? current.attackArea,
+    finalThird: patch.finalThird ?? current.finalThird,
+    shootingPolicy: patch.shootingPolicy ?? current.shootingPolicy,
+    customFormation:
+      patch.customFormation !== undefined
+        ? patch.customFormation
+        : patch.formation && patch.formation !== current.formation
+          ? null
+          : current.customFormation,
   };
 }

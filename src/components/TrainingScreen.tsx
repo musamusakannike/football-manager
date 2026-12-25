@@ -38,22 +38,32 @@ function Options<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div className="px-2 pb-3 sm:px-3">
-      {options.map((opt) => (
-        <label key={opt.id} className="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-[var(--surface-2)]">
-          <input
-            type="radio"
-            name={name}
-            checked={value === opt.id}
-            onChange={() => onChange(opt.id)}
-            className="h-5 w-5 shrink-0 accent-[var(--foreground)]"
-          />
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold">{opt.label}</span>
-            <span className="block text-xs text-[var(--muted)]">{opt.desc}</span>
-          </span>
-        </label>
-      ))}
+    <div className="space-y-1 px-2 pb-3 sm:px-3">
+      {options.map((opt) => {
+        const active = value === opt.id;
+        return (
+          <label
+            key={opt.id}
+            className={`flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition-colors ${
+              active
+                ? "border-[#FACC15] bg-[#FACC15]/12"
+                : "border-transparent hover:bg-[var(--surface-2)]"
+            }`}
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={active}
+              onChange={() => onChange(opt.id)}
+              className="h-5 w-5 shrink-0 accent-[#FACC15]"
+            />
+            <span className="min-w-0">
+              <span className="display block text-base tracking-wide">{opt.label}</span>
+              <span className="block text-xs text-[var(--muted)]">{opt.desc}</span>
+            </span>
+          </label>
+        );
+      })}
     </div>
   );
 }
@@ -81,7 +91,7 @@ export function TrainingScreen() {
   const cohesion = career.dressingRoom?.cohesion ?? 72;
   const pairs = career.dressingRoom?.mentoringPairs ?? [];
 
-  const fieldCls = "min-h-[42px] w-full bg-[var(--surface-2)] px-3 text-sm text-[var(--foreground)]";
+  const fieldCls = "min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] px-3 text-sm font-semibold text-[var(--foreground)]";
 
   return (
     <div className="space-y-4">

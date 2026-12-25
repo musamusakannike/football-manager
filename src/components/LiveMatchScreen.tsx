@@ -22,6 +22,7 @@ import { ClubCrest } from "./assets/ProceduralAssets";
 import { ChoiceCard } from "./Guide";
 import { EventBanner } from "./match/EventBanner";
 import { FullTimeView } from "./match/FullTimeView";
+import { LineupReveal } from "./match/LineupReveal";
 import { MomentumGraph } from "./match/MomentumGraph";
 import { Pitch2D } from "./match/Pitch2D";
 import { PreMatchView } from "./match/PreMatchView";
@@ -104,6 +105,8 @@ export function LiveMatchScreen() {
   const sendLiveShout = useGameStore((s) => s.sendLiveShout);
   const dismissAssistantNote = useGameStore((s) => s.dismissAssistantNote);
   const makeLiveSubstitution = useGameStore((s) => s.makeLiveSubstitution);
+  const seenLineupRevealIds = useGameStore((s) => s.seenLineupRevealIds);
+  const markLineupRevealSeen = useGameStore((s) => s.markLineupRevealSeen);
   const showCoachTip = useGameStore((s) => !s.tutorialDismissed && !s.tutorialSteps.coach);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -230,6 +233,16 @@ export function LiveMatchScreen() {
   };
 
   if (match.status === "pre_match") {
+    if (!seenLineupRevealIds[match.fixtureId]) {
+      return (
+        <LineupReveal
+          session={match}
+          userSide={userSide}
+          playersById={playersById}
+          onContinue={() => markLineupRevealSeen(match.fixtureId)}
+        />
+      );
+    }
     return (
       <PreMatchView
         session={match}
@@ -287,22 +300,22 @@ export function LiveMatchScreen() {
   return (
     <div className="min-w-0 space-y-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-4 lg:space-y-0">
       {/* Stays in view on phones while you manage underneath */}
-      <div className="sticky top-14 z-20 -mx-3 min-w-0 bg-[var(--background)] px-3 pb-2 sm:mx-0 sm:px-0 lg:static lg:col-span-7">
-        <div className="flex min-h-[46px] items-center gap-2 px-1 py-1.5">
+      <div className="sticky top-16 z-20 -mx-3 min-w-0 bg-[var(--background)] px-3 pb-2 sm:mx-0 sm:px-0 lg:static lg:col-span-7">
+        <div className="mb-1.5 flex min-h-[54px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 shadow-md">
           <span className="flex min-w-0 flex-1 items-center gap-2">
             {crest("home")}
-            <span className="text-sm font-semibold leading-tight sm:text-base">{match.home.clubName}</span>
+            <span className="display truncate text-base leading-tight sm:text-lg">{match.home.clubName}</span>
           </span>
-          <span className="shrink-0 px-1 text-center" aria-live="polite">
-            <span className="display block text-2xl tabular-nums sm:text-3xl">
+          <span className="shrink-0 rounded-xl bg-[#071021] px-3 py-1 text-center text-white" aria-live="polite">
+            <span className="display block text-2xl leading-none tabular-nums text-[#FACC15] sm:text-3xl">
               {homeGoals}–{awayGoals}
             </span>
-            <span className="mt-0.5 block text-[12px] font-semibold leading-none tabular-nums text-[var(--muted)]">
+            <span className="mt-0.5 block text-[11px] font-extrabold uppercase leading-none tabular-nums text-[#94A8C7]">
               {clockLabel(match)}
             </span>
           </span>
           <span className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right">
-            <span className="text-sm font-semibold leading-tight sm:text-base">{match.away.clubName}</span>
+            <span className="display truncate text-base leading-tight sm:text-lg">{match.away.clubName}</span>
             {crest("away")}
           </span>
         </div>
@@ -381,11 +394,12 @@ export function LiveMatchScreen() {
             )
           )}
           <Button
+            kind="ghost"
             onClick={() => {
               setIsPlaying(false);
               setShowOptions(true);
             }}
-            className="ml-auto !bg-[var(--surface)] px-3"
+            className="ml-auto px-3"
           >
             Options
           </Button>
