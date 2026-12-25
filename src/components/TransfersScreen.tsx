@@ -8,6 +8,7 @@ import {
   getTransferDeadline,
   playerName,
   type Player,
+  type ScoutFocus,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
 import { POSITION_NAMES, formatDate, formatMoney } from "@/ui/readings";
@@ -27,11 +28,17 @@ export function TransfersScreen() {
   const scoutPlayerAction = useGameStore((s) => s.scoutPlayerAction);
   const toggleShortlistAction = useGameStore((s) => s.toggleShortlistAction);
   const respondOfferAction = useGameStore((s) => s.respondOfferAction);
+  const walkAwayNegotiationAction = useGameStore((s) => s.walkAwayNegotiationAction);
+  const exerciseLoanOptionAction = useGameStore((s) => s.exerciseLoanOptionAction);
+  const startScoutAssignmentAction = useGameStore((s) => s.startScoutAssignmentAction);
+  const toggleFogOfWarAction = useGameStore((s) => s.toggleFogOfWarAction);
   const go = useGameStore((s) => s.go);
 
   const [query, setQuery] = useState("");
   const [posFilter, setPosFilter] = useState<PosFilter>("ALL");
   const [freeOnly, setFreeOnly] = useState(false);
+  const [scoutFocus, setScoutFocus] = useState<ScoutFocus>("wonderkids");
+  const [scoutPos, setScoutPos] = useState<PosFilter>("ALL");
   // Opens on what the club can pay, so the first names shown are realistic.
   const [maxFeeM, setMaxFeeM] = useState(() =>
     Math.min(200, Math.max(1, Math.floor((career?.transfers.budgetsByClubId[career.userClubId]?.transferBudgetEur ?? 0) / 1_000_000))),
@@ -65,6 +72,17 @@ export function TransfersScreen() {
   const reset = () => setCount(PAGE);
   const field = "min-h-[44px] bg-[var(--surface)] px-3 text-sm";
 
+  const activeNegotiations = (career.transfers.negotiations ?? []).filter(
+    (n) => n.stage === "club_talks" || n.stage === "personal_terms",
+  );
+  const preContracts = (career.transfers.preContracts ?? []).filter(
+    (pc) => pc.toClubId === career.userClubId,
+  );
+  const incomingLoans = career.transfers.activeLoans.filter(
+    (l) => l.loanClubId === career.userClubId,
+  );
+  const scoutAssignments = career.transfers.scoutAssignments ?? [];
+
   const money = (
     <p className="text-sm leading-relaxed">
       You can spend <strong>{formatMoney(budget?.transferBudgetEur ?? 0)}</strong>, with room for{" "}
@@ -90,6 +108,7 @@ export function TransfersScreen() {
               const club = p.clubId ? clubsById.get(p.clubId) : null;
               const report = career.transfers.scoutReportsByPlayerId[p.id];
               const watched = career.transfers.shortlistPlayerIds.includes(p.id);
+              const openThread = activeNegotiations.find((t) => t.playerId === p.id);
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-x-3 px-2 py-1.5 sm:flex-nowrap sm:px-3">
                   <button
@@ -107,17 +126,21 @@ export function TransfersScreen() {
                       {POSITION_NAMES[p.positions.primary]}, {getAgeOnDate(p.dateOfBirth, career.currentDate)}. {club?.name ?? "No club"}
                     </span>
                   </button>
-                  <span className="w-20 shrink-0 text-right text-sm">
+                  <span className="w-24 shrink-0 text-right text-sm">
                     <span className="block font-semibold tabular-nums">{p.clubId === null ? "Free" : formatMoney(p.marketValueEur)}</span>
-                    {report && (
+                    {report ? (
                       <span className="block text-xs tabular-nums text-[var(--muted)]">
-                        Ability {report.estimatedOvrMin}–{report.estimatedOvrMax}
+                        OVR {report.estimatedOvrMin}–{report.estimatedOvrMax}
                       </span>
-                    )}
+                    ) : career.transfers.fogOfWar ? (
+                      <span className="block text-xs text-[var(--muted)]">Unscouted</span>
+                    ) : null}
                   </span>
                   <span className="ml-14 flex gap-2 pb-1.5 sm:ml-0 sm:w-44 sm:justify-end sm:pb-0">
                     {!report && <Button onClick={() => scoutPlayerAction(p.id)}>Scout</Button>}
-                    <Button onClick={() => setBidTarget(p)}>{p.clubId === null ? "Sign" : "Offer"}</Button>
+                    <Button onClick={() => setBidTarget(p)}>
+                      {openThread ? "Resume" : p.clubId === null ? "Sign" : "Offer"}
+                    </Button>
                   </span>
                 </li>
               );
@@ -140,6 +163,94 @@ export function TransfersScreen() {
 
       {view === "market" && (
         <>
+          <Panel className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold">Scouting Hub</h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Dispatch scouts to uncover hidden gems, expiring contracts, or bargains.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold">
+                <input
+                  type="checkbox"
+                  checked={Boolean(career.transfers.fogOfWar)}
+                  onChange={(e) => toggleFogOfWarAction(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--foreground)]"
+                />
+                Fog-of-War Scouting
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Scout focus"
+                value={scoutFocus}
+                onChange={(e) => setScoutFocus(e.target.value as ScoutFocus)}
+                className={`${field} border border-[var(--border)]`}
+              >
+                <option value="wonderkids">Wonderkids (U22)</option>
+                <option value="first_team">First-Team Ready</option>
+                <option value="bargains">Value Bargains</option>
+                <option value="expiring">Expiring Contracts</option>
+              </select>
+              <select
+                aria-label="Scout position"
+                value={scoutPos}
+                onChange={(e) => setScoutPos(e.target.value as PosFilter)}
+                className={`${field} border border-[var(--border)]`}
+              >
+                <option value="ALL">Any position</option>
+                <option value="GK">GK</option>
+                <option value="DEF">DEF</option>
+                <option value="MID">MID</option>
+                <option value="FWD">FWD</option>
+              </select>
+              <Button
+                kind="primary"
+                onClick={() =>
+                  startScoutAssignmentAction({
+                    focus: scoutFocus,
+                    positionGroup: scoutPos === "ALL" ? undefined : scoutPos,
+                  })
+                }
+              >
+                Dispatch Scout
+              </Button>
+            </div>
+            {scoutAssignments.length > 0 && (
+              <div className="space-y-2 border-t border-[var(--border)] pt-2">
+                {scoutAssignments.slice(-3).reverse().map((asgn) => (
+                  <div key={asgn.id} className="text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold capitalize">
+                        {asgn.focus.replace("_", " ")} {asgn.positionGroup ? `(${asgn.positionGroup})` : ""}
+                      </span>
+                      <span className="text-[var(--muted)]">
+                        {asgn.status === "completed"
+                          ? `Completed · ${asgn.foundPlayerIds.length} found`
+                          : `Returns ${formatDate(asgn.completesDate)}`}
+                      </span>
+                    </div>
+                    {asgn.foundPlayerIds.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {asgn.foundPlayerIds.map((pid) => (
+                          <button
+                            key={pid}
+                            type="button"
+                            onClick={() => setSelectedPlayerId(pid)}
+                            className="rounded bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium underline underline-offset-2"
+                          >
+                            {nameOf(pid)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+
           <div>
             <div className="flex flex-wrap gap-2">
               <input
@@ -217,6 +328,81 @@ export function TransfersScreen() {
 
       {view === "offers" && (
         <>
+          {activeNegotiations.length > 0 && (
+            <Panel className="overflow-hidden">
+              <SectionBar title="Active negotiations" />
+              <ul className="divide-y divide-[var(--border)]">
+                {activeNegotiations.map((thread) => {
+                  const target = playersById.get(thread.playerId);
+                  return (
+                    <li key={thread.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                      <div className="min-w-0 flex-1 basis-56">
+                        <p className="text-sm font-bold">
+                          {nameOf(thread.playerId)}{" "}
+                          <span className="text-xs font-normal text-[var(--muted)]">
+                            · {thread.stage === "club_talks" ? "Club talks" : "Personal terms"} · Patience {thread.patience}%
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--muted)]">
+                          {thread.messages[thread.messages.length - 1]}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button onClick={() => walkAwayNegotiationAction(thread.id)}>Walk away</Button>
+                        {target && (
+                          <Button kind="primary" onClick={() => setBidTarget(target)}>
+                            Open room
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          )}
+
+          {preContracts.length > 0 && (
+            <Panel className="overflow-hidden">
+              <SectionBar title="Bosman pre-contracts agreed" />
+              <ul className="divide-y divide-[var(--border)]">
+                {preContracts.map((pc) => (
+                  <li key={pc.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5">
+                    <span>
+                      <strong>{nameOf(pc.playerId)}</strong> · {formatMoney(pc.agreedWageEur)}/wk ({pc.years}yr)
+                    </span>
+                    <span className="text-xs text-[var(--muted)]">Arrives {pc.effectiveSeason}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
+          {incomingLoans.length > 0 && (
+            <Panel className="overflow-hidden">
+              <SectionBar title="Active loans in your squad" />
+              <ul className="divide-y divide-[var(--border)]">
+                {incomingLoans.map((loan) => (
+                  <li key={loan.playerId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5">
+                    <span>
+                      <strong>{nameOf(loan.playerId)}</strong>{" "}
+                      <span className="text-xs text-[var(--muted)]">
+                        from {clubsById.get(loan.parentClubId)?.name ?? "parent club"}
+                        {loan.optionToBuyEur ? ` · Buy option ${formatMoney(loan.optionToBuyEur)}` : ""}
+                        {loan.obligationToBuy ? " (Obligation)" : ""}
+                      </span>
+                    </span>
+                    {loan.optionToBuyEur && !loan.obligationToBuy && (
+                      <Button kind="primary" onClick={() => exerciseLoanOptionAction(loan.playerId)}>
+                        Trigger Buy Option
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
           <Panel className="overflow-hidden">
             <SectionBar title="For your players" />
             {incoming.length === 0 ? (

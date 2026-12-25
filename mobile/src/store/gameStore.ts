@@ -15,6 +15,7 @@ import {
   commitLiveMatchResult,
   createNewCareer,
   createSaveEnvelope,
+  exerciseLoanOption,
   exportSaveToJson,
   fireStaff,
   getPlayerAvailability,
@@ -27,25 +28,37 @@ import {
   playerName,
   promoteYouthProspect,
   releasePlayer,
+  removeMentoringPair,
   renewPlayerContract,
   resolveStoryChoice,
   respondToIncomingOffer,
   rolloverSeason,
   scoutPlayer,
+  setMentoringPair,
   setTrainingPlan,
   setUserTactics,
+  signBosmanPreContract,
   signSponsorDeal,
+  startScoutAssignment,
+  startTransferNegotiation,
   stepMatchMinute,
+  submitNegotiationCounter,
   submitTransferOffer,
+  toggleFogOfWar,
   toggleShortlist,
   upgradeFacility,
+  walkAwayNegotiation,
+  type DealClauses,
   type FacilityKey,
   type FormationId,
   type GameDatabase,
   type GameState,
   type Mentality,
+  type NegotiationThread,
   type PressTone,
   type SaveSlotMetadata,
+  type ScoutFocus,
+  type SquadRole,
   type StoryTarget,
   type TacticalChangePatch,
   type TeamTalkTone,
@@ -55,7 +68,7 @@ import {
   type TransferDealType,
 } from '@/engine';
 import { FIRST_SUBS, type MainTab, type SubTab, type SubTabs } from '@shared-ui/nav';
-import { loadMobileBundledDatabase } from '@/lib/bundledDatabase';
+import { getMobileClubCatalog, loadMobileBundledDatabase, type MobileClubCatalog } from '@/lib/bundledDatabase';
 import { getPref, setPref, SqliteSaveStorage } from '@/lib/sqliteStorage';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -103,10 +116,16 @@ function schedulePersistCareer(get: () => GameStore, immediate = false): void {
     const existing = saveSlots.find((s) => s.slotId === activeSlotId);
     const club = career.database.clubs.find((c) => c.id === career.userClubId);
     const saveName = existing?.saveName ?? `${club?.name ?? 'Career'} (${career.managerName})`;
-    storage
-      .save(createSaveEnvelope({ slotId: activeSlotId, saveName, state: career }))
-      .then(() => get().refreshSaveSlots())
-      .catch(() => {});
+    const envelope = createSaveEnvelope({ slotId: activeSlotId, saveName, state: career });
+    // Defer JSON.stringify + SQLite write until after the current frame paints so UI stays 60fps
+    const run = () => {
+      storage.save(envelope).catch(() => {});
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(run, 0));
+    } else {
+      setTimeout(run, 0);
+    }
   };
 
   if (pendingPersistTimer) {
@@ -117,10 +136,11 @@ function schedulePersistCareer(get: () => GameStore, immediate = false): void {
   if (immediate) {
     doSave();
   } else {
+    // Coalesce rapid match ticks & edits to avoid repeatedly serializing the multi-MB career blob
     pendingPersistTimer = setTimeout(() => {
       pendingPersistTimer = null;
       doSave();
-    }, 220);
+    }, 1100);
   }
 }
 
@@ -143,6 +163,8 @@ async function runCalendar(
 }
 
 export interface GameStore {
+  appReady: boolean;
+  clubCatalog: MobileClubCatalog;
   baseDatabase: GameDatabase | null;
   isLoadingDb: boolean;
   dbError: string | null;
@@ -166,7 +188,11 @@ export interface GameStore {
 
   initApp: () => Promise<void>;
   refreshSaveSlots: () => Promise<void>;
-  startNewCareer: (managerName: string, clubId: string) => Promise<void>;
+  startNewCareer: (
+    managerName: string,
+    clubId: string,
+    options?: { fogOfWar?: boolean; includeSecondTiers?: boolean },
+  ) => Promise<void>;
   saveCareer: (slotId: string, saveName: string) => Promise<void>;
   loadCareer: (slotId: string) => Promise<void>;
   deleteCareer: (slotId: string) => Promise<void>;
@@ -208,6 +234,43 @@ export interface GameStore {
     proposedYears: number;
     loanWageSharePct?: number;
   }) => { ok: boolean; message: string };
+  startNegotiationAction: (params: {
+    playerId: string;
+    type: TransferDealType;
+    feeEur: number;
+    proposedWageEur: number;
+    proposedYears: number;
+    loanWageSharePct?: number;
+    squadRole?: SquadRole;
+    clauses?: DealClauses;
+  }) => { ok: boolean; message: string; thread?: NegotiationThread };
+  counterNegotiationAction: (
+    threadId: string,
+    patch: {
+      feeEur?: number;
+      wageEur?: number;
+      years?: number;
+      loanWageSharePct?: number;
+      squadRole?: SquadRole;
+      clauses?: DealClauses;
+    },
+  ) => { ok: boolean; message: string };
+  walkAwayNegotiationAction: (threadId: string) => void;
+  signBosmanAction: (params: {
+    playerId: string;
+    proposedWageEur: number;
+    years: number;
+    squadRole?: SquadRole;
+  }) => { ok: boolean; message: string };
+  exerciseLoanOptionAction: (playerId: string) => { ok: boolean; message: string };
+  startScoutAssignmentAction: (params: {
+    leagueId?: string;
+    positionGroup?: 'GK' | 'DEF' | 'MID' | 'FWD';
+    focus: ScoutFocus;
+  }) => { ok: boolean; message: string };
+  toggleFogOfWarAction: (enabled: boolean) => void;
+  setMentoringPairAction: (mentorId: string, menteeId: string) => { ok: boolean; message: string };
+  removeMentoringPairAction: (menteeId: string) => void;
   renewContractAction: (playerId: string, proposedWageEur: number, years: number) => { ok: boolean; message: string };
   releasePlayerAction: (playerId: string) => { ok: boolean; message: string };
   respondOfferAction: (offerId: string, accept: boolean) => { ok: boolean; message: string };
@@ -236,6 +299,8 @@ export interface GameStore {
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
+  appReady: false,
+  clubCatalog: getMobileClubCatalog(),
   baseDatabase: null,
   isLoadingDb: false,
   dbError: null,
@@ -258,16 +323,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   tutorialSteps: FRESH_TUTORIAL,
 
   initApp: async () => {
-    if (get().baseDatabase || get().isLoadingDb) return;
+    if (get().appReady || get().isLoadingDb) return;
     set({ isLoadingDb: true, dbError: null });
 
     try {
-      const [savedTheme, rawTut, savedHaptics, persistedSlotId, db, slots] = await Promise.all([
+      // Fast cold-boot path: read tiny prefs & save slot index from SQLite FIRST without
+      // parsing the 3.5 MB default.json! Returning players skip default.json completely.
+      const [savedTheme, rawTut, savedHaptics, persistedSlotId, slots] = await Promise.all([
         getPref(THEME_KEY),
         getPref(TUTORIAL_KEY),
         getPref(HAPTICS_KEY),
         getPref(ACTIVE_SLOT_KEY),
-        loadMobileBundledDatabase(),
         storage.listSlots().catch(() => [] as SaveSlotMetadata[]),
       ]);
 
@@ -291,7 +357,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
 
       set({
-        baseDatabase: db,
+        appReady: true,
         saveSlots: slots,
         isLoadingDb: false,
         themePreference:
@@ -326,15 +392,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  startNewCareer: async (managerName, clubId) => {
-    const db = get().baseDatabase;
-    if (!db) return;
+  startNewCareer: async (managerName, clubId, options) => {
+    let db = get().baseDatabase;
+    if (!db) {
+      db = await loadMobileBundledDatabase();
+      set({ baseDatabase: db });
+    }
 
     const career = createNewCareer({
       database: db,
       managerName,
       userClubId: clubId,
       seed: `${managerName}-${clubId}-${Date.now()}`,
+      fogOfWar: options?.fogOfWar,
+      includeSecondTiers: options?.includeSecondTiers,
     });
 
     const slotId = `career_${Date.now()}`;
@@ -735,6 +806,84 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
     schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
+  },
+
+  startNegotiationAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: 'No active career.' };
+    const res = startTransferNegotiation(career, params);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message, thread: res.thread };
+  },
+
+  counterNegotiationAction: (threadId, patch) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: 'No active career.' };
+    const res = submitNegotiationCounter(career, threadId, patch);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message };
+  },
+
+  walkAwayNegotiationAction: (threadId) => {
+    const career = get().career;
+    if (!career) return;
+    set({ career: walkAwayNegotiation(career, threadId), toast: 'Walked away from talks.' });
+    schedulePersistCareer(get);
+  },
+
+  signBosmanAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: 'No active career.' };
+    const res = signBosmanPreContract(career, params);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message };
+  },
+
+  exerciseLoanOptionAction: (playerId) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: 'No active career.' };
+    const res = exerciseLoanOption(career, playerId);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message };
+  },
+
+  startScoutAssignmentAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: 'No active career.' };
+    const res = startScoutAssignment(career, params);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
+    return { ok: res.ok, message: res.message };
+  },
+
+  toggleFogOfWarAction: (enabled) => {
+    const career = get().career;
+    if (!career) return;
+    set({
+      career: toggleFogOfWar(career, enabled),
+      toast: enabled ? 'Fog-of-War scouting enabled.' : 'All player attributes visible.',
+    });
+    schedulePersistCareer(get);
+  },
+
+  setMentoringPairAction: (mentorId, menteeId) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: 'No active career.' };
+    const res = setMentoringPair(career, mentorId, menteeId);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
+    return { ok: res.ok, message: res.message };
+  },
+
+  removeMentoringPairAction: (menteeId) => {
+    const career = get().career;
+    if (!career) return;
+    set({ career: removeMentoringPair(career, menteeId), toast: 'Mentoring pair ended.' });
+    schedulePersistCareer(get);
   },
 
   renewContractAction: (playerId, proposedWageEur, years) => {

@@ -2,13 +2,16 @@
 
 import { useMemo, useState } from "react";
 import {
+  CORNER_ROUTINES,
   FORMATION_IDS,
   FORMATIONS,
   calculatePlayerOverall,
+  getFormationFamiliarity,
   getPlayerAvailability,
   getPositionFit,
   normalizeTactics,
   playerName,
+  type CornerRoutine,
   type FormationId,
   type Player,
 } from "@/engine";
@@ -16,10 +19,17 @@ import { useGameStore } from "@/store/gameStore";
 import { inkOn } from "@/ui/color";
 import { POSITION_NAMES, readFitness } from "@/ui/readings";
 import { PlayerJob, TeamStyle } from "./TeamStyle";
-import { More, Panel, SegmentedTabs } from "./ui/BroadcastPrimitives";
+import { HairlineMeter, More, Panel, SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { Button } from "./ui/Buttons";
 
 type Side = "bench" | "style" | "jobs";
+
+const CORNER_LABELS: Record<CornerRoutine, string> = {
+  mixed: "Mixed delivery",
+  near_post: "Near-post flick",
+  far_post: "Far-post overload",
+  short: "Short routine",
+};
 
 export function TacticsScreen() {
   const career = useGameStore((s) => s.career);
@@ -45,6 +55,7 @@ export function TacticsScreen() {
   if (!rawTactics) return null;
 
   const tactics = normalizeTactics(rawTactics);
+  const familiarity = getFormationFamiliarity(tactics);
   const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
   const clubPrimary = userClub?.colors.primary ?? "#17201b";
 
@@ -134,10 +145,16 @@ export function TacticsScreen() {
     );
   };
 
+  const starterOpts = tactics.lineup.map((id, i) => ({
+    id,
+    label: `${playerName(playersById.get(id))} (${slots[i]})`,
+  }));
+  const fieldCls = "mt-1 min-h-[42px] w-full bg-[var(--surface-2)] px-3 text-sm text-[var(--foreground)]";
+
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="min-w-0">
-        <div className="mb-3 flex gap-2">
+        <div className="mb-2 flex gap-2">
           <select
             aria-label="Formation"
             value={tactics.formation}
@@ -160,6 +177,15 @@ export function TacticsScreen() {
             Pick for me
           </Button>
         </div>
+
+        <div className="mb-3 flex items-center gap-3 rounded-lg bg-[var(--surface)] px-3 py-2 text-xs">
+          <span className="shrink-0 font-semibold text-[var(--muted)]">Tactical Familiarity</span>
+          <div className="flex-1">
+            <HairlineMeter value={familiarity} tone="auto" />
+          </div>
+          <span className="shrink-0 font-bold tabular-nums">{familiarity}%</span>
+        </div>
+
         <div
               className="relative aspect-[4/5] w-full touch-manipulation overflow-hidden rounded-xl bg-[#2c6b45]"
               aria-label="Your team on the pitch"
@@ -194,6 +220,7 @@ export function TacticsScreen() {
                 const trouble = !out.available ? out.short : fitness < 80 ? "Tired" : fit < 0.84 ? `Not a ${slotPos}` : null;
                 const isSelected = pid === swapSourceId;
                 const isDragOver = pid === dragOverId;
+                const isCaptain = pid === tactics.captainId;
 
                 return (
                   <button
@@ -225,10 +252,15 @@ export function TacticsScreen() {
                     className={`absolute flex w-[23%] min-w-[44px] flex-col items-center focus-visible:!outline-white ${isSelected || isDragOver ? "z-20" : "z-10"}`}
                   >
                     <span
-                      className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold tabular-nums shadow-md sm:h-11 sm:w-11 ${isSelected || isDragOver ? "ring-[3px] ring-white" : ""}`}
+                      className={`relative flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold tabular-nums shadow-md sm:h-11 sm:w-11 ${isSelected || isDragOver ? "ring-[3px] ring-white" : ""}`}
                       style={{ backgroundColor: idx === 0 ? "#f0c419" : clubPrimary, color: inkOn(idx === 0 ? "#f0c419" : clubPrimary) }}
                     >
                       {roleOvr}
+                      {isCaptain && (
+                        <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[9px] font-black text-black">
+                          C
+                        </span>
+                      )}
                     </span>
                     <span className="mt-1 max-w-full truncate text-xs font-semibold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]">
                       {player ? player.lastName : slotPos}
@@ -273,7 +305,7 @@ export function TacticsScreen() {
           items={[
             { id: "bench", label: "Bench" },
             { id: "style", label: "Style of play" },
-            { id: "jobs", label: "Player jobs" },
+            { id: "jobs", label: "Roles & Set Pieces" },
           ]}
         />
         <div className="pt-4">
@@ -292,13 +324,84 @@ export function TacticsScreen() {
           )}
           {side === "style" && <TeamStyle tactics={tactics} onPatch={updateClubTacticsPatch} />}
           {side === "jobs" && (
-            <PlayerJob
-              players={tactics.lineup.map((id, i) => ({ id, label: `${playerName(playersById.get(id))}, ${POSITION_NAMES[slots[i]].toLowerCase()}` }))}
-              playerId={activeRolePlayerId}
-              onPick={setRoleTargetId}
-              tactics={tactics}
-              onPatch={updateClubTacticsPatch}
-            />
+            <div className="space-y-5">
+              <PlayerJob
+                players={tactics.lineup.map((id, i) => ({
+                  id,
+                  slot: slots[i],
+                  label: `${playerName(playersById.get(id))}, ${POSITION_NAMES[slots[i]].toLowerCase()}`,
+                }))}
+                playerId={activeRolePlayerId}
+                onPick={setRoleTargetId}
+                tactics={tactics}
+                onPatch={updateClubTacticsPatch}
+              />
+
+              <More label="Captain & Set Pieces" note={CORNER_LABELS[tactics.cornerRoutine ?? "mixed"]} className="border-t border-[var(--border)] pt-2">
+                <div className="space-y-3 pt-2">
+                  <label className="block text-xs font-semibold">
+                    Club Captain
+                    <select
+                      value={tactics.captainId ?? ""}
+                      onChange={(e) => updateClubTacticsPatch({ captainId: e.target.value })}
+                      className={fieldCls}
+                    >
+                      {starterOpts.map((o) => (
+                        <option key={o.id} value={o.id}>{o.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Penalty Taker
+                    <select
+                      value={tactics.setPieceTakers?.penalty ?? ""}
+                      onChange={(e) => updateClubTacticsPatch({ setPieceTakers: { penalty: e.target.value } })}
+                      className={fieldCls}
+                    >
+                      {starterOpts.map((o) => (
+                        <option key={o.id} value={o.id}>{o.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Free Kick Taker
+                    <select
+                      value={tactics.setPieceTakers?.freeKick ?? ""}
+                      onChange={(e) => updateClubTacticsPatch({ setPieceTakers: { freeKick: e.target.value } })}
+                      className={fieldCls}
+                    >
+                      {starterOpts.map((o) => (
+                        <option key={o.id} value={o.id}>{o.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Corner Taker
+                    <select
+                      value={tactics.setPieceTakers?.corners ?? ""}
+                      onChange={(e) => updateClubTacticsPatch({ setPieceTakers: { corners: e.target.value } })}
+                      className={fieldCls}
+                    >
+                      {starterOpts.map((o) => (
+                        <option key={o.id} value={o.id}>{o.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Corner Routine
+                    <select
+                      value={tactics.cornerRoutine ?? "mixed"}
+                      onChange={(e) => updateClubTacticsPatch({ cornerRoutine: e.target.value as CornerRoutine })}
+                      className={fieldCls}
+                    >
+                      {CORNER_ROUTINES.map((r) => (
+                        <option key={r} value={r}>{CORNER_LABELS[r]}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </More>
+            </div>
           )}
         </div>
       </Panel>

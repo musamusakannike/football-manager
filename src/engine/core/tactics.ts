@@ -214,6 +214,209 @@ export const FORMATIONS: Record<FormationId, FormationDefinition> = {
 
 export const FORMATION_IDS = Object.keys(FORMATIONS) as FormationId[];
 
+export type PlayerRole =
+  | "default"
+  | "sweeper_keeper"
+  | "shot_stopper"
+  | "ball_playing_cb"
+  | "stopper"
+  | "wing_back"
+  | "inverted_fb"
+  | "anchor"
+  | "box_to_box"
+  | "deep_playmaker"
+  | "advanced_playmaker"
+  | "inverted_winger"
+  | "winger"
+  | "poacher"
+  | "target_man"
+  | "false_nine";
+
+export interface PlayerRoleDefinition {
+  id: PlayerRole;
+  label: string;
+  short: string;
+  groups: readonly ("GK" | "DEF" | "MID" | "FWD")[];
+  description: string;
+  /** Subtle pitch shift (x: forward/back, y: wider/narrower toward center) */
+  dx: number;
+  inward: number;
+}
+
+export const PLAYER_ROLES: Record<PlayerRole, PlayerRoleDefinition> = {
+  default: {
+    id: "default",
+    label: "Standard Role",
+    short: "Standard",
+    groups: ["GK", "DEF", "MID", "FWD"],
+    description: "Plays the natural duties of the position.",
+    dx: 0,
+    inward: 0,
+  },
+  sweeper_keeper: {
+    id: "sweeper_keeper",
+    label: "Sweeper Keeper",
+    short: "Sweeper GK",
+    groups: ["GK"],
+    description: "Starts build-up passes and sweeps balls behind a high line.",
+    dx: 4,
+    inward: 0,
+  },
+  shot_stopper: {
+    id: "shot_stopper",
+    label: "Shot Stopper",
+    short: "Stopper GK",
+    groups: ["GK"],
+    description: "Stays close to the line for maximum reflex save security.",
+    dx: -1,
+    inward: 0,
+  },
+  ball_playing_cb: {
+    id: "ball_playing_cb",
+    label: "Ball-Playing CB",
+    short: "BPD",
+    groups: ["DEF"],
+    description: "Steps into midfield to thread line-breaking passes from deep.",
+    dx: 4,
+    inward: 0,
+  },
+  stopper: {
+    id: "stopper",
+    label: "Stopper",
+    short: "Stopper",
+    groups: ["DEF"],
+    description: "Aggressive duel winner who attacks crosses and presses strikers.",
+    dx: 2,
+    inward: 2,
+  },
+  wing_back: {
+    id: "wing_back",
+    label: "Attacking Wing-Back",
+    short: "Wing-Back",
+    groups: ["DEF"],
+    description: "Overlaps high on the touchline to deliver crosses.",
+    dx: 8,
+    inward: -3,
+  },
+  inverted_fb: {
+    id: "inverted_fb",
+    label: "Inverted Full-Back",
+    short: "Inv. FB",
+    groups: ["DEF"],
+    description: "Tucks into central midfield during build-up to control possession.",
+    dx: 4,
+    inward: 10,
+  },
+  anchor: {
+    id: "anchor",
+    label: "Holding Anchor",
+    short: "Anchor",
+    groups: ["MID"],
+    description: "Screens the back four, breaks up counters, and recycles safely.",
+    dx: -6,
+    inward: 4,
+  },
+  box_to_box: {
+    id: "box_to_box",
+    label: "Box-to-Box",
+    short: "B2B",
+    groups: ["MID"],
+    description: "Covers both penalty boxes with tireless late runs and tackles.",
+    dx: 4,
+    inward: 0,
+  },
+  deep_playmaker: {
+    id: "deep_playmaker",
+    label: "Deep-Lying Playmaker",
+    short: "Regista",
+    groups: ["MID"],
+    description: "Dictates tempo from deep with vision and long switches.",
+    dx: -3,
+    inward: 2,
+  },
+  advanced_playmaker: {
+    id: "advanced_playmaker",
+    label: "Advanced Playmaker",
+    short: "No. 10",
+    groups: ["MID", "FWD"],
+    description: "Finds pockets between the lines to thread killer through-balls.",
+    dx: 6,
+    inward: 4,
+  },
+  winger: {
+    id: "winger",
+    label: "Touchline Winger",
+    short: "Winger",
+    groups: ["MID", "FWD"],
+    description: "Hugs the touchline, beats fullbacks 1v1, and whips in crosses.",
+    dx: 4,
+    inward: -4,
+  },
+  inverted_winger: {
+    id: "inverted_winger",
+    label: "Inverted Winger",
+    short: "Inv. Wing",
+    groups: ["MID", "FWD"],
+    description: "Cuts inside onto the stronger foot to shoot and combine centrally.",
+    dx: 4,
+    inward: 10,
+  },
+  poacher: {
+    id: "poacher",
+    label: "Box Poacher",
+    short: "Poacher",
+    groups: ["FWD"],
+    description: "Plays on the last defender's shoulder for lethal first-time finishes.",
+    dx: 5,
+    inward: 3,
+  },
+  target_man: {
+    id: "target_man",
+    label: "Target Forward",
+    short: "Target",
+    groups: ["FWD"],
+    description: "Holds up direct balls and attacks crosses with aerial dominance.",
+    dx: 2,
+    inward: 2,
+  },
+  false_nine: {
+    id: "false_nine",
+    label: "False Nine",
+    short: "False 9",
+    groups: ["FWD"],
+    description: "Drops into midfield to link play and drag centre-backs out of position.",
+    dx: -7,
+    inward: 2,
+  },
+};
+
+export const PLAYER_ROLE_IDS = Object.keys(PLAYER_ROLES) as PlayerRole[];
+
+export function getRolesForPosition(pos: Position): PlayerRoleDefinition[] {
+  const group = getPositionGroup(pos);
+  return PLAYER_ROLE_IDS.map((id) => PLAYER_ROLES[id]).filter((r) => r.groups.includes(group));
+}
+
+export type CornerRoutine = "mixed" | "near_post" | "far_post" | "short";
+export const CORNER_ROUTINES: readonly CornerRoutine[] = [
+  "mixed",
+  "near_post",
+  "far_post",
+  "short",
+] as const;
+
+export interface SetPieceTakers {
+  penalty?: string;
+  freeKick?: string;
+  corners?: string;
+}
+
+export interface OppositionInstructions {
+  markPlayerId?: string;
+  pressPlayerId?: string;
+  tackleIntensity?: "normal" | "hard" | "cautious";
+}
+
 export interface ClubTactics {
   formation: FormationId;
   mentality: Mentality;
@@ -221,13 +424,21 @@ export interface ClubTactics {
   lineup: string[];
   /** Up to 7 substitute player IDs */
   bench: string[];
-  /** Optional extended tactical instructions (backwards-compatible with v1 saves) */
+  /** Optional extended tactical instructions (backwards-compatible with v1-v3 saves) */
   pressing?: PressingIntensity;
   tempo?: Tempo;
   width?: TacticalWidth;
   defensiveLine?: DefensiveLine;
   passingStyle?: PassingStyle;
   playerInstructions?: Record<string, PlayerInstruction>;
+  /** v4 tactical depth (all optional for full backwards compatibility) */
+  playerRoles?: Record<string, PlayerRole>;
+  captainId?: string;
+  setPieceTakers?: SetPieceTakers;
+  cornerRoutine?: CornerRoutine;
+  /** 0..100 familiarity learned per formation through training & matches */
+  familiarityByFormation?: Partial<Record<FormationId, number>>;
+  oppositionInstructions?: OppositionInstructions;
 }
 
 export interface NormalizedClubTactics {
@@ -241,11 +452,22 @@ export interface NormalizedClubTactics {
   defensiveLine: DefensiveLine;
   passingStyle: PassingStyle;
   playerInstructions: Record<string, PlayerInstruction>;
+  playerRoles: Record<string, PlayerRole>;
+  captainId?: string;
+  setPieceTakers: SetPieceTakers;
+  cornerRoutine: CornerRoutine;
+  familiarityByFormation: Partial<Record<FormationId, number>>;
+  oppositionInstructions: OppositionInstructions;
 }
 
 export function normalizeTactics(tactics: ClubTactics): NormalizedClubTactics {
+  const formation = FORMATIONS[tactics.formation] ? tactics.formation : "4-3-3";
+  const fam: Partial<Record<FormationId, number>> = { ...(tactics.familiarityByFormation ?? {}) };
+  if (fam[formation] === undefined) {
+    fam[formation] = 72;
+  }
   return {
-    formation: FORMATIONS[tactics.formation] ? tactics.formation : "4-3-3",
+    formation,
     mentality: MENTALITIES.includes(tactics.mentality) ? tactics.mentality : "balanced",
     lineup: [...tactics.lineup],
     bench: [...tactics.bench],
@@ -261,6 +483,66 @@ export function normalizeTactics(tactics: ClubTactics): NormalizedClubTactics {
         ? tactics.passingStyle
         : "mixed",
     playerInstructions: tactics.playerInstructions ? { ...tactics.playerInstructions } : {},
+    playerRoles: tactics.playerRoles ? { ...tactics.playerRoles } : {},
+    captainId: tactics.captainId,
+    setPieceTakers: tactics.setPieceTakers ? { ...tactics.setPieceTakers } : {},
+    cornerRoutine:
+      tactics.cornerRoutine && CORNER_ROUTINES.includes(tactics.cornerRoutine)
+        ? tactics.cornerRoutine
+        : "mixed",
+    familiarityByFormation: fam,
+    oppositionInstructions: tactics.oppositionInstructions ? { ...tactics.oppositionInstructions } : {},
+  };
+}
+
+export function getFormationFamiliarity(tactics: ClubTactics | NormalizedClubTactics): number {
+  const f = tactics.familiarityByFormation?.[tactics.formation];
+  return typeof f === "number" ? Math.max(25, Math.min(100, Math.round(f))) : 72;
+}
+
+export function autoPickCaptainAndSetPieces(
+  squad: readonly Player[],
+  lineup: readonly string[],
+): { captainId?: string; setPieceTakers: SetPieceTakers } {
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  const starters = lineup.map((id) => byId.get(id)).filter((p): p is Player => Boolean(p));
+  const pool = starters.length > 0 ? starters : [...squad];
+  if (pool.length === 0) return { setPieceTakers: {} };
+
+  const outfield = pool.filter((p) => p.positions.primary !== "GK");
+  const takersPool = outfield.length > 0 ? outfield : pool;
+
+  const captain = [...pool].sort((a, b) => {
+    const as = (a.attributes?.composure ?? 60) * 1.1 + (a.attributes?.decisions ?? 60) + Math.max(0, 2002 - Number(a.dateOfBirth.slice(0, 4))) * 1.8;
+    const bs = (b.attributes?.composure ?? 60) * 1.1 + (b.attributes?.decisions ?? 60) + Math.max(0, 2002 - Number(b.dateOfBirth.slice(0, 4))) * 1.8;
+    return bs - as;
+  })[0];
+
+  const penalty = [...takersPool].sort((a, b) => {
+    const as = (a.attributes?.finishing ?? 55) * 1.2 + (a.attributes?.composure ?? 55) * 1.1 + (a.attributes?.shooting ?? 55) * 0.7;
+    const bs = (b.attributes?.finishing ?? 55) * 1.2 + (b.attributes?.composure ?? 55) * 1.1 + (b.attributes?.shooting ?? 55) * 0.7;
+    return bs - as;
+  })[0];
+
+  const freeKick = [...takersPool].sort((a, b) => {
+    const as = (a.attributes?.shooting ?? 55) * 1.2 + (a.attributes?.passing ?? 55) * 0.9 + (a.attributes?.vision ?? 55) * 0.7;
+    const bs = (b.attributes?.shooting ?? 55) * 1.2 + (b.attributes?.passing ?? 55) * 0.9 + (b.attributes?.vision ?? 55) * 0.7;
+    return bs - as;
+  })[0];
+
+  const corners = [...takersPool].sort((a, b) => {
+    const as = (a.attributes?.passing ?? 55) * 1.2 + (a.attributes?.vision ?? 55) * 1.0 - (a.attributes?.heading ?? 55) * 0.25;
+    const bs = (b.attributes?.passing ?? 55) * 1.2 + (b.attributes?.vision ?? 55) * 1.0 - (b.attributes?.heading ?? 55) * 0.25;
+    return bs - as;
+  })[0];
+
+  return {
+    captainId: captain?.id,
+    setPieceTakers: {
+      penalty: penalty?.id,
+      freeKick: freeKick?.id,
+      corners: corners?.id,
+    },
   };
 }
 
@@ -515,18 +797,26 @@ export function computeEffectiveTacticalProfile(
   const dl = lineMap[t.defensiveLine];
   const pa = passMap[t.passingStyle];
 
+  // Familiarity centered at 72% (= 1.00x) so migrated/default squads keep exact tuned balance,
+  // while drilling a system up to 100% rewards up to +3.5% pass safety/cohesion and switching cold costs -3%.
+  const fam = getFormationFamiliarity(t);
+  const famFactor = 1 + (fam - 72) * 0.0012;
+  const oppTackling = t.oppositionInstructions?.tackleIntensity ?? "normal";
+  const oppFoulMod = oppTackling === "hard" ? 1.15 : oppTackling === "cautious" ? 0.86 : 1.0;
+  const oppDefMod = oppTackling === "hard" ? 1.03 : oppTackling === "cautious" ? 0.98 : 1.0;
+
   return {
-    attackMod: m.atk * pa.atk,
-    defenseMod: m.def * pr.def * w.def * dl.def,
-    possessionMod: m.poss * pa.poss,
+    attackMod: m.atk * pa.atk * (0.5 + famFactor * 0.5),
+    defenseMod: m.def * pr.def * w.def * dl.def * oppDefMod * (0.5 + famFactor * 0.5),
+    possessionMod: m.poss * pa.poss * famFactor,
     pressHeight: pr.press * dl.press,
     spaceBehind: m.space * pr.space * dl.space,
     transitionSpeed: te.trans * pa.trans,
-    passSafety: te.safety * pa.safety,
+    passSafety: te.safety * pa.safety * famFactor,
     widthFactor: w.width,
     crossingRate: w.cross,
     fatigueRate: m.fat * pr.fat * te.fat,
-    foulRisk: pr.foul,
+    foulRisk: pr.foul * oppFoulMod,
     offsideTrap: dl.trap,
     tempoChains: m.chains * te.chains,
   };
@@ -657,6 +947,12 @@ export function pickBestXI(
     defensiveLine?: DefensiveLine;
     passingStyle?: PassingStyle;
     playerInstructions?: Record<string, PlayerInstruction>;
+    playerRoles?: Record<string, PlayerRole>;
+    captainId?: string;
+    setPieceTakers?: SetPieceTakers;
+    cornerRoutine?: CornerRoutine;
+    familiarityByFormation?: Partial<Record<FormationId, number>>;
+    oppositionInstructions?: OppositionInstructions;
   },
 ): ClubTactics {
   const slots = FORMATIONS[formation].slots;
@@ -712,6 +1008,25 @@ export function pickBestXI(
     bench.push(p.id);
   }
 
+  const auto = autoPickCaptainAndSetPieces(squad, lineup);
+  const lineupSet = new Set(lineup);
+  const captainId =
+    options?.captainId && lineupSet.has(options.captainId) ? options.captainId : auto.captainId;
+  const setPieceTakers: SetPieceTakers = {
+    penalty:
+      options?.setPieceTakers?.penalty && lineupSet.has(options.setPieceTakers.penalty)
+        ? options.setPieceTakers.penalty
+        : auto.setPieceTakers.penalty,
+    freeKick:
+      options?.setPieceTakers?.freeKick && lineupSet.has(options.setPieceTakers.freeKick)
+        ? options.setPieceTakers.freeKick
+        : auto.setPieceTakers.freeKick,
+    corners:
+      options?.setPieceTakers?.corners && lineupSet.has(options.setPieceTakers.corners)
+        ? options.setPieceTakers.corners
+        : auto.setPieceTakers.corners,
+  };
+
   return {
     formation,
     mentality: options?.mentality ?? "balanced",
@@ -723,5 +1038,15 @@ export function pickBestXI(
     defensiveLine: options?.defensiveLine ?? "standard",
     passingStyle: options?.passingStyle ?? "mixed",
     playerInstructions: options?.playerInstructions ? { ...options.playerInstructions } : {},
+    playerRoles: options?.playerRoles ? { ...options.playerRoles } : {},
+    captainId,
+    setPieceTakers,
+    cornerRoutine: options?.cornerRoutine ?? "mixed",
+    familiarityByFormation: options?.familiarityByFormation
+      ? { ...options.familiarityByFormation }
+      : { [formation]: 72 },
+    oppositionInstructions: options?.oppositionInstructions
+      ? { ...options.oppositionInstructions }
+      : {},
   };
 }

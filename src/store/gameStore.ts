@@ -23,6 +23,7 @@ import {
   commitLiveMatchResult,
   createNewCareer,
   createSaveEnvelope,
+  exerciseLoanOption,
   exportDatabase,
   exportSaveToJson,
   fireStaff,
@@ -35,26 +36,38 @@ import {
   pickBestUserXI,
   promoteYouthProspect,
   releasePlayer,
+  removeMentoringPair,
   renewPlayerContract,
   respondToIncomingOffer,
   rolloverSeason,
   scoutPlayer,
+  setMentoringPair,
   setTrainingPlan,
   setUserTactics,
+  signBosmanPreContract,
   signSponsorDeal,
+  startScoutAssignment,
+  startTransferNegotiation,
   stepMatchMinute,
+  submitNegotiationCounter,
   submitTransferOffer,
+  toggleFogOfWar,
   toggleShortlist,
   upgradeFacility,
+  walkAwayNegotiation,
   type DatabaseFile,
+  type DealClauses,
   type FacilityKey,
   type FormationId,
   type StoryTarget,
   type GameDatabase,
   type GameState,
   type Mentality,
+  type NegotiationThread,
   type PressTone,
   type SaveSlotMetadata,
+  type ScoutFocus,
+  type SquadRole,
   type TacticalChangePatch,
   type TeamTalkTone,
   type TouchlineShout,
@@ -253,7 +266,11 @@ interface GameStore {
 
   initApp: () => Promise<void>;
   refreshSaveSlots: () => Promise<void>;
-  startNewCareer: (managerName: string, clubId: string) => Promise<void>;
+  startNewCareer: (
+    managerName: string,
+    clubId: string,
+    options?: { fogOfWar?: boolean; includeSecondTiers?: boolean },
+  ) => Promise<void>;
   saveCareer: (slotId: string, saveName: string) => Promise<void>;
   loadCareer: (slotId: string) => Promise<void>;
   deleteCareer: (slotId: string) => Promise<void>;
@@ -294,6 +311,43 @@ interface GameStore {
     proposedYears: number;
     loanWageSharePct?: number;
   }) => { ok: boolean; message: string };
+  startNegotiationAction: (params: {
+    playerId: string;
+    type: TransferDealType;
+    feeEur: number;
+    proposedWageEur: number;
+    proposedYears: number;
+    loanWageSharePct?: number;
+    squadRole?: SquadRole;
+    clauses?: DealClauses;
+  }) => { ok: boolean; message: string; thread?: NegotiationThread };
+  counterNegotiationAction: (
+    threadId: string,
+    patch: {
+      feeEur?: number;
+      wageEur?: number;
+      years?: number;
+      loanWageSharePct?: number;
+      squadRole?: SquadRole;
+      clauses?: DealClauses;
+    },
+  ) => { ok: boolean; message: string };
+  walkAwayNegotiationAction: (threadId: string) => void;
+  signBosmanAction: (params: {
+    playerId: string;
+    proposedWageEur: number;
+    years: number;
+    squadRole?: SquadRole;
+  }) => { ok: boolean; message: string };
+  exerciseLoanOptionAction: (playerId: string) => { ok: boolean; message: string };
+  startScoutAssignmentAction: (params: {
+    leagueId?: string;
+    positionGroup?: "GK" | "DEF" | "MID" | "FWD";
+    focus: ScoutFocus;
+  }) => { ok: boolean; message: string };
+  toggleFogOfWarAction: (enabled: boolean) => void;
+  setMentoringPairAction: (mentorId: string, menteeId: string) => { ok: boolean; message: string };
+  removeMentoringPairAction: (menteeId: string) => void;
   renewContractAction: (playerId: string, proposedWageEur: number, years: number) => { ok: boolean; message: string };
   releasePlayerAction: (playerId: string) => { ok: boolean; message: string };
   respondOfferAction: (offerId: string, accept: boolean) => { ok: boolean; message: string };
@@ -419,7 +473,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  startNewCareer: async (managerName, clubId) => {
+  startNewCareer: async (managerName, clubId, options) => {
     const db = get().baseDatabase;
     if (!db) return;
 
@@ -428,6 +482,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       managerName,
       userClubId: clubId,
       seed: `${managerName}-${clubId}-${Date.now()}`,
+      fogOfWar: options?.fogOfWar,
+      includeSecondTiers: options?.includeSecondTiers,
     });
 
     const slotId = `career_${Date.now()}`;
@@ -818,6 +874,84 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
     schedulePersistCareer(get, true);
     return { ok: res.ok, message: res.message };
+  },
+
+  startNegotiationAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = startTransferNegotiation(career, params);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message, thread: res.thread };
+  },
+
+  counterNegotiationAction: (threadId, patch) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = submitNegotiationCounter(career, threadId, patch);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message };
+  },
+
+  walkAwayNegotiationAction: (threadId) => {
+    const career = get().career;
+    if (!career) return;
+    set({ career: walkAwayNegotiation(career, threadId), toast: "Walked away from talks." });
+    schedulePersistCareer(get);
+  },
+
+  signBosmanAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = signBosmanPreContract(career, params);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message };
+  },
+
+  exerciseLoanOptionAction: (playerId) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = exerciseLoanOption(career, playerId);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get, true);
+    return { ok: res.ok, message: res.message };
+  },
+
+  startScoutAssignmentAction: (params) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = startScoutAssignment(career, params);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
+    return { ok: res.ok, message: res.message };
+  },
+
+  toggleFogOfWarAction: (enabled) => {
+    const career = get().career;
+    if (!career) return;
+    set({
+      career: toggleFogOfWar(career, enabled),
+      toast: enabled ? "Fog-of-War scouting enabled." : "All player attributes visible.",
+    });
+    schedulePersistCareer(get);
+  },
+
+  setMentoringPairAction: (mentorId, menteeId) => {
+    const career = get().career;
+    if (!career) return { ok: false, message: "No active career." };
+    const res = setMentoringPair(career, mentorId, menteeId);
+    set({ career: res.state, toast: res.message });
+    schedulePersistCareer(get);
+    return { ok: res.ok, message: res.message };
+  },
+
+  removeMentoringPairAction: (menteeId) => {
+    const career = get().career;
+    if (!career) return;
+    set({ career: removeMentoringPair(career, menteeId), toast: "Mentoring pair ended." });
+    schedulePersistCareer(get);
   },
 
   renewContractAction: (playerId, proposedWageEur, years) => {

@@ -20,6 +20,7 @@ import {
   createInitialTransferState,
   runDailyAiTransferActivity,
 } from "../transfers/transfers";
+import { processDailyNegotiationsAndScouting } from "../transfers/negotiations";
 import {
   createInitialClubOperations,
   recordHomeMatchdayIncome,
@@ -30,6 +31,15 @@ import {
   progressCupsAfterResults,
   updateBoardAfterUserMatch,
 } from "../competitions/competitions";
+import { appendSecondTierDivisions } from "../competitions/awards";
+import { buildSimultaneousTimeline } from "../match/aroundTheGrounds";
+import {
+  applyManagerIdentityToTactics,
+  createInitialAiManagers,
+  createInitialManagerProfile,
+  runAiManagerCarousel,
+} from "../career/managers";
+import { selectDressingRoomLeaders } from "../career/traits";
 import {
   applyMatchResultToPlayerStates,
   createInitialPlayerState,
@@ -67,16 +77,13 @@ export function createNewCareer(params: {
   userClubId: string;
   seed?: string | number;
   startDate?: IsoDate;
+  fogOfWar?: boolean;
+  includeSecondTiers?: boolean;
 }): GameState {
-  const dbFile: DatabaseFile =
+  let dbFile: DatabaseFile =
     params.database.clubs instanceof Map
       ? exportDatabase(params.database as GameDatabase)
       : (params.database as DatabaseFile);
-
-  const userClub = dbFile.clubs.find((c) => c.id === params.userClubId);
-  if (!userClub) {
-    throw new Error(`Club "${params.userClubId}" not found in database.`);
-  }
 
   const startDate = params.startDate ?? "2026-08-01";
   const season = Number(startDate.slice(0, 4)) || 2026;
@@ -84,6 +91,15 @@ export function createNewCareer(params: {
     typeof params.seed === "number"
       ? params.seed >>> 0
       : hashString(String(params.seed ?? `${params.managerName}:${params.userClubId}:${startDate}`));
+
+  if (params.includeSecondTiers) {
+    dbFile = appendSecondTierDivisions(dbFile, seed, 3);
+  }
+
+  const userClub = dbFile.clubs.find((c) => c.id === params.userClubId);
+  if (!userClub) {
+    throw new Error(`Club "${params.userClubId}" not found in database.`);
+  }
 
   // Group players by club for initial Pick Best XI
   const playersByClub = new Map<string, Player[]>();
@@ -98,15 +114,23 @@ export function createNewCareer(params: {
     }
   }
 
-  // Initialize tactics for every club
+  const aiManagersByClubId = createInitialAiManagers(dbFile, season, seed);
+
+  // Initialize tactics for every club (AI clubs inherit their manager's tactical identity)
   const tacticsByClubId: Record<string, ClubTactics> = {};
   for (const club of dbFile.clubs) {
     const squad = playersByClub.get(club.id) ?? [];
-    const defaultFormation: FormationId =
-      club.id === userClub.id
-        ? "4-3-3"
-        : FORMATION_IDS[hashString(club.id) % FORMATION_IDS.length];
-    tacticsByClubId[club.id] = pickBestXI(squad, defaultFormation);
+    if (club.id === userClub.id) {
+      tacticsByClubId[club.id] = pickBestXI(squad, "4-3-3");
+    } else {
+      const mgr = aiManagersByClubId[club.id];
+      const baseFormation: FormationId =
+        mgr?.preferredFormation ?? FORMATION_IDS[hashString(club.id) % FORMATION_IDS.length];
+      tacticsByClubId[club.id] = applyManagerIdentityToTactics(
+        pickBestXI(squad, baseFormation),
+        mgr,
+      );
+    }
   }
 
   // Generate fixtures for every league
@@ -141,6 +165,8 @@ export function createNewCareer(params: {
   fixtures.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
 
   const managerName = params.managerName.trim() || "Manager";
+  const userLeagueName = dbFile.leagues.find((l) => l.id === userClub.leagueId)?.name ?? userClub.leagueId;
+  const userSquad = playersByClub.get(userClub.id) ?? [];
   const welcomeNews: NewsItem = createWelcomeStory({
     managerName,
     clubName: userClub.name,
@@ -149,6 +175,7 @@ export function createNewCareer(params: {
     expectationLabel: competitions.board.expectationLabel,
   });
 
+  const initialTransfers = createInitialTransferState(dbFile);
   return {
     seed,
     season,
@@ -162,11 +189,31 @@ export function createNewCareer(params: {
     fixtures,
     resultsByFixtureId: {},
     liveMatch: null,
-    transfers: createInitialTransferState(dbFile),
+    transfers: {
+      ...initialTransfers,
+      negotiations: [],
+      preContracts: [],
+      scoutAssignments: [],
+      fogOfWar: Boolean(params.fogOfWar),
+    },
     clubOps: createInitialClubOperations(dbFile, userClub.id, season, seed),
     competitions,
     news: [welcomeNews],
     pulse: createInitialPulse(),
+    aiManagersByClubId,
+    managerProfile: createInitialManagerProfile(userClub, userLeagueName, season),
+    dressingRoom: {
+      cohesion: 74,
+      leaderIds: selectDressingRoomLeaders(userSquad),
+      mentoringPairs: [],
+    },
+    clubRecords: {
+      longestUnbeatenRun: 0,
+      currentUnbeatenRun: 0,
+    },
+    seasonAwardsHistory: [],
+    leaguePositionHistory: [],
+    sacked: false,
     extensions: {},
   };
 }
@@ -264,6 +311,12 @@ export function pickBestUserXI(state: GameState, formation?: FormationId): GameS
     defensiveLine: current?.defensiveLine,
     passingStyle: current?.passingStyle,
     playerInstructions: current?.playerInstructions,
+    playerRoles: current?.playerRoles,
+    captainId: current?.captainId,
+    setPieceTakers: current?.setPieceTakers,
+    cornerRoutine: current?.cornerRoutine,
+    familiarityByFormation: current?.familiarityByFormation,
+    oppositionInstructions: current?.oppositionInstructions,
   });
 
   return setUserTactics(state, nextTactics);
@@ -460,6 +513,83 @@ export function advanceDay(
   let userResult: MatchResult | null = null;
   const today = new Set(todaysFixtures.map((f) => f.id));
 
+  // Helpers to identify League Phase & Two-Legged knockout fixtures
+  const leaguePhaseFixtureIds = new Set(
+    state.competitions.cups.flatMap((c) => c.leaguePhaseFixtureIds ?? []),
+  );
+  const twoLegLeg1FixtureIds = new Set(
+    state.competitions.cups.flatMap((c) =>
+      c.ties.filter((t) => Boolean(t.secondLegFixtureId)).map((t) => t.fixtureId),
+    ),
+  );
+  const twoLegLeg2ByFixtureId = new Map(
+    state.competitions.cups.flatMap((c) =>
+      c.ties
+        .filter((t) => Boolean(t.secondLegFixtureId))
+        .map((t) => [t.secondLegFixtureId!, t] as const),
+    ),
+  );
+
+  const priorSeasonGoalsByPlayerId: Record<string, number> = {};
+  const priorAppearancesByPlayerId: Record<string, number> = {};
+  for (const [pid, ps] of Object.entries(nextPlayerStates)) {
+    priorSeasonGoalsByPlayerId[pid] = ps.seasonStats.goals;
+    priorAppearancesByPlayerId[pid] = ps.seasonStats.appearances;
+  }
+
+  // First simulate all non-user fixtures so we can feed exact simultaneous timelines into aroundTheGrounds!
+  const simultaneousTimelines: NonNullable<GameState["liveMatch"]>["aroundTheGrounds"] = [];
+  const simulatedResultsToday = new Map<string, MatchResult>();
+
+  for (const fix of todaysFixtures) {
+    const isUserMatch =
+      fix.homeClubId === state.userClubId || fix.awayClubId === state.userClubId;
+    if (isUserMatch && !options?.autoSimulateUserMatch) continue;
+
+    const homeClub = clubsById.get(fix.homeClubId);
+    const awayClub = clubsById.get(fix.awayClubId);
+    const homeTactics = nextTactics[fix.homeClubId];
+    const awayTactics = nextTactics[fix.awayClubId];
+    if (!homeClub || !awayClub || !homeTactics || !awayTactics) continue;
+
+    const leg2Tie = twoLegLeg2ByFixtureId.get(fix.id);
+    const leg1Res = leg2Tie ? nextResults[leg2Tie.fixtureId] : undefined;
+    // In Leg 2, homeClubId is tie.awayClubId (who was away in Leg 1)
+    const aggregateLeg1 = leg1Res
+      ? { homeGoals: leg1Res.awayGoals, awayGoals: leg1Res.homeGoals }
+      : undefined;
+    const isKnockout =
+      fix.competitionType !== "league" &&
+      !leaguePhaseFixtureIds.has(fix.id) &&
+      !twoLegLeg1FixtureIds.has(fix.id);
+
+    const homeMgr = state.aiManagersByClubId?.[fix.homeClubId];
+    const awayMgr = state.aiManagersByClubId?.[fix.awayClubId];
+
+    const res = simulateFullMatch({
+      fixture: fix,
+      homeClub,
+      awayClub,
+      homeTactics,
+      awayTactics,
+      playersById,
+      initialFitness: fitnessMap,
+      initialMorale: moraleMap,
+      initialSharpness: sharpnessMap,
+      fragilePlayerIds: fragile,
+      homeManager: homeMgr ? { name: homeMgr.name, archetype: homeMgr.archetype } : undefined,
+      awayManager: awayMgr ? { name: awayMgr.name, archetype: awayMgr.archetype } : undefined,
+      knockout: isKnockout,
+      aggregateLeg1,
+      seed: state.seed,
+      occasion: isUserMatch ? getMatchOccasion(state, fix) : undefined,
+    });
+    simulatedResultsToday.set(fix.id, res);
+    if (!isUserMatch && fix.competitionId === state.userLeagueId) {
+      simultaneousTimelines.push(buildSimultaneousTimeline(fix, res, clubsById));
+    }
+  }
+
   const nextFixtures = state.fixtures.map((fix) => {
     if (!today.has(fix.id)) return fix;
 
@@ -471,29 +601,59 @@ export function advanceDay(
 
     const isUserMatch =
       fix.homeClubId === state.userClubId || fix.awayClubId === state.userClubId;
-    const setup = {
-      fixture: fix,
-      homeClub,
-      awayClub,
-      homeTactics,
-      awayTactics,
-      initialFitness: fitnessMap,
-      initialMorale: moraleMap,
-      initialSharpness: sharpnessMap,
-      fragilePlayerIds: fragile,
-      seed: state.seed,
-      occasion: isUserMatch ? getMatchOccasion(state, fix) : undefined,
-    };
 
     if (isUserMatch && !options?.autoSimulateUserMatch) {
+      const leg2Tie = twoLegLeg2ByFixtureId.get(fix.id);
+      const leg1Res = leg2Tie ? nextResults[leg2Tie.fixtureId] : undefined;
+      const aggregateLeg1 = leg1Res
+        ? { homeGoals: leg1Res.awayGoals, awayGoals: leg1Res.homeGoals }
+        : undefined;
+      const isKnockout =
+        fix.competitionType !== "league" &&
+        !leaguePhaseFixtureIds.has(fix.id) &&
+        !twoLegLeg1FixtureIds.has(fix.id);
+      const homeMgr =
+        fix.homeClubId === state.userClubId
+          ? { name: state.managerName }
+          : state.aiManagersByClubId?.[fix.homeClubId];
+      const awayMgr =
+        fix.awayClubId === state.userClubId
+          ? { name: state.managerName }
+          : state.aiManagersByClubId?.[fix.awayClubId];
+
       liveMatch = createLiveMatch({
-        ...setup,
+        fixture: fix,
+        homeClub,
+        awayClub,
+        homeTactics,
+        awayTactics,
+        initialFitness: fitnessMap,
+        initialMorale: moraleMap,
+        initialSharpness: sharpnessMap,
+        fragilePlayerIds: fragile,
+        homeManager: homeMgr
+          ? { name: homeMgr.name, archetype: "archetype" in homeMgr ? homeMgr.archetype : undefined }
+          : undefined,
+        awayManager: awayMgr
+          ? { name: awayMgr.name, archetype: "archetype" in awayMgr ? awayMgr.archetype : undefined }
+          : undefined,
+        priorSeasonGoalsByPlayerId,
+        priorAppearancesByPlayerId,
+        aroundTheGrounds:
+          fix.competitionId === state.userLeagueId && simultaneousTimelines.length > 0
+            ? simultaneousTimelines
+            : undefined,
+        knockout: isKnockout,
+        aggregateLeg1,
+        seed: state.seed,
+        occasion: getMatchOccasion(state, fix),
         userSide: fix.homeClubId === state.userClubId ? "home" : "away",
       });
       return { ...fix, status: "live" as const };
     }
 
-    const result = simulateFullMatch({ ...setup, playersById });
+    const result = simulatedResultsToday.get(fix.id);
+    if (!result) return fix;
     nextResults[fix.id] = compactMatchResultForArchive(result, isUserMatch);
     if (isUserMatch) {
       userResult = result;
@@ -548,8 +708,9 @@ export function advanceDay(
   next = progressCupsAfterResults(next);
   if (unplayedToday) return next;
 
-  const beforeOps = runDailyAiTransferActivity(next);
-  return runDailyCareerEvents(runDailyClubOperations(beforeOps), beforeOps);
+  const afterTransfers = processDailyNegotiationsAndScouting(runDailyAiTransferActivity(next));
+  const afterCarousel = runAiManagerCarousel(afterTransfers);
+  return runDailyCareerEvents(runDailyClubOperations(afterCarousel), afterCarousel);
 }
 
 const MAX_CONTINUE_DAYS = 14;

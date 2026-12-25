@@ -10,7 +10,10 @@ import { createInitialTransferState } from "../transfers/transfers";
 import type { GameState, NewsItem, PlayerCareerState } from "../game/types";
 import { createInitialPlayerState, getResultWinnerSide, getUnavailablePlayerIds } from "../career/availability";
 import { createInitialPulse, type Celebration } from "../career/pulse";
+import { createInitialManagerProfile } from "../career/managers";
+import { selectDressingRoomLeaders } from "../career/traits";
 import { playShootout, orderPenaltyTakers, type ShootoutTeam } from "../match/shootout";
+import { computeCupLeaguePhaseTable, computeSeasonAwards } from "./awards";
 import type {
   BoardExpectation,
   BoardState,
@@ -23,10 +26,13 @@ import type {
 } from "./types";
 
 const CUP_ROUND_OFFSETS_DAYS: Record<CupKind, readonly number[]> = {
-  // Always four days after a weekend league round, so a cup run means real midweek congestion.
+  // Always midweek after a weekend league round, so a cup run means real congestion.
   domestic_cup: [74, 137, 200, 256], // Oct, Dec, Feb, Apr
-  continental: [88, 151, 214, 270], // Oct, Dec, Mar, Apr
+  continental: [179, 228, 277, 291], // QF (Jan/Feb), SF (Mar), Final (May)
+  continental_shield: [88, 151, 214, 270],
 };
+
+const LEAGUE_PHASE_OFFSETS = [53, 81, 109, 137] as const; // Sep, Oct, Nov, Dec (4 matchdays)
 
 function getRoundName(teamCount: number): string {
   if (teamCount <= 2) return "Final";
@@ -43,8 +49,9 @@ function buildCupRound(params: {
   clubIds: readonly string[];
   seasonStartDate: IsoDate;
   seed: string | number;
+  twoLegged?: boolean;
 }): { ties: CupTie[]; fixtures: Fixture[] } {
-  const { cupId, kind, season, round, clubIds, seasonStartDate, seed } = params;
+  const { cupId, kind, season, round, clubIds, seasonStartDate, seed, twoLegged } = params;
   const rng = createRng(`cup-draw:${cupId}:${season}:r${round}:${seed}`);
   const shuffled = [...clubIds];
   for (let i = shuffled.length - 1; i > 0; i--) {
@@ -55,7 +62,9 @@ function buildCupRound(params: {
   const offsets = CUP_ROUND_OFFSETS_DAYS[kind];
   const dayOffset = offsets[Math.min(offsets.length - 1, round - 1)] ?? 260;
   const matchDate = addDays(seasonStartDate, dayOffset);
+  const leg2Date = addDays(matchDate, 14);
   const roundName = getRoundName(shuffled.length);
+  const useTwoLegs = Boolean(twoLegged && shuffled.length > 2);
 
   const ties: CupTie[] = [];
   const fixtures: Fixture[] = [];
@@ -65,11 +74,13 @@ function buildCupRound(params: {
     const awayClubId = shuffled[i + 1];
     const tieNum = i / 2 + 1;
     const fixtureId = `fix_${season}_${cupId}_r${round}_t${tieNum}`;
+    const secondLegFixtureId = useTwoLegs ? `${fixtureId}_leg2` : undefined;
+    const compType = kind === "domestic_cup" ? "cup" : "continental";
 
     fixtures.push({
       id: fixtureId,
       competitionId: cupId,
-      competitionType: kind === "continental" ? "continental" : "cup",
+      competitionType: compType,
       season,
       round,
       date: matchDate,
@@ -77,6 +88,20 @@ function buildCupRound(params: {
       awayClubId,
       status: "scheduled",
     });
+
+    if (useTwoLegs && secondLegFixtureId) {
+      fixtures.push({
+        id: secondLegFixtureId,
+        competitionId: cupId,
+        competitionType: compType,
+        season,
+        round,
+        date: leg2Date,
+        homeClubId: awayClubId,
+        awayClubId: homeClubId,
+        status: "scheduled",
+      });
+    }
 
     ties.push({
       id: `tie_${season}_${cupId}_r${round}_${tieNum}`,
@@ -87,10 +112,71 @@ function buildCupRound(params: {
       homeClubId,
       awayClubId,
       fixtureId,
+      ...(useTwoLegs
+        ? {
+            leg: 1 as const,
+            secondLegDate: leg2Date,
+            secondLegFixtureId,
+          }
+        : {}),
     });
   }
 
   return { ties, fixtures };
+}
+
+/** Builds a 4-matchday Continental League Phase for 16 clubs (each club plays 2H + 2A). */
+function buildContinentalLeaguePhase(params: {
+  cupId: string;
+  season: number;
+  clubIds: readonly string[];
+  seasonStartDate: IsoDate;
+  seed: string | number;
+}): { fixtures: Fixture[]; fixtureIds: string[] } {
+  const { cupId, season, clubIds, seasonStartDate, seed } = params;
+  const rng = createRng(`cont-lp:${season}:${seed}`);
+  const order = [...clubIds];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const n = order.length;
+  const fixtures: Fixture[] = [];
+  const fixtureIds: string[] = [];
+
+  for (let md = 0; md < LEAGUE_PHASE_OFFSETS.length; md++) {
+    const date = addDays(seasonStartDate, LEAGUE_PHASE_OFFSETS[md]);
+    const shift = md + 1;
+    const paired = new Set<number>();
+    let tIdx = 0;
+    for (let i = 0; i < n; i++) {
+      if (paired.has(i)) continue;
+      let j = (i + shift) % n;
+      while (paired.has(j) || j === i) {
+        j = (j + 1) % n;
+      }
+      paired.add(i);
+      paired.add(j);
+      tIdx += 1;
+      const flip = (md + tIdx) % 2 === 1;
+      const homeClubId = flip ? order[j] : order[i];
+      const awayClubId = flip ? order[i] : order[j];
+      const id = `fix_${season}_${cupId}_lp_md${md + 1}_${tIdx}`;
+      fixtureIds.push(id);
+      fixtures.push({
+        id,
+        competitionId: cupId,
+        competitionType: "continental",
+        season,
+        round: md + 1,
+        date,
+        homeClubId,
+        awayClubId,
+        status: "scheduled",
+      });
+    }
+  }
+  return { fixtures, fixtureIds };
 }
 
 function pickBracketSize(available: number): number {
@@ -132,6 +218,9 @@ export function createInitialCompetitionsState(params: {
   seasonStartDate: IsoDate;
   seed: number;
   existingHistory?: SeasonHistoryRecord[];
+  /** Earned qualifiers from previous season standings (Champions Trophy + Shield) */
+  qualifiedChampionsIds?: readonly string[];
+  qualifiedShieldIds?: readonly string[];
 }): { competitions: CompetitionsState; cupFixtures: Fixture[] } {
   const { db, userClubId, userLeagueId, season, seasonStartDate, seed } = params;
   const cups: CupCompetition[] = [];
@@ -145,7 +234,6 @@ export function createInitialCompetitionsState(params: {
   const domSize = pickBracketSize(domesticClubs.length);
 
   if (domSize >= 2) {
-    // Always include user's club in the domestic cup bracket
     const picked = domesticClubs.slice(0, domSize).map((c) => c.id);
     if (!picked.includes(userClubId)) {
       picked[picked.length - 1] = userClubId;
@@ -172,30 +260,104 @@ export function createInitialCompetitionsState(params: {
     cupFixtures.push(...r1.fixtures);
   }
 
-  // 2. Continental Champions Cup (top clubs across all leagues)
+  // 2. Continental Champions Trophy
   const topClubs = [...db.clubs].sort((a, b) => b.reputation - a.reputation);
+  const useLeaguePhase = topClubs.length >= 16;
   const contSize = pickBracketSize(topClubs.length);
+  const validClubIds = new Set(db.clubs.map((c) => c.id));
+
   if (contSize >= 4) {
-    const picked = topClubs.slice(0, contSize).map((c) => c.id);
+    const picked = (params.qualifiedChampionsIds ?? []).filter((id) => validClubIds.has(id)).slice(0, contSize);
+    if (picked.length < contSize) {
+      const seen = new Set(picked);
+      for (const c of topClubs) {
+        if (picked.length >= contSize) break;
+        if (!seen.has(c.id)) {
+          picked.push(c.id);
+          seen.add(c.id);
+        }
+      }
+    }
     const cupId = "cup_continental";
-    const r1 = buildCupRound({
-      cupId,
-      kind: "continental",
-      season,
-      round: 1,
-      clubIds: picked,
-      seasonStartDate,
-      seed,
-    });
-    cups.push({
-      id: cupId,
-      name: "Champions Trophy",
-      kind: "continental",
-      season,
-      currentRound: 1,
-      ties: r1.ties,
-    });
-    cupFixtures.push(...r1.fixtures);
+    if (useLeaguePhase && picked.length === 16) {
+      const lp = buildContinentalLeaguePhase({
+        cupId,
+        season,
+        clubIds: picked,
+        seasonStartDate,
+        seed,
+      });
+      cups.push({
+        id: cupId,
+        name: "Champions Trophy",
+        kind: "continental",
+        season,
+        currentRound: 0, // 0 = League Phase; 1 = QF (2 legs), 2 = SF (2 legs), 3 = Final
+        ties: [],
+        leaguePhaseClubIds: picked,
+        leaguePhaseFixtureIds: lp.fixtureIds,
+        leaguePhaseComplete: false,
+      });
+      cupFixtures.push(...lp.fixtures);
+    } else {
+      const r1 = buildCupRound({
+        cupId,
+        kind: "continental",
+        season,
+        round: 1,
+        clubIds: picked,
+        seasonStartDate,
+        seed,
+      });
+      cups.push({
+        id: cupId,
+        name: "Champions Trophy",
+        kind: "continental",
+        season,
+        currentRound: 1,
+        ties: r1.ties,
+      });
+      cupFixtures.push(...r1.fixtures);
+    }
+
+    // 3. Secondary Continental Shield (only in full world DBs with >= 32 clubs)
+    if (topClubs.length >= 32) {
+      const champSet = new Set(picked);
+      const shieldPicked = (params.qualifiedShieldIds ?? [])
+        .filter((id) => validClubIds.has(id) && !champSet.has(id))
+        .slice(0, 16);
+      if (shieldPicked.length < 16) {
+        const seen = new Set(shieldPicked);
+        for (const c of topClubs) {
+          if (shieldPicked.length >= 16) break;
+          if (!champSet.has(c.id) && !seen.has(c.id)) {
+            shieldPicked.push(c.id);
+            seen.add(c.id);
+          }
+        }
+      }
+      if (shieldPicked.length >= 8) {
+        const shieldId = "cup_continental_shield";
+        const sr1 = buildCupRound({
+          cupId: shieldId,
+          kind: "continental_shield",
+          season,
+          round: 1,
+          clubIds: shieldPicked.slice(0, pickBracketSize(shieldPicked.length)),
+          seasonStartDate,
+          seed,
+        });
+        cups.push({
+          id: shieldId,
+          name: "Continental Shield",
+          kind: "continental_shield",
+          season,
+          currentRound: 1,
+          ties: sr1.ties,
+        });
+        cupFixtures.push(...sr1.fixtures);
+      }
+    }
   }
 
   const exp = deriveBoardExpectation(db, userClubId, userLeagueId);
@@ -233,7 +395,7 @@ function legacyShootout(state: GameState, tie: CupTie) {
 }
 
 /**
- * Records the winners of completed cup ties
+ * Records the winners of completed cup ties (including Continental League Phase and two-legged ties)
  * and schedules next knockout rounds or crowns cup champions.
  */
 export function progressCupsAfterResults(state: GameState): GameState {
@@ -250,9 +412,118 @@ export function progressCupsAfterResults(state: GameState): GameState {
   const nextCups = state.competitions.cups.map((cup) => {
     if (cup.championClubId) return cup;
 
+    // 1. Continental League Phase completion -> draw Two-Legged Quarter-Finals (Top 8)
+    if (cup.leaguePhaseFixtureIds && !cup.leaguePhaseComplete) {
+      const allLpDone = cup.leaguePhaseFixtureIds.every((fid) => Boolean(state.resultsByFixtureId[fid]));
+      if (!allLpDone) return cup;
+
+      changed = true;
+      const lpTable = computeCupLeaguePhaseTable(cup, clubsById, state.fixtures, state.resultsByFixtureId);
+      const top8 = lpTable.slice(0, 8).map((r) => r.clubId);
+      // Seed 1v8, 2v7, 3v6, 4v5
+      const seededOrder =
+        top8.length === 8
+          ? [top8[0], top8[7], top8[1], top8[6], top8[2], top8[5], top8[3], top8[4]]
+          : top8;
+      const qfDraw = buildCupRound({
+        cupId: cup.id,
+        kind: cup.kind,
+        season: cup.season,
+        round: 1,
+        clubIds: seededOrder,
+        seasonStartDate,
+        seed: state.seed,
+        twoLegged: true,
+      });
+      nextFixtures = [...nextFixtures, ...qfDraw.fixtures].sort((a, b) =>
+        a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id),
+      );
+
+      const userQualified = top8.includes(state.userClubId);
+      newNews.push({
+        id: `news_lp_done_${cup.id}_${state.season}`,
+        date: state.currentDate,
+        category: "match",
+        kind: "cup_draw",
+        priority: userQualified ? "urgent" : "wire",
+        headline: userQualified
+          ? `${cup.name}: Through to the two-legged Quarter-Finals!`
+          : `${cup.name} League Phase complete`,
+        body: userQualified
+          ? `You finished in the top 8 of the ${cup.name} League Phase and advance to the two-legged Quarter-Finals.`
+          : `The top 8 clubs have been drawn into the two-legged ${cup.name} Quarter-Finals.`,
+        read: false,
+        link: { label: "See the bracket", target: "cups" },
+      });
+
+      return {
+        ...cup,
+        leaguePhaseComplete: true,
+        currentRound: 1,
+        ties: qfDraw.ties,
+      };
+    }
+
     let cupMutated = false;
     const updatedTies = cup.ties.map((tie) => {
       if (tie.winnerClubId) return tie;
+
+      // Two-legged tie handling
+      if (tie.secondLegFixtureId) {
+        const res1 = state.resultsByFixtureId[tie.fixtureId];
+        const res2 = state.resultsByFixtureId[tie.secondLegFixtureId];
+        let nextTie = tie;
+
+        if (res1 && !tie.leg1Score) {
+          cupMutated = true;
+          changed = true;
+          nextTie = {
+            ...nextTie,
+            leg: 2 as const,
+            leg1Score: [res1.homeGoals, res1.awayGoals],
+          };
+        }
+
+        if (res1 && res2) {
+          cupMutated = true;
+          changed = true;
+          // In Leg 2, awayClubId is home and homeClubId is away
+          const homeAgg = res1.homeGoals + res2.awayGoals;
+          const awayAgg = res1.awayGoals + res2.homeGoals;
+          let winnerClubId: string;
+          let shootout = res2.shootout;
+          if (homeAgg !== awayAgg) {
+            winnerClubId = homeAgg > awayAgg ? tie.homeClubId : tie.awayClubId;
+          } else {
+            shootout = shootout ?? legacyShootout(state, tie);
+            // shootout.winner is relative to Leg 2 (where home = tie.awayClubId, away = tie.homeClubId)
+            winnerClubId =
+              res2.shootout
+                ? shootout.winner === "home"
+                  ? tie.awayClubId
+                  : tie.homeClubId
+                : shootout.winner === "away"
+                  ? tie.awayClubId
+                  : tie.homeClubId;
+          }
+          return {
+            ...nextTie,
+            leg1Score: [res1.homeGoals, res1.awayGoals] as [number, number],
+            leg2Score: [res2.homeGoals, res2.awayGoals] as [number, number],
+            aggregateScore: [homeAgg, awayAgg] as [number, number],
+            winnerClubId,
+            decidedByPenalties: Boolean(shootout),
+            ...(res2.extraTime ? { afterExtraTime: true } : {}),
+            ...(shootout
+              ? { penaltyScore: [shootout.homeScore, shootout.awayScore] as [number, number] }
+              : {}),
+          };
+        }
+
+        return nextTie;
+      }
+
+      // Single-leg tie handling
       const result = state.resultsByFixtureId[tie.fixtureId];
       if (!result) return tie;
 
@@ -289,7 +560,7 @@ export function progressCupsAfterResults(state: GameState): GameState {
     if (winners.length === 1) {
       const championId = winners[0];
       const champName = clubsById.get(championId)?.name ?? championId;
-      const prize = cup.kind === "continental" ? 8_000_000 : 3_000_000;
+      const prize = cup.kind === "continental" ? 10_000_000 : cup.kind === "continental_shield" ? 5_000_000 : 3_000_000;
 
       if (championId === state.userClubId) {
         nextCash += prize;
@@ -318,8 +589,9 @@ export function progressCupsAfterResults(state: GameState): GameState {
       };
     }
 
-    // Schedule next knockout round
+    // Schedule next knockout round (two-legged for Champions Trophy QF & SF, single-leg Final)
     const nextRound = cup.currentRound + 1;
+    const useTwoLegs = cup.kind === "continental" && Boolean(cup.leaguePhaseClubIds) && winners.length > 2;
     const draw = buildCupRound({
       cupId: cup.id,
       kind: cup.kind,
@@ -328,6 +600,7 @@ export function progressCupsAfterResults(state: GameState): GameState {
       clubIds: winners,
       seasonStartDate,
       seed: state.seed,
+      twoLegged: useTwoLegs,
     });
     const userTie = draw.ties.find(
       (t) => t.homeClubId === state.userClubId || t.awayClubId === state.userClubId,
@@ -341,9 +614,9 @@ export function progressCupsAfterResults(state: GameState): GameState {
         category: "match",
         kind: "cup_draw",
         priority: "story",
-        headline: `${cup.name} draw: ${oppName} ${atHome ? "at home" : "away"}`,
-        body: `You are in the ${userTie.roundName.toLowerCase()}, on ${userTie.date}. It is a midweek match, so think about who needs rest around it.`,
-        effect: `Win the cup and the club earns €${cup.kind === "continental" ? 8 : 3}M.`,
+        headline: `${cup.name} draw: ${oppName} ${useTwoLegs ? "(two legs)" : atHome ? "at home" : "away"}`,
+        body: `You are in the ${userTie.roundName.toLowerCase()}, starting ${userTie.date}.${useTwoLegs ? " Decided over two legs on aggregate." : " One match to decide it."}`,
+        effect: `Win the cup and the club earns €${cup.kind === "continental" ? 10 : cup.kind === "continental_shield" ? 5 : 3}M.`,
         read: false,
         link: { label: "See the draw", target: "cups" },
       });
@@ -375,35 +648,166 @@ export function progressCupsAfterResults(state: GameState): GameState {
         confidence: nextConfidence,
       },
     },
-    news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
+    news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 120) : state.news,
     pulse: celebration ? { ...state.pulse, celebration } : state.pulse,
   };
 }
 
+function buildEmergencyJobOffers(state: GameState, count = 4): JobOffer[] {
+  const rng = createRng(`sack-offers:${state.seed}:${state.currentDate}`);
+  const mgrRep = state.managerProfile?.reputation ?? 64;
+  const eligible = state.database.clubs.filter(
+    (c) => c.id !== state.userClubId && c.reputation <= mgrRep + 8,
+  );
+  const pool = (eligible.length > 0 ? eligible : state.database.clubs.filter((c) => c.id !== state.userClubId))
+    .sort((a, b) => Math.abs(a.reputation - mgrRep) - Math.abs(b.reputation - mgrRep));
+  const shortlist = pool.slice(0, Math.min(18, pool.length));
+  const picked: typeof pool = [];
+  const used = new Set<string>();
+  while (picked.length < Math.min(count, shortlist.length)) {
+    const c = rng.pick(shortlist);
+    if (used.has(c.id)) continue;
+    used.add(c.id);
+    picked.push(c);
+  }
+  return picked.map((club) => {
+    const league = state.database.leagues.find((l) => l.id === club.leagueId);
+    const budget = state.transfers.budgetsByClubId[club.id]?.transferBudgetEur ?? 6_000_000;
+    return {
+      id: `job_sack_${state.currentDate}_${club.id}`,
+      clubId: club.id,
+      clubName: club.name,
+      leagueId: club.leagueId,
+      leagueName: league?.name ?? club.leagueId,
+      reputation: club.reputation,
+      transferBudgetEur: budget,
+      createdDate: state.currentDate,
+    };
+  });
+}
+
 /**
- * Updates board confidence after a user match and occasionally generates job offers.
+ * Updates board confidence, manager profile, club records, league position history,
+ * job offers, and sacking status after a user match.
  */
 export function updateBoardAfterUserMatch(state: GameState, result: MatchResult): GameState {
   const isHome = result.homeClubId === state.userClubId;
   const winner = getResultWinnerSide(result);
+  const userWon = winner === (isHome ? "home" : "away");
+  const userLost = winner !== null && !userWon;
+  const gf = isHome ? result.homeGoals : result.awayGoals;
+  const ga = isHome ? result.awayGoals : result.homeGoals;
   const pledge = state.pulse?.pledge;
 
   let delta = 0;
   if (winner === null) delta = isHome ? 0 : 1;
-  else if (winner === (isHome ? "home" : "away")) {
+  else if (userWon) {
     delta = pledge === "challenge" ? 5 : pledge === "patience" ? 3 : 4;
   } else delta = pledge === "challenge" ? -5 : pledge === "patience" ? -2 : -3;
   delta *= result.occasion?.moraleMultiplier ?? 1;
 
-  const nextConfidence = Math.max(15, Math.min(100, state.competitions.board.confidence + delta));
+  const nextConfidence = Math.max(10, Math.min(100, state.competitions.board.confidence + delta));
   let jobOffers = [...state.competitions.board.jobOffers];
   const newNews: NewsItem[] = [];
+
+  // Update ManagerProfile
+  const userClub = state.database.clubs.find((c) => c.id === state.userClubId);
+  const userLeague = state.database.leagues.find((l) => l.id === state.userLeagueId);
+  const prevProfile =
+    state.managerProfile ?? createInitialManagerProfile(userClub, userLeague?.name ?? state.userLeagueId, state.season);
+  const nextSpells = prevProfile.spells.map((sp, idx) =>
+    idx === 0 && sp.clubId === state.userClubId
+      ? {
+          ...sp,
+          toSeason: state.season,
+          matches: sp.matches + 1,
+          wins: sp.wins + (userWon ? 1 : 0),
+          draws: sp.draws + (winner === null ? 1 : 0),
+          losses: sp.losses + (userLost ? 1 : 0),
+        }
+      : sp,
+  );
+  const repDelta = userWon ? 0.35 : userLost ? -0.3 : 0.05;
+  const nextProfile = {
+    ...prevProfile,
+    reputation: Math.max(40, Math.min(99, Number((prevProfile.reputation + repDelta).toFixed(1)))),
+    matchesManaged: prevProfile.matchesManaged + 1,
+    wins: prevProfile.wins + (userWon ? 1 : 0),
+    draws: prevProfile.draws + (winner === null ? 1 : 0),
+    losses: prevProfile.losses + (userLost ? 1 : 0),
+    goalsFor: prevProfile.goalsFor + gf,
+    goalsAgainst: prevProfile.goalsAgainst + ga,
+    spells: nextSpells,
+  };
+
+  // Update ClubRecords & Dressing Room cohesion
+  const prevRecords = state.clubRecords ?? { longestUnbeatenRun: 0, currentUnbeatenRun: 0 };
+  const nextUnbeaten = userLost ? 0 : prevRecords.currentUnbeatenRun + 1;
+  const oppClub = state.database.clubs.find(
+    (c) => c.id === (isHome ? result.awayClubId : result.homeClubId),
+  );
+  const margin = gf - ga;
+  const prevMargin = prevRecords.biggestWin
+    ? (() => {
+        const [a, b] = prevRecords.biggestWin.score.split("-").map(Number);
+        return (a || 0) - (b || 0);
+      })()
+    : 0;
+  const nextRecords = {
+    ...prevRecords,
+    currentUnbeatenRun: nextUnbeaten,
+    longestUnbeatenRun: Math.max(prevRecords.longestUnbeatenRun, nextUnbeaten),
+    ...(userWon && margin >= 2 && margin >= prevMargin
+      ? { biggestWin: { score: `${gf}-${ga}`, opponent: oppClub?.name ?? "Opponent", season: state.season } }
+      : {}),
+  };
+
+  const prevCohesion = state.dressingRoom?.cohesion ?? 72;
+  const nextDressingRoom = {
+    cohesion: Math.max(25, Math.min(100, prevCohesion + (userWon ? 2 : userLost ? -2 : 0))),
+    leaderIds:
+      state.dressingRoom?.leaderIds ??
+      selectDressingRoomLeaders(state.database.players.filter((p) => p.clubId === state.userClubId)),
+    mentoringPairs: state.dressingRoom?.mentoringPairs ?? [],
+  };
+
+  // Grow active formation familiarity from playing matches
+  let nextTacticsByClubId = state.tacticsByClubId;
+  const userTactics = state.tacticsByClubId[state.userClubId];
+  if (userTactics) {
+    const curFam = userTactics.familiarityByFormation?.[userTactics.formation] ?? 72;
+    nextTacticsByClubId = {
+      ...state.tacticsByClubId,
+      [state.userClubId]: {
+        ...userTactics,
+        familiarityByFormation: {
+          ...(userTactics.familiarityByFormation ?? {}),
+          [userTactics.formation]: Math.min(100, curFam + 2),
+        },
+      },
+    };
+  }
+
+  // Record league position history point if this was a league match
+  let nextPosHistory = state.leaguePositionHistory ?? [];
+  const matchFixture = state.fixtures.find((f) => f.id === result.fixtureId);
+  if (matchFixture?.competitionType === "league" && matchFixture.competitionId === state.userLeagueId) {
+    const leagueClubs = state.database.clubs.filter((c) => c.leagueId === state.userLeagueId);
+    const leagueFixtures = state.fixtures.filter((f) => f.competitionId === state.userLeagueId);
+    const table = computeLeagueTable(leagueClubs, leagueFixtures, state.resultsByFixtureId);
+    const row = table.find((r) => r.clubId === state.userClubId);
+    if (row) {
+      nextPosHistory = [
+        ...nextPosHistory.filter((p) => p.round !== row.played),
+        { round: row.played, position: row.position, points: row.points },
+      ];
+    }
+  }
 
   // High confidence can attract a job offer from another club
   if (nextConfidence >= 78 && jobOffers.length < 2) {
     const rng = createRng(`job-offer:${state.seed}:${state.currentDate}`);
     if (rng.chance(0.25)) {
-      const userClub = state.database.clubs.find((c) => c.id === state.userClubId);
       const candidates = state.database.clubs.filter(
         (c) =>
           c.id !== state.userClubId &&
@@ -437,8 +841,37 @@ export function updateBoardAfterUserMatch(state: GameState, result: MatchResult)
     }
   }
 
+  // Sacking check: if confidence collapses <= 18 after at least 10 matches managed
+  let sacked = state.sacked ?? false;
+  let sackedJobOffers = state.sackedJobOffers;
+  if (!sacked && nextConfidence <= 18 && nextProfile.matchesManaged >= 10) {
+    sacked = true;
+    sackedJobOffers = buildEmergencyJobOffers({ ...state, managerProfile: nextProfile }, 4);
+    nextProfile.sackedDate = state.currentDate;
+    nextProfile.spells = nextProfile.spells.map((sp, idx) =>
+      idx === 0 ? { ...sp, endedReason: "sacked" as const } : sp,
+    );
+    newNews.push({
+      id: `news_sacked_${state.currentDate}`,
+      date: state.currentDate,
+      category: "board",
+      priority: "urgent",
+      headline: `Breaking: ${userClub?.name ?? "The board"} part ways with ${state.managerName}`,
+      body: `After a damaging run of form, the board have relieved you of your duties. Several clubs have already reached out — choose your next destination to continue your career.`,
+      read: false,
+      link: { label: "View job offers", target: "board" },
+    });
+  }
+
   return {
     ...state,
+    tacticsByClubId: nextTacticsByClubId,
+    managerProfile: nextProfile,
+    clubRecords: nextRecords,
+    dressingRoom: nextDressingRoom,
+    leaguePositionHistory: nextPosHistory,
+    sacked,
+    ...(sackedJobOffers ? { sackedJobOffers } : {}),
     competitions: {
       ...state.competitions,
       board: {
@@ -447,7 +880,7 @@ export function updateBoardAfterUserMatch(state: GameState, result: MatchResult)
         jobOffers,
       },
     },
-    news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 100) : state.news,
+    news: newNews.length > 0 ? [...newNews, ...state.news].slice(0, 120) : state.news,
   };
 }
 
@@ -455,7 +888,9 @@ export function acceptJobOffer(
   state: GameState,
   offerId: string,
 ): { ok: true; state: GameState; message: string } | { ok: false; state: GameState; message: string } {
-  const offer = state.competitions.board.jobOffers.find((o) => o.id === offerId);
+  const offer =
+    state.competitions.board.jobOffers.find((o) => o.id === offerId) ??
+    state.sackedJobOffers?.find((o) => o.id === offerId);
   if (!offer) {
     return { ok: false, state, message: "Job offer is no longer available." };
   }
@@ -475,12 +910,49 @@ export function acceptJobOffer(
     read: false,
   };
 
+  const prevProfile = state.managerProfile;
+  const nextProfile = prevProfile
+    ? {
+        ...prevProfile,
+        sackedDate: undefined,
+        spells: [
+          {
+            clubId: newClub.id,
+            clubName: newClub.name,
+            leagueName: offer.leagueName,
+            fromSeason: state.season,
+            toSeason: state.season,
+            matches: 0,
+            wins: 0,
+            draws: 0,
+            losses: 0,
+            trophies: [],
+            endedReason: "active" as const,
+          },
+          ...prevProfile.spells.map((s, idx) =>
+            idx === 0 && s.endedReason === "active" ? { ...s, endedReason: "moved" as const } : s,
+          ),
+        ],
+      }
+    : createInitialManagerProfile(newClub, offer.leagueName, state.season);
+
+  const newSquad = state.database.players.filter((p) => p.clubId === newClub.id);
+
   return {
     ok: true,
     state: {
       ...state,
       userClubId: newClub.id,
       userLeagueId: newClub.leagueId,
+      sacked: false,
+      sackedJobOffers: [],
+      managerProfile: nextProfile,
+      dressingRoom: {
+        cohesion: 66,
+        leaderIds: selectDressingRoomLeaders(newSquad),
+        mentoringPairs: [],
+      },
+      leaguePositionHistory: [],
       clubOps: createInitialClubOperations(state.database, newClub.id, state.season, state.seed + 17),
       competitions: {
         ...state.competitions,
@@ -493,7 +965,7 @@ export function acceptJobOffer(
         },
       },
       pulse: createInitialPulse(),
-      news: [newsItem, ...state.news].slice(0, 100),
+      news: [newsItem, ...state.news].slice(0, 120),
     },
     message: `You are now the manager of ${newClub.name}!`,
   };
@@ -520,11 +992,12 @@ export function isSeasonComplete(state: GameState): boolean {
 const PROMOTION_PLACES = 3;
 
 /**
- * The bottom three of each division trade places with the top three of the division below.
- * The shipped database only has top divisions, so this matters for databases that add lower tiers.
+ * The bottom three of each division trade places with the top two of the division below
+ * plus the winner of the 3rd-vs-6th / 4th-vs-5th Promotion Playoff!
  */
 export function getPromotionMoves(state: GameState): Map<string, string> {
   const moves = new Map<string, string>();
+  const rng = createRng(`playoffs:${state.seed}:${state.season}`);
   const tableOf = (leagueId: string) =>
     computeLeagueTable(
       state.database.clubs.filter((c) => c.leagueId === leagueId),
@@ -541,22 +1014,33 @@ export function getPromotionMoves(state: GameState): Map<string, string> {
     const n = Math.min(PROMOTION_PLACES, Math.floor(top.length / 4), Math.floor(below.length / 4));
     if (n < 1) continue;
     for (const row of top.slice(-n)) moves.set(row.clubId, lower.id);
-    for (const row of below.slice(0, n)) moves.set(row.clubId, upper.id);
+    if (n === 3 && below.length >= 6) {
+      // Top 2 automatic + 3rd-6th playoff winner
+      moves.set(below[0].clubId, upper.id);
+      moves.set(below[1].clubId, upper.id);
+      const playoffPool = below.slice(2, 6);
+      const weights = playoffPool.map((r, i) => Math.max(1, r.points + (4 - i) * 3));
+      const playoffWinner = rng.weightedPick(playoffPool, weights);
+      moves.set(playoffWinner.clubId, upper.id);
+    } else {
+      for (const row of below.slice(0, n)) moves.set(row.clubId, upper.id);
+    }
   }
   return moves;
 }
 
 /**
  * Rolls the career over to the next season:
- * archives history & trophies, returns loans, retires veterans, refreshes budgets/youth,
- * and generates next season's league & cup schedules.
+ * archives player career history, season awards & trophies, evolves dynamic club reputation,
+ * completes Bosman pre-contracts & loan obligations, returns regular loans, retires veterans,
+ * qualifies earned continental entrants, refreshes budgets/youth, and generates next schedules.
  */
 export function rolloverSeason(state: GameState): GameState {
   const nextSeason = state.season + 1;
   const nextStartDate: IsoDate = `${nextSeason}-08-01`;
   const clubsById = new Map(state.database.clubs.map((c) => [c.id, c]));
 
-  // 1. Archive season history & trophies
+  // 1. Archive season history, awards & trophies
   const userClub = clubsById.get(state.userClubId);
   const userLeague = state.database.leagues.find((l) => l.id === state.userLeagueId);
   const leagueClubs = state.database.clubs.filter((c) => c.leagueId === state.userLeagueId);
@@ -567,6 +1051,7 @@ export function rolloverSeason(state: GameState): GameState {
 
   const domCup = state.competitions.cups.find((c) => c.kind === "domestic_cup");
   const contCup = state.competitions.cups.find((c) => c.kind === "continental");
+  const shieldCup = state.competitions.cups.find((c) => c.kind === "continental_shield");
 
   const trophiesWon: string[] = [];
   if (championRow?.clubId === state.userClubId && userLeague) {
@@ -578,6 +1063,11 @@ export function rolloverSeason(state: GameState): GameState {
   if (contCup?.championClubId === state.userClubId) {
     trophiesWon.push(contCup.name);
   }
+  if (shieldCup?.championClubId === state.userClubId) {
+    trophiesWon.push(shieldCup.name);
+  }
+
+  const seasonAwards = computeSeasonAwards(state, state.userLeagueId);
 
   const historyRecord: SeasonHistoryRecord = {
     season: state.season,
@@ -597,32 +1087,98 @@ export function rolloverSeason(state: GameState): GameState {
     trophiesWon,
   };
 
-  // 2. Return active loans to parent clubs & apply veteran retirement/decline
-  // Anyone whose contract talks were turned down walks away for nothing. All other expiring deals
-  // roll on, so a season never ends with half a squad vanishing without warning.
+  // Compute earned continental qualifiers & dynamic club reputation deltas across all leagues
+  const repDeltaByClubId = new Map<string, number>();
+  const earnedChampionsIds: string[] = [];
+  const earnedShieldIds: string[] = [];
+
+  if (contCup?.championClubId) earnedChampionsIds.push(contCup.championClubId);
+  if (domCup?.championClubId && !earnedChampionsIds.includes(domCup.championClubId)) {
+    earnedChampionsIds.push(domCup.championClubId);
+  }
+
+  for (const league of state.database.leagues) {
+    const lClubs = state.database.clubs.filter((c) => c.leagueId === league.id);
+    const lFixtures = state.fixtures.filter((f) => f.competitionId === league.id);
+    const lTable = computeLeagueTable(lClubs, lFixtures, state.resultsByFixtureId);
+    const repRank = [...lClubs].sort((a, b) => b.reputation - a.reputation);
+    const expPos = new Map(repRank.map((c, idx) => [c.id, idx + 1]));
+
+    for (const row of lTable) {
+      const expected = expPos.get(row.clubId) ?? Math.ceil(lTable.length / 2);
+      const outperf = expected - row.position; // positive = better than expected
+      let rDelta = outperf >= 4 ? 2 : outperf >= 2 ? 1 : outperf <= -4 ? -2 : outperf <= -2 ? -1 : 0;
+      if (row.position === 1) rDelta += 2;
+      if (contCup?.championClubId === row.clubId) rDelta += 2;
+      if (rDelta !== 0) repDeltaByClubId.set(row.clubId, rDelta);
+    }
+
+    // Tier-1 leagues qualify their Top 2 into Champions Trophy and #3/#4 into Continental Shield
+    if (league.tier === 1 && lTable.length >= 4) {
+      for (const row of lTable.slice(0, 2)) {
+        if (!earnedChampionsIds.includes(row.clubId)) earnedChampionsIds.push(row.clubId);
+      }
+      for (const row of lTable.slice(2, 4)) {
+        if (!earnedChampionsIds.includes(row.clubId) && !earnedShieldIds.includes(row.clubId)) {
+          earnedShieldIds.push(row.clubId);
+        }
+      }
+    }
+  }
+
+  // 2. Return active loans (unless obligation-to-buy triggers), apply Bosman pre-contracts & retirement
   const leaving = new Set(state.pulse.leavingPlayerIds);
   const departed: string[] = [];
   const moves = getPromotionMoves(state);
-  const loanMap = new Map(state.transfers.activeLoans.map((l) => [l.playerId, l.parentClubId]));
+  const loanMap = new Map<string, string>();
+  let obligationSpend = 0;
+  for (const l of state.transfers.activeLoans) {
+    if (l.obligationToBuy && l.optionToBuyEur && l.loanClubId === state.userClubId) {
+      obligationSpend += l.optionToBuyEur;
+    } else {
+      loanMap.set(l.playerId, l.parentClubId);
+    }
+  }
+
+  const duePreContracts = new Map(
+    (state.transfers.preContracts ?? [])
+      .filter((pc) => pc.effectiveSeason <= nextSeason)
+      .map((pc) => [pc.playerId, pc]),
+  );
+  const bosmanArrivals: string[] = [];
   const rng = createRng(`rollover:${state.seed}:${nextSeason}`);
 
   const updatedPlayers = state.database.players.map((p) => {
     let clubId = loanMap.get(p.id) ?? p.clubId;
+    let contract = p.contract;
     const age = getAgeOnDate(p.dateOfBirth, nextStartDate);
 
-    // Veterans >= 36 may retire to free agency / exit club
-    if (age >= 36 && clubId && rng.chance(age >= 38 ? 0.65 : 0.3)) {
-      clubId = null;
-    }
+    // Complete Bosman pre-contract arrival
+    const pre = duePreContracts.get(p.id);
+    if (pre) {
+      clubId = pre.toClubId;
+      contract = {
+        expiresYear: nextSeason + pre.years,
+        weeklyWageEur: pre.agreedWageEur,
+      };
+      if (pre.toClubId === state.userClubId) {
+        bosmanArrivals.push(p.displayName ?? `${p.firstName} ${p.lastName}`);
+      }
+    } else {
+      // Veterans >= 36 may retire to free agency / exit club
+      if (age >= 36 && clubId && rng.chance(age >= 38 ? 0.65 : 0.3)) {
+        clubId = null;
+      }
 
-    if (clubId === state.userClubId && leaving.has(p.id)) {
-      clubId = null;
-      departed.push(p.displayName ?? `${p.firstName} ${p.lastName}`);
+      if (clubId === state.userClubId && leaving.has(p.id)) {
+        clubId = null;
+        departed.push(p.displayName ?? `${p.firstName} ${p.lastName}`);
+      }
+      contract =
+        contract && clubId && contract.expiresYear <= nextSeason
+          ? { ...contract, expiresYear: nextSeason + 1 + rng.int(0, 2) }
+          : contract;
     }
-    const contract =
-      p.contract && clubId && p.contract.expiresYear <= nextSeason
-        ? { ...p.contract, expiresYear: nextSeason + 1 + rng.int(0, 2) }
-        : p.contract;
 
     // Mild physical decline for players 33+
     let attributes = p.attributes;
@@ -640,9 +1196,14 @@ export function rolloverSeason(state: GameState): GameState {
 
   const nextDb: DatabaseFile = {
     ...state.database,
-    clubs: state.database.clubs.map((c) =>
-      moves.has(c.id) ? { ...c, leagueId: moves.get(c.id)! } : c,
-    ),
+    clubs: state.database.clubs.map((c) => {
+      const nextLeagueId = moves.get(c.id) ?? c.leagueId;
+      const rDelta = repDeltaByClubId.get(c.id) ?? 0;
+      const nextRep = Math.max(40, Math.min(98, c.reputation + rDelta));
+      return nextLeagueId !== c.leagueId || nextRep !== c.reputation
+        ? { ...c, leagueId: nextLeagueId, reputation: nextRep }
+        : c;
+    }),
     players: updatedPlayers,
   };
   const nextUserLeagueId = moves.get(state.userClubId) ?? state.userLeagueId;
@@ -651,18 +1212,41 @@ export function rolloverSeason(state: GameState): GameState {
     nextUserLeagueId !== state.userLeagueId && (nextUserLeague?.tier ?? 1) < (userLeague?.tier ?? 1);
   const relegated = nextUserLeagueId !== state.userLeagueId && !promoted;
 
-  // 3. Reset player career season stats & fitness
+  // 3. Archive player careerHistory & reset player season stats & fitness
   const nextPlayerStates: Record<string, PlayerCareerState> = {};
   for (const p of updatedPlayers) {
+    const prevPs = state.playerStateById[p.id];
+    const prevClub = state.database.players.find((old) => old.id === p.id)?.clubId;
+    const prevHistory = prevPs?.careerHistory ?? [];
+    const nextHistory =
+      prevPs && prevPs.seasonStats.appearances > 0
+        ? [
+            {
+              season: state.season,
+              clubId: prevClub ?? "free",
+              clubName: prevClub ? (clubsById.get(prevClub)?.name ?? prevClub) : "Free Agent",
+              appearances: prevPs.seasonStats.appearances,
+              goals: prevPs.seasonStats.goals,
+              assists: prevPs.seasonStats.assists,
+              cleanSheets: prevPs.seasonStats.cleanSheets,
+              avgRating: Number((prevPs.seasonStats.ratingSum / prevPs.seasonStats.appearances).toFixed(2)),
+              trophies: prevClub === state.userClubId ? [...trophiesWon] : [],
+            },
+            ...prevHistory,
+          ].slice(0, 20)
+        : prevHistory;
+
+    const pre = duePreContracts.get(p.id);
     nextPlayerStates[p.id] = createInitialPlayerState({
       morale: 74,
-      // Bans are served, not forgiven over the summer.
-      suspensionMatches: state.playerStateById[p.id]?.suspensionMatches ?? 0,
-      suspensionReason: state.playerStateById[p.id]?.suspensionReason,
+      suspensionMatches: prevPs?.suspensionMatches ?? 0,
+      suspensionReason: prevPs?.suspensionReason,
+      careerHistory: nextHistory,
+      squadRole: pre?.squadRole ?? prevPs?.squadRole,
     });
   }
 
-  // 4. Refresh tactics for every club
+  // 4. Refresh tactics for every club (preserving familiarity!)
   const nextTactics = { ...state.tacticsByClubId };
   for (const club of nextDb.clubs) {
     const squad = updatedPlayers.filter((p) => p.clubId === club.id);
@@ -674,7 +1258,7 @@ export function rolloverSeason(state: GameState): GameState {
     });
   }
 
-  // 5. Generate new league fixtures + new cups
+  // 5. Generate new league fixtures + new earned cups
   const leagueSchedule: Fixture[] = [];
   for (const league of nextDb.leagues) {
     const ids = nextDb.clubs.filter((c) => c.leagueId === league.id).map((c) => c.id);
@@ -699,23 +1283,60 @@ export function rolloverSeason(state: GameState): GameState {
     seasonStartDate: nextStartDate,
     seed: state.seed + nextSeason,
     existingHistory: [historyRecord, ...state.competitions.board.history],
+    qualifiedChampionsIds: earnedChampionsIds,
+    qualifiedShieldIds: earnedShieldIds,
   });
 
   const allFixtures = [...leagueSchedule, ...cupFixtures].sort((a, b) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id),
   );
 
-  // 6. Prize money + fresh transfer budgets & youth intake while preserving facilities/staff/cash
+  // 6. Prize money + fresh transfer budgets informed by dynamic reputation & cash
   const finishBonus = Math.max(1_500_000, (leagueClubs.length + 1 - historyRecord.leaguePosition) * 650_000);
+  const nextCashBalance = Math.max(0, state.clubOps.cashBalanceEur + finishBonus - obligationSpend);
   const freshTransfers = createInitialTransferState(nextDb);
+  // Reward healthy club cash with extra transfer budget headroom
+  if (freshTransfers.budgetsByClubId[state.userClubId] && nextCashBalance > 10_000_000) {
+    const cashBoost = Math.round((nextCashBalance * 0.25) / 100_000) * 100_000;
+    freshTransfers.budgetsByClubId[state.userClubId] = {
+      ...freshTransfers.budgetsByClubId[state.userClubId],
+      transferBudgetEur: freshTransfers.budgetsByClubId[state.userClubId].transferBudgetEur + cashBoost,
+    };
+  }
   const freshClubOps = createInitialClubOperations(nextDb, state.userClubId, nextSeason, state.seed + nextSeason);
+
+  // Update manager profile trophies & club records top scorer
+  const prevProfile = state.managerProfile;
+  const nextProfile = prevProfile
+    ? {
+        ...prevProfile,
+        reputation: Math.min(99, prevProfile.reputation + trophiesWon.length * 3),
+        trophiesWon: [...prevProfile.trophiesWon, ...trophiesWon.map((t) => `${t} (${state.season})`)],
+        spells: prevProfile.spells.map((sp, idx) =>
+          idx === 0 && sp.clubId === state.userClubId
+            ? { ...sp, toSeason: nextSeason, trophies: [...sp.trophies, ...trophiesWon] }
+            : sp,
+        ),
+      }
+    : undefined;
+
+  const userSquadNext = updatedPlayers.filter((p) => p.clubId === state.userClubId);
+  const topScorerPrev = state.database.players
+    .filter((p) => p.clubId === state.userClubId)
+    .map((p) => ({ name: p.displayName ?? `${p.firstName} ${p.lastName}`, goals: state.playerStateById[p.id]?.seasonStats.goals ?? 0 }))
+    .sort((a, b) => b.goals - a.goals)[0];
+  const prevRecords = state.clubRecords ?? { longestUnbeatenRun: 0, currentUnbeatenRun: 0 };
+  const nextClubRecords =
+    topScorerPrev && topScorerPrev.goals > (prevRecords.topSeasonScorer?.goals ?? 0)
+      ? { ...prevRecords, topSeasonScorer: { playerName: topScorerPrev.name, goals: topScorerPrev.goals, season: state.season } }
+      : prevRecords;
 
   const rolloverNews: NewsItem = {
     id: `news_rollover_${nextSeason}`,
     date: nextStartDate,
     category: "board",
     headline: `Season ${nextSeason}/${nextSeason + 1} begins!`,
-    body: `Finished #${historyRecord.leaguePosition} last season (${trophiesWon.length > 0 ? `Won: ${trophiesWon.join(", ")}` : "No trophies"}). Received €${(finishBonus / 1_000_000).toFixed(1)}M in league prize money and welcomed a new youth intake.${promoted ? ` You are up: welcome to the ${nextUserLeague?.name}.` : relegated ? ` You go down to the ${nextUserLeague?.name}.` : ""}${departed.length > 0 ? ` Left at the end of their contracts: ${departed.join(", ")}.` : ""}`,
+    body: `Finished #${historyRecord.leaguePosition} last season (${trophiesWon.length > 0 ? `Won: ${trophiesWon.join(", ")}` : "No trophies"}). Received €${(finishBonus / 1_000_000).toFixed(1)}M in league prize money and welcomed a new youth intake.${seasonAwards.goldenBoot ? ` Golden Boot: ${seasonAwards.goldenBoot.name} (${seasonAwards.goldenBoot.statLabel}).` : ""}${promoted ? ` You are up: welcome to the ${nextUserLeague?.name}.` : relegated ? ` You go down to the ${nextUserLeague?.name}.` : ""}${bosmanArrivals.length > 0 ? ` Pre-contract arrivals: ${bosmanArrivals.join(", ")}.` : ""}${departed.length > 0 ? ` Left at the end of their contracts: ${departed.join(", ")}.` : ""}`,
     read: false,
   };
 
@@ -730,14 +1351,31 @@ export function rolloverSeason(state: GameState): GameState {
     fixtures: allFixtures,
     resultsByFixtureId: {},
     liveMatch: null,
+    managerProfile: nextProfile,
+    clubRecords: nextClubRecords,
+    dressingRoom: {
+      cohesion: Math.min(100, (state.dressingRoom?.cohesion ?? 72) + (trophiesWon.length > 0 ? 6 : 2)),
+      leaderIds: selectDressingRoomLeaders(userSquadNext),
+      mentoringPairs: (state.dressingRoom?.mentoringPairs ?? []).filter(
+        (mp) =>
+          userSquadNext.some((p) => p.id === mp.mentorId) &&
+          userSquadNext.some((p) => p.id === mp.menteeId),
+      ),
+    },
+    seasonAwardsHistory: [seasonAwards, ...(state.seasonAwardsHistory ?? [])].slice(0, 20),
+    leaguePositionHistory: [],
     transfers: {
       ...freshTransfers,
       shortlistPlayerIds: state.transfers.shortlistPlayerIds,
       scoutReportsByPlayerId: state.transfers.scoutReportsByPlayerId,
+      negotiations: [],
+      preContracts: (state.transfers.preContracts ?? []).filter((pc) => pc.effectiveSeason > nextSeason),
+      scoutAssignments: [],
+      fogOfWar: state.transfers.fogOfWar ?? false,
     },
     clubOps: {
       ...state.clubOps,
-      cashBalanceEur: state.clubOps.cashBalanceEur + finishBonus,
+      cashBalanceEur: nextCashBalance,
       sponsors: state.clubOps.sponsors.filter((s) => s.expiresSeason >= nextSeason),
       availableSponsorOffers: freshClubOps.availableSponsorOffers,
       youthProspects: freshClubOps.youthProspects,
@@ -755,6 +1393,6 @@ export function rolloverSeason(state: GameState): GameState {
           }
         : null,
     },
-    news: [rolloverNews, ...state.news].slice(0, 100),
+    news: [rolloverNews, ...state.news].slice(0, 120),
   };
 }

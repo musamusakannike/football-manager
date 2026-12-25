@@ -18,7 +18,87 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-export type MatchSoundEffect = "whistle" | "fulltime_whistle" | "goal" | "woodwork" | "card" | "click";
+export type MatchSoundEffect =
+  | "whistle"
+  | "fulltime_whistle"
+  | "goal"
+  | "woodwork"
+  | "card"
+  | "near_miss"
+  | "click";
+
+interface CrowdBed {
+  source: AudioBufferSourceNode;
+  filter: BiquadFilterNode;
+  gain: GainNode;
+}
+
+let activeCrowd: CrowdBed | null = null;
+
+/** Starts a subtle continuous stadium ambience bed that swells dynamically with match momentum. */
+export function startCrowdAmbience(enabled: boolean): void {
+  if (!enabled || activeCrowd) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const bufferSize = ctx.sampleRate * 3;
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  // Softly smoothed pink-ish noise for warm stadium murmur
+  let last = 0;
+  for (let i = 0; i < bufferSize; i++) {
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.04 * white) / 1.04;
+    data[i] = last * 1.9;
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(420, ctx.currentTime);
+  filter.Q.value = 0.85;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.025, ctx.currentTime + 0.6);
+
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  source.start();
+  activeCrowd = { source, filter, gain };
+}
+
+/** Modulates ambient crowd volume & brightness with match intensity (0..1). */
+export function updateCrowdIntensity(intensity: number, enabled: boolean): void {
+  if (!enabled) {
+    stopCrowdAmbience();
+    return;
+  }
+  if (!activeCrowd) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const clamped = Math.max(0, Math.min(1, intensity));
+  const now = ctx.currentTime;
+  activeCrowd.gain.gain.setTargetAtTime(0.02 + clamped * 0.045, now, 0.25);
+  activeCrowd.filter.frequency.setTargetAtTime(380 + clamped * 440, now, 0.25);
+}
+
+export function stopCrowdAmbience(): void {
+  if (!activeCrowd) return;
+  try {
+    activeCrowd.source.stop();
+    activeCrowd.source.disconnect();
+    activeCrowd.filter.disconnect();
+    activeCrowd.gain.disconnect();
+  } catch {
+    // Ignore already stopped
+  }
+  activeCrowd = null;
+}
 
 export function playMatchSound(effect: MatchSoundEffect, enabled: boolean): void {
   if (!enabled) return;
@@ -58,9 +138,10 @@ export function playMatchSound(effect: MatchSoundEffect, enabled: boolean): void
     return;
   }
 
-  if (effect === "goal") {
-    // Synthesized crowd roar (filtered noise swell) + bright celebratory chime
-    const bufferSize = Math.floor(ctx.sampleRate * 1.4);
+  if (effect === "goal" || effect === "near_miss") {
+    const isGoal = effect === "goal";
+    const dur = isGoal ? 1.4 : 0.7;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -72,26 +153,25 @@ export function playMatchSound(effect: MatchSoundEffect, enabled: boolean): void
 
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.setValueAtTime(650, now);
-    filter.frequency.exponentialRampToValueAtTime(1350, now + 0.45);
-    filter.frequency.exponentialRampToValueAtTime(520, now + 1.35);
-    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(isGoal ? 650 : 900, now);
+    filter.frequency.exponentialRampToValueAtTime(isGoal ? 1350 : 480, now + (isGoal ? 0.45 : 0.6));
+    if (isGoal) filter.frequency.exponentialRampToValueAtTime(520, now + 1.35);
+    filter.Q.value = isGoal ? 1.2 : 1.8;
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.25);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+    gain.gain.exponentialRampToValueAtTime(isGoal ? 0.14 : 0.08, now + (isGoal ? 0.25 : 0.1));
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur - 0.04);
 
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     noise.start(now);
-    noise.stop(now + 1.4);
+    noise.stop(now + dur);
     return;
   }
 
   if (effect === "woodwork") {
-    // Metallic bar clang
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";

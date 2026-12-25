@@ -6,6 +6,7 @@ import { createRng } from "../core/prng";
 import { calculatePlayerOverall } from "../core/tactics";
 import { getClubWeeklyWageTotal } from "../transfers/transfers";
 import { createInitialPlayerState } from "../career/availability";
+import { derivePlayerTraits, selectDressingRoomLeaders } from "../career/traits";
 import type { GameState, NewsItem } from "../game/types";
 import type {
   ClubOperationsState,
@@ -530,8 +531,58 @@ export function recordHomeMatchdayIncome(state: GameState, opponentName: string)
   };
 }
 
+export function setMentoringPair(
+  state: GameState,
+  mentorId: string,
+  menteeId: string,
+): ClubActionResult {
+  if (mentorId === menteeId) {
+    return { ok: false, state, message: "A player cannot mentor themselves." };
+  }
+  const squad = state.database.players.filter((p) => p.clubId === state.userClubId);
+  const mentor = squad.find((p) => p.id === mentorId);
+  const mentee = squad.find((p) => p.id === menteeId);
+  if (!mentor || !mentee) {
+    return { ok: false, state, message: "Both players must be in your squad." };
+  }
+  const current = state.dressingRoom ?? {
+    cohesion: 72,
+    leaderIds: selectDressingRoomLeaders(squad),
+    mentoringPairs: [],
+  };
+  const filtered = current.mentoringPairs.filter(
+    (pair) => pair.menteeId !== menteeId && pair.mentorId !== mentorId,
+  );
+  if (filtered.length >= 3) {
+    return { ok: false, state, message: "Maximum of 3 active mentoring pairs at a time." };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      dressingRoom: {
+        ...current,
+        mentoringPairs: [...filtered, { mentorId, menteeId }],
+      },
+    },
+    message: `${mentor.firstName} ${mentor.lastName} is now mentoring ${mentee.firstName} ${mentee.lastName}.`,
+  };
+}
+
+export function removeMentoringPair(state: GameState, menteeId: string): GameState {
+  if (!state.dressingRoom) return state;
+  return {
+    ...state,
+    dressingRoom: {
+      ...state.dressingRoom,
+      mentoringPairs: state.dressingRoom.mentoringPairs.filter((p) => p.menteeId !== menteeId),
+    },
+  };
+}
+
 /**
- * Runs weekly finances (Mondays), weekly training growth, and physio recovery bonus.
+ * Runs weekly finances (Mondays), weekly training growth, tactical familiarity,
+ * veteran-to-youth mentoring, and physio recovery bonus.
  */
 export function runDailyClubOperations(state: GameState): GameState {
   const ops = state.clubOps;
@@ -543,15 +594,16 @@ export function runDailyClubOperations(state: GameState): GameState {
   const extraSharpness =
     getDayOfWeek(state.currentDate) !== 1 || assistantRating === 0 ? 0 : assistantRating >= 80 ? 5 : 3;
 
-  // Apply small physio fitness bonus to user squad
+  // Apply small physio fitness bonus to user squad (iron_man recovers even faster)
   const nextPlayerStates = { ...state.playerStateById };
   const userSquad = state.database.players.filter((p) => p.clubId === state.userClubId);
   for (const p of userSquad) {
     const ps = nextPlayerStates[p.id];
     if (ps) {
+      const ironBonus = derivePlayerTraits(p).includes("iron_man") ? 2 : 0;
       nextPlayerStates[p.id] = {
         ...ps,
-        fitness: Math.min(100, ps.fitness + extraPhysioRecovery),
+        fitness: Math.min(100, ps.fitness + extraPhysioRecovery + ironBonus),
         sharpness:
           extraSharpness > 0 && ps.daysSincePlayed > 7 && ps.injuryDays === 0
             ? Math.max(ps.sharpness, Math.min(80, ps.sharpness + extraSharpness))
@@ -602,7 +654,7 @@ export function runDailyClubOperations(state: GameState): GameState {
 
   const nextCash = ops.cashBalanceEur + sponsorIncome - playerWages - staffWages;
 
-  // 2. Weekly Training Development
+  // 2. Weekly Training Development + Veteran Mentoring + Tactical Familiarity
   const coachRating = ops.staff.find((s) => s.role === "coach")?.rating ?? 60;
   const focusAttrs = TRAINING_FOCUS_ATTRIBUTES[ops.trainingFocus];
   const intensityProb =
@@ -611,7 +663,12 @@ export function runDailyClubOperations(state: GameState): GameState {
   const fitnessCost =
     ops.trainingIntensity === "high" ? 6 : ops.trainingIntensity === "medium" ? 3 : 0;
 
+  const mentorByMentee = new Map(
+    (state.dressingRoom?.mentoringPairs ?? []).map((pair) => [pair.menteeId, pair.mentorId]),
+  );
+  const squadById = new Map(userSquad.map((p) => [p.id, p]));
   const rng = createRng(`train:${state.seed}:${state.currentDate}`);
+
   const updatedPlayers = state.database.players.map((p) => {
     if (p.clubId !== state.userClubId || !p.attributes) return p;
 
@@ -625,23 +682,58 @@ export function runDailyClubOperations(state: GameState): GameState {
     const age = getAgeOnDate(p.dateOfBirth, state.currentDate);
     const ovr = calculatePlayerOverall(p);
     const pot = p.potential ?? ovr;
-    if (age > 28 || ovr >= pot) return p;
+    let nextAttrs = p.attributes;
+    let changed = false;
 
-    const ageFactor = age <= 21 ? 1.35 : age <= 24 ? 1.0 : 0.65;
-    if (!rng.chance((intensityProb + facilityBonus) * ageFactor)) return p;
+    if (age <= 28 && ovr < pot) {
+      const ageFactor = age <= 21 ? 1.35 : age <= 24 ? 1.0 : 0.65;
+      const proBonus = derivePlayerTraits(p).includes("model_professional") ? 1.25 : 1.0;
+      if (rng.chance((intensityProb + facilityBonus) * ageFactor * proBonus)) {
+        const targetAttr = rng.pick(focusAttrs);
+        const curVal = nextAttrs[targetAttr] ?? 50;
+        if (curVal < 98) {
+          nextAttrs = { ...nextAttrs, [targetAttr]: Math.min(99, curVal + 1) };
+          changed = true;
+        }
+      }
+    }
 
-    const targetAttr = rng.pick(focusAttrs);
-    const curVal = p.attributes[targetAttr] ?? 50;
-    if (curVal >= 98) return p;
+    // Mentoring bonus for U22 mentees paired with an experienced mentor
+    const mentorId = mentorByMentee.get(p.id);
+    const mentor = mentorId ? squadById.get(mentorId) : undefined;
+    if (mentor && age <= 22 && ovr < pot) {
+      const mentorTraits = derivePlayerTraits(mentor);
+      const mentorChance = mentorTraits.includes("model_professional") || mentorTraits.includes("leader") ? 0.24 : 0.14;
+      if (rng.chance(mentorChance)) {
+        const mentalKey = rng.pick(["composure", "decisions", "positioning"] as const);
+        const curVal = nextAttrs[mentalKey] ?? 50;
+        if (curVal < 95) {
+          nextAttrs = { ...nextAttrs, [mentalKey]: Math.min(99, curVal + 1) };
+          changed = true;
+        }
+      }
+    }
 
-    return {
-      ...p,
-      attributes: {
-        ...p.attributes,
-        [targetAttr]: Math.min(99, curVal + 1),
+    return changed ? { ...p, attributes: nextAttrs } : p;
+  });
+
+  // Grow active formation familiarity on Mondays
+  const userTactics = state.tacticsByClubId[state.userClubId];
+  let nextTacticsByClubId = state.tacticsByClubId;
+  if (userTactics) {
+    const curFam = userTactics.familiarityByFormation?.[userTactics.formation] ?? 72;
+    const famGain = ops.trainingFocus === "tactical" ? 3 : 1;
+    nextTacticsByClubId = {
+      ...state.tacticsByClubId,
+      [state.userClubId]: {
+        ...userTactics,
+        familiarityByFormation: {
+          ...(userTactics.familiarityByFormation ?? {}),
+          [userTactics.formation]: Math.min(100, curFam + famGain),
+        },
       },
     };
-  });
+  }
 
   return {
     ...state,
@@ -649,6 +741,7 @@ export function runDailyClubOperations(state: GameState): GameState {
       ...state.database,
       players: updatedPlayers,
     },
+    tacticsByClubId: nextTacticsByClubId,
     playerStateById: nextPlayerStates,
     clubOps: {
       ...ops,

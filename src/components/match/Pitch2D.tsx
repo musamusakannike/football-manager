@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import {
   FORMATIONS,
+  PLAYER_ROLES,
   hashString,
   type HighlightStep,
   type LiveMatchSession,
@@ -125,14 +126,16 @@ function teamTokens(
 
     const ballX = side === "home" ? ball.x : 100 - ball.x;
     const ballY = side === "home" ? ball.y : 100 - ball.y;
+    const roleDef = PLAYER_ROLES[team.tactics.playerRoles?.[playerId] ?? "default"];
+    const inwardDir = base.y < 50 ? 1 : base.y > 50 ? -1 : 0;
     let x = base.x;
     let y = 50 + (base.y - 50) * widthScale;
     if (isGk) {
-      x = Math.max(3.5, Math.min(16, 6 + (ballX - 50) * 0.1 + (lineShift > 0 ? 2 : 0)));
+      x = Math.max(3.5, Math.min(16, 6 + (ballX - 50) * 0.1 + (lineShift > 0 ? 2 : 0) + (roleDef?.dx ?? 0) * 0.5));
       y = 50 + (ballY - 50) * 0.14;
     } else {
-      x = Math.max(9, Math.min(94, base.x + (ballX - 50) * 0.34 + lineShift + push));
-      y = Math.max(6, Math.min(94, y + (ballY - 50) * 0.22));
+      x = Math.max(9, Math.min(94, base.x + (ballX - 50) * 0.34 + lineShift + push + (roleDef?.dx ?? 0) * 0.65));
+      y = Math.max(6, Math.min(94, y + (ballY - 50) * 0.22 + inwardDir * (roleDef?.inward ?? 0) * 0.65));
     }
     tokens.push({
       playerId,
@@ -416,14 +419,27 @@ export function Pitch2D(props: Pitch2DProps) {
       ctx.drawImage(stadium, 0, 0, w, h);
 
       const shotLike = step ? SHOT_ACTIONS.has(step.action) : false;
+      const curvedLike = step
+        ? ["cross", "corner", "free_kick", "shot", "through_ball"].includes(step.action)
+        : false;
       if (step) {
         ctx.save();
         ctx.setLineDash(shotLike ? [] : [5, 4]);
-        ctx.strokeStyle = shotLike ? "rgba(255,255,255,0.9)" : "rgba(248,250,252,0.55)";
-        ctx.lineWidth = shotLike ? 2.2 : 1.4;
+        ctx.strokeStyle = shotLike ? "rgba(255,255,255,0.92)" : "rgba(248,250,252,0.58)";
+        ctx.lineWidth = shotLike ? 2.4 : 1.5;
         ctx.beginPath();
-        ctx.moveTo(px(step.from.x), py(step.from.y));
-        ctx.lineTo(px(ball.x), py(ball.y));
+        const sx = px(step.from.x);
+        const sy = py(step.from.y);
+        const ex = px(ball.x);
+        const ey = py(ball.y);
+        ctx.moveTo(sx, sy);
+        if (curvedLike) {
+          const mx = (sx + ex) / 2;
+          const my = (sy + ey) / 2 + (step.from.y < 50 ? 12 : -12);
+          ctx.quadraticCurveTo(mx, my, ex, ey);
+        } else {
+          ctx.lineTo(ex, ey);
+        }
         ctx.stroke();
         ctx.restore();
       }
@@ -528,8 +544,17 @@ export function Pitch2D(props: Pitch2DProps) {
         }
       }
 
-      // Weather and caption stay fixed to the screen, not the pitch.
+      // Weather, floodlights, and caption stay fixed to the screen, not the pitch.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (s.environment.nightMatch) {
+        for (const [fx, fy] of [[0, 0], [w, 0], [0, h], [w, h]] as const) {
+          const grad = ctx.createRadialGradient(fx, fy, 4, fx, fy, w * 0.34);
+          grad.addColorStop(0, "rgba(224,242,254,0.16)");
+          grad.addColorStop(1, "rgba(224,242,254,0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        }
+      }
       const weather = s.environment.weather;
       if (weather === "rain" || weather === "snow") {
         const drift = reduced ? 0 : now;

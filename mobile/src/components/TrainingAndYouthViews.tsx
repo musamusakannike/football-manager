@@ -1,9 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getAgeOnDate, type TrainingFocus, type TrainingIntensity } from '@/engine';
+import {
+  getAgeOnDate,
+  playerName,
+  selectDressingRoomLeaders,
+  type TrainingFocus,
+  type TrainingIntensity,
+} from '@/engine';
 import { POSITION_NAMES } from '@shared-ui/readings';
-import { Button, Panel, SectionBar } from '@/components/Primitives';
+import { Button, HairlineMeter, Panel, PickerButton, SectionBar } from '@/components/Primitives';
 import { PlayerAvatar } from '@/components/ProceduralAssets';
 import { useGameStore } from '@/store/gameStore';
 import { useAppTheme } from '@/theme/tokens';
@@ -62,10 +68,26 @@ function RadioGroup<T extends string>({
 
 export function TrainingView() {
   const theme = useAppTheme();
-  const ops = useGameStore((s) => s.career?.clubOps);
+  const career = useGameStore((s) => s.career);
   const setTrainingPlanAction = useGameStore((s) => s.setTrainingPlanAction);
-  if (!ops) return null;
+  const setMentoringPairAction = useGameStore((s) => s.setMentoringPairAction);
+  const removeMentoringPairAction = useGameStore((s) => s.removeMentoringPairAction);
+
+  const [mentorId, setMentorId] = useState('');
+  const [menteeId, setMenteeId] = useState('');
+
+  if (!career) return null;
+  const ops = career.clubOps;
   const coach = ops.staff.find((s) => s.role === 'coach');
+
+  const squad = career.database.players.filter((p) => p.clubId === career.userClubId);
+  const playersById = new Map(squad.map((p) => [p.id, p]));
+  const mentors = squad.filter((p) => getAgeOnDate(p.dateOfBirth, career.currentDate) >= 27);
+  const mentees = squad.filter((p) => getAgeOnDate(p.dateOfBirth, career.currentDate) <= 22);
+  const leaderIds = selectDressingRoomLeaders(squad);
+  const leaders = leaderIds.map((id) => playersById.get(id)).filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const cohesion = career.dressingRoom?.cohesion ?? 72;
+  const pairs = career.dressingRoom?.mentoringPairs ?? [];
 
   return (
     <View style={{ gap: 14 }}>
@@ -85,6 +107,100 @@ export function TrainingView() {
           value={ops.trainingIntensity}
           onChange={(intensity) => setTrainingPlanAction(ops.trainingFocus, intensity)}
         />
+      </Panel>
+
+      <Panel style={{ padding: 14, gap: 12 }}>
+        <Text style={{ fontSize: 15, fontWeight: '800', color: theme.foreground }}>
+          Dressing Room &amp; Mentoring
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Text style={{ fontSize: 12, color: theme.muted }}>Cohesion</Text>
+          <HairlineMeter value={cohesion} tone="auto" />
+          <Text style={{ fontSize: 12, fontWeight: '800', color: theme.foreground }}>{cohesion}%</Text>
+        </View>
+        {leaders.length > 0 ? (
+          <Text style={{ fontSize: 12, color: theme.muted }}>
+            Leaders:{' '}
+            <Text style={{ fontWeight: '700', color: theme.foreground }}>
+              {leaders.map((l) => playerName(l)).join(', ')}
+            </Text>
+          </Text>
+        ) : null}
+
+        {pairs.map((pair) => {
+          const m = playersById.get(pair.mentorId);
+          const y = playersById.get(pair.menteeId);
+          return (
+            <View
+              key={pair.menteeId}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: 10,
+                borderRadius: 8,
+                backgroundColor: theme.surface2,
+                gap: 8,
+              }}
+            >
+              <Text style={{ fontSize: 12, color: theme.foreground, flex: 1 }}>
+                <Text style={{ fontWeight: '800' }}>{m ? playerName(m) : 'Veteran'}</Text> →{' '}
+                <Text style={{ fontWeight: '800' }}>{y ? playerName(y) : 'Youth'}</Text>
+              </Text>
+              <Button
+                label="Remove"
+                onPress={() => removeMentoringPairAction(pair.menteeId)}
+                style={{ minHeight: 34, paddingHorizontal: 10 }}
+              />
+            </View>
+          );
+        })}
+
+        {mentors.length > 0 && mentees.length > 0 ? (
+          <View style={{ gap: 8 }}>
+            <PickerButton
+              label="Mentor (27+)"
+              value={mentorId}
+              options={[
+                { id: '', label: 'Select veteran…' },
+                ...mentors.map((p) => ({
+                  id: p.id,
+                  label: `${playerName(p)} (${p.positions.primary}, ${getAgeOnDate(p.dateOfBirth, career.currentDate)})`,
+                })),
+              ]}
+              onChange={setMentorId}
+            />
+            <PickerButton
+              label="Youth (U22)"
+              value={menteeId}
+              options={[
+                { id: '', label: 'Select youth…' },
+                ...mentees.map((p) => ({
+                  id: p.id,
+                  label: `${playerName(p)} (${p.positions.primary}, ${getAgeOnDate(p.dateOfBirth, career.currentDate)})`,
+                })),
+              ]}
+              onChange={setMenteeId}
+            />
+            <Button
+              kind="primary"
+              label="Pair Mentor & Youth"
+              disabled={!mentorId || !menteeId}
+              onPress={() => {
+                const res = setMentoringPairAction(mentorId, menteeId);
+                if (res.ok) {
+                  setMentorId('');
+                  setMenteeId('');
+                }
+              }}
+              fullWidth
+            />
+          </View>
+        ) : (
+          <Text style={{ fontSize: 12, color: theme.muted }}>
+            Requires at least one veteran (27+) and one youth (U22) in your squad.
+          </Text>
+        )}
       </Panel>
 
       <Text style={{ fontSize: 13, lineHeight: 19, color: theme.muted, paddingHorizontal: 4 }}>

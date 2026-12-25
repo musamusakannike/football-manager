@@ -2,7 +2,10 @@ import type { GameState, PlayerCareerState } from "../game/types";
 import { createInitialPlayerState } from "../career/availability";
 import { pickInjuryType } from "../career/injuries";
 import { createInitialPulse } from "../career/pulse";
+import { createInitialAiManagers, createInitialManagerProfile } from "../career/managers";
+import { selectDressingRoomLeaders } from "../career/traits";
 import {
+  autoPickCaptainAndSetPieces,
   computeEffectiveTacticalProfile,
   normalizeTactics,
   type ClubTactics,
@@ -152,13 +155,28 @@ function migrateLiveMatch(
 }
 
 /**
- * Migrates any saved GameState (v1, v2 -> v3) into the current schema version losslessly.
+ * Migrates any saved GameState (v1, v2, v3 -> v4) into the current schema version losslessly.
+ * Preserves every existing match result, standing, squad stat, injury, suspension, budget, and active live match.
  */
 export function migrateGameState(rawState: GameState, fromVersion = 1): GameState {
-  // Normalize all tactics entries so v1 saves gain default pressing/tempo/width/line/passing/instructions
+  const season = rawState.season ?? 2026;
+  const seed = rawState.seed ?? 2026;
+  const userSquad = (rawState.database?.players ?? []).filter((p) => p.clubId === rawState.userClubId);
+
+  // Normalize all tactics entries so v1-v3 saves gain default roles, familiarity (72%), captain & set-piece takers
   const migratedTactics: Record<string, ClubTactics> = {};
   for (const [clubId, tactics] of Object.entries(rawState.tacticsByClubId ?? {})) {
-    migratedTactics[clubId] = normalizeTactics(tactics);
+    const norm = normalizeTactics(tactics);
+    if (clubId === rawState.userClubId && (!norm.captainId || !norm.setPieceTakers.penalty)) {
+      const auto = autoPickCaptainAndSetPieces(userSquad, norm.lineup);
+      norm.captainId = norm.captainId ?? auto.captainId;
+      norm.setPieceTakers = {
+        penalty: norm.setPieceTakers.penalty ?? auto.setPieceTakers.penalty,
+        freeKick: norm.setPieceTakers.freeKick ?? auto.setPieceTakers.freeKick,
+        corners: norm.setPieceTakers.corners ?? auto.setPieceTakers.corners,
+      };
+    }
+    migratedTactics[clubId] = norm;
   }
 
   const migratedLiveMatch = migrateLiveMatch(
@@ -169,12 +187,15 @@ export function migrateGameState(rawState: GameState, fromVersion = 1): GameStat
       Boolean(rawState.liveMatch),
   );
 
-  // v3: bans, injury types, form, and match rhythm per player. Known fields always win over defaults.
+  // v3 & v4: bans, injury types, form, rhythm, and careerHistory per player. Known fields always win over defaults.
   const playerStateById: Record<string, PlayerCareerState> = {};
   for (const [id, ps] of Object.entries(rawState.playerStateById ?? {})) {
     const migrated = createInitialPlayerState(ps);
     if (migrated.injuryDays > 0 && !migrated.injuryType) {
       migrated.injuryType = pickInjuryType(migrated.injuryDays, id).id;
+    }
+    if (!migrated.careerHistory) {
+      migrated.careerHistory = [];
     }
     playerStateById[id] = migrated;
   }
@@ -195,31 +216,68 @@ export function migrateGameState(rawState: GameState, fromVersion = 1): GameStat
     }
   }
 
+  const baseTransfers = rawState.transfers ?? createInitialTransferState(rawState.database);
+  const migratedTransfers = {
+    ...baseTransfers,
+    negotiations: baseTransfers.negotiations ?? [],
+    preContracts: baseTransfers.preContracts ?? [],
+    scoutAssignments: baseTransfers.scoutAssignments ?? [],
+    // Fog of War defaults to OFF on migrated saves so existing players never lose visibility unexpectedly
+    fogOfWar: baseTransfers.fogOfWar ?? false,
+  };
+
+  const baseCompetitions =
+    rawState.competitions ??
+    createInitialCompetitionsState({
+      db: rawState.database,
+      userClubId: rawState.userClubId,
+      userLeagueId: rawState.userLeagueId,
+      season,
+      seasonStartDate: `${season}-08-01`,
+      seed,
+    }).competitions;
+
+  const userClub = rawState.database?.clubs?.find((c) => c.id === rawState.userClubId);
+  const userLeague = rawState.database?.leagues?.find((l) => l.id === rawState.userLeagueId);
+
+  const migratedProfile =
+    rawState.managerProfile ??
+    (() => {
+      const p = createInitialManagerProfile(userClub, userLeague?.name ?? rawState.userLeagueId, season);
+      const pastTrophies = baseCompetitions.board.history.flatMap((h) =>
+        h.trophiesWon.map((t) => `${t} (${h.season})`),
+      );
+      p.trophiesWon = pastTrophies;
+      return p;
+    })();
+
   return {
     ...rawState,
     tacticsByClubId: migratedTactics,
     playerStateById,
     pulse: { ...createInitialPulse(), ...(rawState.pulse ?? {}) },
     liveMatch: migratedLiveMatch,
-    transfers: rawState.transfers ?? createInitialTransferState(rawState.database),
+    transfers: migratedTransfers,
     clubOps:
       rawState.clubOps ??
-      createInitialClubOperations(
-        rawState.database,
-        rawState.userClubId,
-        rawState.season ?? 2026,
-        rawState.seed ?? 2026,
-      ),
-    competitions:
-      rawState.competitions ??
-      createInitialCompetitionsState({
-        db: rawState.database,
-        userClubId: rawState.userClubId,
-        userLeagueId: rawState.userLeagueId,
-        season: rawState.season ?? 2026,
-        seasonStartDate: `${rawState.season ?? 2026}-08-01`,
-        seed: rawState.seed ?? 2026,
-      }).competitions,
+      createInitialClubOperations(rawState.database, rawState.userClubId, season, seed),
+    competitions: baseCompetitions,
+    aiManagersByClubId:
+      rawState.aiManagersByClubId ?? createInitialAiManagers(rawState.database, season, seed),
+    managerProfile: migratedProfile,
+    dressingRoom: rawState.dressingRoom ?? {
+      cohesion: 72,
+      leaderIds: selectDressingRoomLeaders(userSquad),
+      mentoringPairs: [],
+    },
+    clubRecords: rawState.clubRecords ?? {
+      longestUnbeatenRun: 0,
+      currentUnbeatenRun: 0,
+    },
+    seasonAwardsHistory: rawState.seasonAwardsHistory ?? [],
+    leaguePositionHistory: rawState.leaguePositionHistory ?? [],
+    sacked: rawState.sacked ?? false,
+    ...(rawState.sackedJobOffers ? { sackedJobOffers: rawState.sackedJobOffers } : {}),
     extensions: {
       ...(rawState.extensions ?? {}),
       ...(fromVersion < CURRENT_SAVE_SCHEMA_VERSION

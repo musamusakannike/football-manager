@@ -1,17 +1,22 @@
 import type {
   ClubTactics,
+  CornerRoutine,
   DefensiveLine,
   EffectiveTacticalProfile,
   FormationId,
   Mentality,
   NormalizedClubTactics,
+  OppositionInstructions,
   PassingStyle,
   PitchCoord,
   PlayerInstruction,
+  PlayerRole,
   PressingIntensity,
+  SetPieceTakers,
   TacticalWidth,
   Tempo,
 } from "../core/tactics";
+import type { AiManagerArchetype } from "../career/managers";
 
 export type MatchSide = "home" | "away";
 
@@ -215,6 +220,26 @@ export interface PenaltyShootout {
 
 export type WeatherCondition = "clear" | "overcast" | "rain" | "windy" | "snow";
 
+export interface SimultaneousMatchGoal {
+  minute: number;
+  side: MatchSide;
+  text: string;
+}
+
+export interface SimultaneousMatchTimeline {
+  fixtureId: string;
+  competitionId: string;
+  homeClubId: string;
+  awayClubId: string;
+  homeShortName: string;
+  awayShortName: string;
+  homeName: string;
+  awayName: string;
+  goals: SimultaneousMatchGoal[];
+  finalHomeGoals: number;
+  finalAwayGoals: number;
+}
+
 export interface MatchEnvironment {
   weather: WeatherCondition;
   temperatureC: number;
@@ -224,6 +249,8 @@ export interface MatchEnvironment {
   stadiumName: string;
   capacity: number;
   attendance: number;
+  /** Floodlit evening kick-off (cups, continental, and marquee midweek ties) */
+  nightMatch?: boolean;
 }
 
 export interface MomentumPoint {
@@ -261,6 +288,11 @@ export interface TacticalChangePatch {
   defensiveLine?: DefensiveLine;
   passingStyle?: PassingStyle;
   playerInstruction?: { playerId: string; instruction: PlayerInstruction };
+  playerRole?: { playerId: string; role: PlayerRole };
+  captainId?: string;
+  setPieceTakers?: Partial<SetPieceTakers>;
+  cornerRoutine?: CornerRoutine;
+  oppositionInstructions?: OppositionInstructions;
 }
 
 export interface TacticalTransition {
@@ -306,6 +338,8 @@ export interface PreMatchReport {
   tacticalSummary: string;
   assistantRecommendation: string;
   recommendedPatch?: TacticalChangePatch;
+  opponentManagerName?: string;
+  opponentArchetypeLabel?: string;
 }
 
 export type PressTone = "praise" | "composed" | "demanding";
@@ -358,6 +392,8 @@ export interface LiveTeamState {
   shortName?: string;
   colors?: ClubColorPair;
   reputation?: number;
+  managerName?: string;
+  managerArchetype?: AiManagerArchetype;
   tactics: NormalizedClubTactics;
   onPitchIds: string[];
   benchIds: string[];
@@ -385,6 +421,10 @@ export interface LiveTeamState {
   sharpnessByPlayerId?: Record<string, number>;
   /** Players recently back from injury, who are easier to hurt again. */
   fragileIds?: string[];
+  /** Season goals entering kickoff for milestone commentary */
+  priorSeasonGoalsByPlayerId?: Record<string, number>;
+  /** Appearance counts entering kickoff for debut commentary */
+  priorAppearancesByPlayerId?: Record<string, number>;
   stats: TeamMatchStats;
 }
 
@@ -406,6 +446,8 @@ export interface LiveMatchSession {
     | "finished";
   /** A knockout tie must produce a winner: extra time, then penalties. */
   knockout?: boolean;
+  /** For two-legged knockout ties: goals already scored by home/away in Leg 1 */
+  aggregateLeg1?: { homeGoals: number; awayGoals: number };
   shootout?: PenaltyShootout;
   occasion?: MatchOccasion;
   rngState: number;
@@ -429,6 +471,8 @@ export interface LiveMatchSession {
   pressCompleted: boolean;
   pressMoraleDelta: number;
   pressBoardDelta: number;
+  /** Simultaneous same-day rival matches for Live Table & Goal Flashes */
+  aroundTheGrounds?: SimultaneousMatchTimeline[];
 }
 
 export type LegacyClubTactics = ClubTactics;

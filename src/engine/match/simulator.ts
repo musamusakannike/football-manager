@@ -13,6 +13,8 @@ import {
 } from "../core/tactics";
 import type { Fixture } from "../league/schedule";
 import { pickInjuryType } from "../career/injuries";
+import { derivePlayerTraits } from "../career/traits";
+import type { AiManagerArchetype } from "../career/managers";
 import { runAiManagerForSide } from "./aiManager";
 import * as say from "./commentary";
 import { createShootout, orderPenaltyTakers, takeShootoutKick, type ShootoutTeam } from "./shootout";
@@ -138,7 +140,21 @@ function getAttr(
   // Tired players lose effectiveness sharply below 65% fitness
   const fatiguePenalty = fitness >= 70 ? 1.0 - (100 - fitness) * 0.002 : 0.94 - (70 - fitness) * 0.0062;
   const moraleFactor = 0.93 + (clamp(morale + (team.activeShout?.moraleBoost ?? 0), 20, 100) / 100) * 0.13;
-  const composureBump = key === "composure" || key === "decisions" ? shoutComposure : 0;
+  const captainOnPitch =
+    Boolean(team.tactics.captainId) &&
+    team.onPitchIds.includes(team.tactics.captainId!) &&
+    !team.sentOffIds.includes(team.tactics.captainId!);
+  const captainAura = captainOnPitch && (key === "composure" || key === "decisions") ? 1.5 : 0;
+  const composureBump = (key === "composure" || key === "decisions" ? shoutComposure : 0) + captainAura;
+
+  // Subtle playstyle trait boost (keeps tuned engine averages intact while differentiating players)
+  const traits = derivePlayerTraits(player);
+  let traitBump = 0;
+  if (key === "finishing" && traits.includes("clinical_finisher")) traitBump += 2.2;
+  if (key === "shooting" && traits.includes("long_shot_specialist")) traitBump += 2.2;
+  if ((key === "vision" || key === "passing") && traits.includes("playmaker_vision")) traitBump += 1.8;
+  if (key === "heading" && traits.includes("aerial_threat")) traitBump += 2.5;
+  if (key === "tackling" && traits.includes("dives_into_tackles")) traitBump += 1.8;
 
   // Booked players hold back slightly in tackles unless risking a second yellow
   const booked = (team.yellowCardsByPlayerId[player.id] ?? 0) >= 1;
@@ -147,7 +163,11 @@ function getAttr(
   const sharpness = team.sharpnessByPlayerId?.[player.id];
   const sharpnessFactor = sharpness === undefined ? 1.0 : 1 + (sharpness - 85) * 0.001;
 
-  return clamp((base + composureBump) * fatiguePenalty * moraleFactor * bookedFactor * sharpnessFactor, 18, 99);
+  return clamp(
+    (base + composureBump + traitBump) * fatiguePenalty * moraleFactor * bookedFactor * sharpnessFactor,
+    18,
+    99,
+  );
 }
 
 function ensurePlayerActions(team: LiveTeamState, playerId: string | undefined): PlayerMatchActions | null {
@@ -185,6 +205,18 @@ function getGoalkeeper(team: LiveTeamState, playersById: ReadonlyMap<string, Pla
   return playersById.get(team.onPitchIds[0]);
 }
 
+function pickDesignatedTaker(
+  team: LiveTeamState,
+  playersById: ReadonlyMap<string, Player>,
+  kind: "penalty" | "freeKick" | "corners",
+): { player: Player; slot: Position; slotIndex: number } | undefined {
+  const designatedId = team.tactics.setPieceTakers?.[kind];
+  if (!designatedId) return undefined;
+  const active = getActivePlayers(team, playersById);
+  const found = active.find((a) => a.player.id === designatedId);
+  return found ? { player: found.player, slot: found.slot, slotIndex: found.slotIndex } : undefined;
+}
+
 function pickPlayerForPhase(
   team: LiveTeamState,
   playersById: ReadonlyMap<string, Player>,
@@ -197,6 +229,7 @@ function pickPlayerForPhase(
 
   const weights = active.map(({ player, slot, group }) => {
     const instr = team.tactics.playerInstructions[player.id] ?? "balanced";
+    const role = team.tactics.playerRoles?.[player.id] ?? "default";
     let w = 1;
 
     switch (phase) {
@@ -205,6 +238,9 @@ function pickPlayerForPhase(
         const vis = getAttr(player, "vision", team);
         w = (group === "DEF" ? 3.2 : group === "MID" ? 4.0 : group === "GK" ? 1.4 : 0.6) * (0.5 + (pas + vis) / 200);
         if (instr === "stay_back") w *= 1.25;
+        if (role === "ball_playing_cb" || role === "deep_playmaker" || role === "sweeper_keeper" || role === "inverted_fb") {
+          w *= 1.28;
+        }
         break;
       }
       case "progress": {
@@ -214,6 +250,10 @@ function pickPlayerForPhase(
         w = (group === "MID" ? 4.8 : group === "FWD" ? 2.6 : group === "DEF" ? 1.5 : 0.05) * (0.45 + (pas + vis + drb) / 260);
         if (instr === "roam" || instr === "get_forward") w *= 1.3;
         if (instr === "stay_back") w *= 0.72;
+        if (role === "advanced_playmaker" || role === "deep_playmaker" || role === "false_nine" || role === "box_to_box") {
+          w *= 1.26;
+        }
+        if (role === "anchor") w *= 0.78;
         break;
       }
       case "wide": {
@@ -223,6 +263,8 @@ function pickPlayerForPhase(
         w = (isWideSlot ? 5.2 : group === "MID" ? 1.4 : group === "FWD" ? 1.5 : 0.3) * (0.5 + (pace + drb) / 200);
         if (instr === "get_forward") w *= 1.3;
         if (instr === "stay_back") w *= 0.65;
+        if (role === "winger" || role === "wing_back") w *= 1.32;
+        if (role === "inverted_winger" || role === "inverted_fb") w *= 0.82;
         break;
       }
       case "finisher": {
@@ -231,12 +273,15 @@ function pickPlayerForPhase(
         w = (group === "FWD" ? 6.0 : group === "MID" ? 2.4 : group === "DEF" ? 0.55 : 0.01) * (0.45 + (fin + pos) / 185);
         if (instr === "shoot_more" || instr === "get_forward") w *= 1.35;
         if (instr === "stay_back") w *= 0.55;
+        if (role === "poacher" || role === "inverted_winger") w *= 1.28;
+        if (role === "false_nine" || role === "anchor") w *= 0.76;
         break;
       }
       case "header": {
         const hed = getAttr(player, "heading", team);
         const str = getAttr(player, "strength", team);
         w = (group === "FWD" ? 4.6 : slot === "CB" ? 3.4 : group === "MID" ? 1.5 : 0.25) * (0.4 + (hed + str) / 180);
+        if (role === "target_man" || role === "stopper") w *= 1.32;
         break;
       }
       case "defender": {
@@ -244,6 +289,7 @@ function pickPlayerForPhase(
         const mrk = getAttr(player, "marking", team, true);
         w = (group === "DEF" ? 4.6 : slot === "DM" ? 3.5 : group === "MID" ? 2.2 : 0.45) * (0.5 + (tkl + mrk) / 200);
         if (instr === "tight_mark" || instr === "stay_back") w *= 1.25;
+        if (role === "anchor" || role === "stopper") w *= 1.28;
         break;
       }
       case "presser": {
@@ -251,6 +297,7 @@ function pickPlayerForPhase(
         const sta = getAttr(player, "stamina", team);
         w = (group === "MID" ? 3.8 : group === "FWD" ? 3.4 : group === "DEF" ? 1.6 : 0.05) * (0.5 + (pace + sta) / 200);
         if (instr === "tight_mark") w *= 1.25;
+        if (role === "box_to_box") w *= 1.25;
         break;
       }
       case "set_piece": {
@@ -292,6 +339,8 @@ function createEnvironment(fixture: Fixture, homeClub: Club, rng: SeededRng): Ma
   const refereeStrictness = round2(0.8 + rng.next() * 0.45);
   const fillRate = clamp(0.72 + (homeClub.reputation - 55) * 0.004 + rng.next() * 0.14, 0.58, 0.99);
   const attendance = Math.round((homeClub.stadium.capacity * fillRate) / 50) * 50;
+  const nightMatch =
+    fixture.competitionType !== "league" || hashString(`night:${fixture.id}`) % 5 === 0;
 
   return {
     weather,
@@ -301,6 +350,7 @@ function createEnvironment(fixture: Fixture, homeClub: Club, rng: SeededRng): Ma
     stadiumName: homeClub.stadium.name,
     capacity: homeClub.stadium.capacity,
     attendance,
+    nightMatch,
   };
 }
 
@@ -311,6 +361,12 @@ function buildLiveTeamState(
   initialMorale: Readonly<Record<string, number>>,
   initialSharpness?: Readonly<Record<string, number>>,
   fragilePlayerIds?: ReadonlySet<string>,
+  extras?: {
+    managerName?: string;
+    managerArchetype?: AiManagerArchetype;
+    priorSeasonGoalsByPlayerId?: Readonly<Record<string, number>>;
+    priorAppearancesByPlayerId?: Readonly<Record<string, number>>;
+  },
 ): LiveTeamState {
   const tactics = normalizeTactics(rawTactics);
   const onPitchIds = [...tactics.lineup];
@@ -333,6 +389,22 @@ function buildLiveTeamState(
       ? { sharpnessByPlayerId: Object.fromEntries(matchday.map((id) => [id, initialSharpness[id] ?? 80])) }
       : {}),
     ...(fragilePlayerIds ? { fragileIds: matchday.filter((id) => fragilePlayerIds.has(id)) } : {}),
+    ...(extras?.managerName ? { managerName: extras.managerName } : {}),
+    ...(extras?.managerArchetype ? { managerArchetype: extras.managerArchetype } : {}),
+    ...(extras?.priorSeasonGoalsByPlayerId
+      ? {
+          priorSeasonGoalsByPlayerId: Object.fromEntries(
+            matchday.map((id) => [id, extras.priorSeasonGoalsByPlayerId![id] ?? 0]),
+          ),
+        }
+      : {}),
+    ...(extras?.priorAppearancesByPlayerId
+      ? {
+          priorAppearancesByPlayerId: Object.fromEntries(
+            matchday.map((id) => [id, extras.priorAppearancesByPlayerId![id] ?? 0]),
+          ),
+        }
+      : {}),
     clubId: club.id,
     clubName: club.name,
     shortName: club.shortName,
@@ -495,6 +567,10 @@ function cloneTeam(team: LiveTeamState): LiveTeamState {
       lineup: [...team.tactics.lineup],
       bench: [...team.tactics.bench],
       playerInstructions: { ...team.tactics.playerInstructions },
+      playerRoles: { ...(team.tactics.playerRoles ?? {}) },
+      setPieceTakers: { ...(team.tactics.setPieceTakers ?? {}) },
+      familiarityByFormation: { ...(team.tactics.familiarityByFormation ?? {}) },
+      oppositionInstructions: { ...(team.tactics.oppositionInstructions ?? {}) },
     },
     onPitchIds: [...team.onPitchIds],
     benchIds: [...team.benchIds],
@@ -525,6 +601,13 @@ export function createLiveMatch(params: {
   initialMorale?: Readonly<Record<string, number>>;
   initialSharpness?: Readonly<Record<string, number>>;
   fragilePlayerIds?: ReadonlySet<string>;
+  homeManager?: { name?: string; archetype?: AiManagerArchetype };
+  awayManager?: { name?: string; archetype?: AiManagerArchetype };
+  priorSeasonGoalsByPlayerId?: Readonly<Record<string, number>>;
+  priorAppearancesByPlayerId?: Readonly<Record<string, number>>;
+  aroundTheGrounds?: LiveMatchSession["aroundTheGrounds"];
+  knockout?: boolean;
+  aggregateLeg1?: { homeGoals: number; awayGoals: number };
   occasion?: MatchOccasion;
   userSide?: MatchSide | null;
   seed: string | number;
@@ -550,7 +633,9 @@ export function createLiveMatch(params: {
     firstHalfStoppage,
     stoppageMinutes,
     status: "pre_match",
-    knockout: params.fixture.competitionType !== "league",
+    knockout: params.knockout ?? params.fixture.competitionType !== "league",
+    ...(params.aggregateLeg1 ? { aggregateLeg1: params.aggregateLeg1 } : {}),
+    ...(params.aroundTheGrounds ? { aroundTheGrounds: params.aroundTheGrounds } : {}),
     occasion: params.occasion,
     rngState: rng.getState(),
     homeGoals: 0,
@@ -562,6 +647,12 @@ export function createLiveMatch(params: {
       initialMorale,
       params.initialSharpness,
       params.fragilePlayerIds,
+      {
+        managerName: params.homeManager?.name,
+        managerArchetype: params.homeManager?.archetype,
+        priorSeasonGoalsByPlayerId: params.priorSeasonGoalsByPlayerId,
+        priorAppearancesByPlayerId: params.priorAppearancesByPlayerId,
+      },
     ),
     away: buildLiveTeamState(
       params.awayClub,
@@ -570,6 +661,12 @@ export function createLiveMatch(params: {
       initialMorale,
       params.initialSharpness,
       params.fragilePlayerIds,
+      {
+        managerName: params.awayManager?.name,
+        managerArchetype: params.awayManager?.archetype,
+        priorSeasonGoalsByPlayerId: params.priorSeasonGoalsByPlayerId,
+        priorAppearancesByPlayerId: params.priorAppearancesByPlayerId,
+      },
     ),
     events: [],
     shots: [],
@@ -1348,6 +1445,7 @@ function resolveShot(params: {
       shotOutcome: "goal",
       text: say.goal({
         minute,
+        addedMinute: addedMinute || undefined,
         shooter,
         assister,
         club: atkTeam.clubName,
@@ -1358,6 +1456,12 @@ function resolveShot(params: {
         goalsFor: attackingSide === "home" ? homeGoals : awayGoals,
         goalsAgainst: attackingSide === "home" ? awayGoals : homeGoals,
         scoreLine: `${homeClubName} ${homeGoals}–${awayGoals} ${awayClubName}`,
+        matchGoalNumber: atkTeam.goalsByPlayerId[shooter.id] ?? 1,
+        seasonGoalTotal:
+          (atkTeam.priorSeasonGoalsByPlayerId?.[shooter.id] ?? 0) +
+          (atkTeam.goalsByPlayerId[shooter.id] ?? 1),
+        isDebut: (atkTeam.priorAppearancesByPlayerId?.[shooter.id] ?? 1) === 0,
+        isBigGamePlayer: derivePlayerTraits(shooter).includes("big_game_player"),
       }),
     });
 
@@ -1955,7 +2059,10 @@ export function stepMatchMinute(
 
             if (penStands) {
               atkTeam.stats.penaltiesWon = (atkTeam.stats.penaltiesWon ?? 0) + 1;
-              const taker = pickPlayerForPhase(atkTeam, playersById, "finisher", undefined, rng) ?? builder;
+              const taker =
+                pickDesignatedTaker(atkTeam, playersById, "penalty") ??
+                pickPlayerForPhase(atkTeam, playersById, "finisher", undefined, rng) ??
+                builder;
               const keeper = getGoalkeeper(defTeam, playersById);
               const spotCoord = toAbsoluteCoord(atkSide, 88, 50);
 
@@ -2012,7 +2119,9 @@ export function stepMatchMinute(
             }
           } else if (foulRelX >= 72 && rng.chance(0.45)) {
             // Dangerous FREE KICK (direct shot or whipped delivery)
-            const taker = pickPlayerForPhase(atkTeam, playersById, "set_piece", undefined, rng);
+            const taker =
+              pickDesignatedTaker(atkTeam, playersById, "freeKick") ??
+              pickPlayerForPhase(atkTeam, playersById, "set_piece", undefined, rng);
             const keeper = getGoalkeeper(defTeam, playersById);
             const fkCoord = toAbsoluteCoord(atkSide, foulRelX, foulRelY);
             if (taker) {
@@ -2365,7 +2474,9 @@ export function stepMatchMinute(
 
           // Follow-up CORNER KICK resolution if a corner was just won!
           if (cornerFromPlay && rng.chance(0.55)) {
-            const cornerTaker = pickPlayerForPhase(atkTeam, playersById, "set_piece", undefined, rng);
+            const cornerTaker =
+              pickDesignatedTaker(atkTeam, playersById, "corners") ??
+              pickPlayerForPhase(atkTeam, playersById, "set_piece", undefined, rng);
             const target = pickPlayerForPhase(atkTeam, playersById, "header", cornerTaker?.player.id, rng);
             const cornerY = rng.chance(0.5) ? 5 : 95;
             const cornerCoord = toAbsoluteCoord(atkSide, 98, cornerY);
@@ -2543,6 +2654,8 @@ export function stepMatchMinute(
     { minute: nextMinute, addedMinute: nextAdded || undefined, value: Math.round(momentum) },
   ];
 
+  const aggHome = homeGoals + (session.aggregateLeg1?.homeGoals ?? 0);
+  const aggAway = awayGoals + (session.aggregateLeg1?.awayGoals ?? 0);
   // Check Half-Time and Full-Time transitions
   if (nextStatus === "first_half" && nextMinute === 45 && nextAdded >= firstHalfStoppage) {
     nextStatus = "halftime";
@@ -2560,7 +2673,7 @@ export function stepMatchMinute(
     nextMinute === 90 &&
     nextAdded >= stoppageMinutes &&
     session.knockout &&
-    homeGoals === awayGoals
+    aggHome === aggAway
   ) {
     nextStatus = "extra_time_break";
     // Competition rules: one extra substitution and one extra window in extra time.
@@ -2575,10 +2688,12 @@ export function stepMatchMinute(
       type: "extra_time",
       coord: { x: 50, y: 50 },
       highlightLevel: "key",
-      text: `Level after 90 minutes: ${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName}. Somebody has to go through, so we play extra time.`,
+      text: session.aggregateLeg1
+        ? `Level on aggregate (${aggHome}–${aggAway}) after 90 minutes! Extra time will decide this tie.`
+        : `Level after 90 minutes: ${home.clubName} ${homeGoals}–${awayGoals} ${away.clubName}. Somebody has to go through, so we play extra time.`,
     });
   } else if (nextStatus === "extra_time" && nextMinute === 120) {
-    if (homeGoals === awayGoals) {
+    if (aggHome === aggAway) {
       nextStatus = "penalties";
       events.push({
         id: `ev_pens_${events.length}`,
@@ -2932,6 +3047,10 @@ export function simulateFullMatch(params: {
   initialMorale?: Readonly<Record<string, number>>;
   initialSharpness?: Readonly<Record<string, number>>;
   fragilePlayerIds?: ReadonlySet<string>;
+  homeManager?: { name?: string; archetype?: AiManagerArchetype };
+  awayManager?: { name?: string; archetype?: AiManagerArchetype };
+  knockout?: boolean;
+  aggregateLeg1?: { homeGoals: number; awayGoals: number };
   occasion?: MatchOccasion;
   seed: string | number;
 }): MatchResult {
@@ -2945,6 +3064,10 @@ export function simulateFullMatch(params: {
     initialMorale: params.initialMorale,
     initialSharpness: params.initialSharpness,
     fragilePlayerIds: params.fragilePlayerIds,
+    homeManager: params.homeManager,
+    awayManager: params.awayManager,
+    knockout: params.knockout,
+    aggregateLeg1: params.aggregateLeg1,
     occasion: params.occasion,
     userSide: null,
     seed: params.seed,

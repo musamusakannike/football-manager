@@ -12,9 +12,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import {
   calculatePlayerOverall,
+  derivePlayerPersonality,
+  derivePlayerTraits,
   getAgeOnDate,
   getPlayerAvailability,
+  PERSONALITY_LABELS,
   playerName,
+  TRAIT_DEFINITIONS,
   YELLOWS_PER_BAN,
   type CoreAttributeKey,
 } from '@/engine';
@@ -28,6 +32,7 @@ import {
   readRatings,
   readSharpness,
 } from '@shared-ui/readings';
+import { PlayerRadarChart } from '@/components/AnalyticsCharts';
 import { BidModal } from '@/components/BidModal';
 import { Button, HairlineMeter, PickerButton, SegmentedTabs } from '@/components/Primitives';
 import { PlayerAvatar } from '@/components/ProceduralAssets';
@@ -51,7 +56,8 @@ export function PlayerProfileModal() {
   const scoutPlayerAction = useGameStore((s) => s.scoutPlayerAction);
   const toggleShortlistAction = useGameStore((s) => s.toggleShortlistAction);
 
-  const [tab, setTab] = useState<'now' | 'skills' | 'deal'>('now');
+  const [tab, setTab] = useState<'now' | 'skills' | 'history' | 'deal'>('now');
+  const [comparePlayerId, setComparePlayerId] = useState<string>('');
   const [renewWage, setRenewWage] = useState('10000');
   const [renewYears, setRenewYears] = useState(3);
   const [bidding, setBidding] = useState(false);
@@ -61,6 +67,7 @@ export function PlayerProfileModal() {
   useEffect(() => {
     if (!player) return;
     setTab('now');
+    setComparePlayerId('');
     setBidding(false);
     setRenewWage(String(Math.round((player.contract?.weeklyWageEur ?? 10_000) * 1.1)));
     setRenewYears(3);
@@ -72,6 +79,7 @@ export function PlayerProfileModal() {
   const inMatch = Boolean(career.liveMatch);
   const isShortlisted = career.transfers.shortlistPlayerIds.includes(player.id);
   const scoutReport = career.transfers.scoutReportsByPlayerId[player.id];
+  const isMasked = Boolean(career.transfers.fogOfWar) && !isOwnPlayer && !scoutReport?.attributesRevealed;
   const club = career.database.clubs.find((c) => c.id === player.clubId);
   const pState = career.playerStateById[player.id];
   const ovr = calculatePlayerOverall(player);
@@ -81,15 +89,36 @@ export function PlayerProfileModal() {
   const promise = career.pulse.promises.find((p) => p.playerId === player.id);
   const leaving = career.pulse.leavingPlayerIds.includes(player.id);
   const fitness = Math.round(pState?.fitness ?? 100);
+  const traits = derivePlayerTraits(player);
+  const personality = derivePlayerPersonality(player);
+  const careerHistory = pState?.careerHistory ?? [];
+
+  const compareCandidates = career.database.players
+    .filter(
+      (p) =>
+        p.id !== player.id &&
+        (p.clubId === career.userClubId || career.transfers.shortlistPlayerIds.includes(p.id)) &&
+        (!career.transfers.fogOfWar ||
+          p.clubId === career.userClubId ||
+          career.transfers.scoutReportsByPlayerId[p.id]?.attributesRevealed)
+    )
+    .sort((a, b) => calculatePlayerOverall(b) - calculatePlayerOverall(a))
+    .slice(0, 35);
+  const comparePlayer = comparePlayerId
+    ? career.database.players.find((p) => p.id === comparePlayerId) ?? null
+    : null;
 
   const close = () => setSelectedPlayerId(null);
 
   const readings = [
     {
       label: 'Ability',
-      word: readOverall(ovr),
-      num:
-        (player.potential ?? 0) > ovr
+      word: isMasked ? { label: 'Unscouted', tone: 'plain' as const } : readOverall(ovr),
+      num: isMasked
+        ? scoutReport
+          ? `Est. ${scoutReport.estimatedOvrMin}–${scoutReport.estimatedOvrMax}`
+          : 'Send a scout to reveal'
+        : (player.potential ?? 0) > ovr
           ? `${ovr}, could reach ${player.potential}`
           : `${ovr}, at full potential`,
     },
@@ -140,6 +169,9 @@ export function PlayerProfileModal() {
               <Text style={{ fontSize: 13, color: theme.muted, marginTop: 2 }}>
                 {POSITION_NAMES[player.positions.primary]}, {age} · {club?.name ?? 'Free agent'}
               </Text>
+              <Text style={{ fontSize: 11, color: theme.muted, marginTop: 2 }}>
+                Personality: <Text style={{ color: theme.foreground, fontWeight: '700' }}>{PERSONALITY_LABELS[personality]}</Text>
+              </Text>
             </View>
             <Pressable onPress={close} hitSlop={10}>
               <Ionicons name="close" size={24} color={theme.muted} />
@@ -153,6 +185,7 @@ export function PlayerProfileModal() {
               items={[
                 { id: 'now', label: 'Now' },
                 ...(player.attributes ? [{ id: 'skills' as const, label: 'Skills' }] : []),
+                { id: 'history', label: 'History' },
                 { id: 'deal', label: isOwnPlayer ? 'Contract' : 'Scouting' },
               ]}
             />
@@ -184,6 +217,31 @@ export function PlayerProfileModal() {
                     </View>
                   ))}
                 </View>
+
+                {traits.length > 0 && !isMasked ? (
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: theme.muted, textTransform: 'uppercase' }}>
+                      Playstyle traits
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {traits.map((t) => (
+                        <View
+                          key={t}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 6,
+                            backgroundColor: theme.surface2,
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.foreground }}>
+                            {TRAIT_DEFINITIONS[t].label}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
 
                 <View style={{ gap: 6 }}>
                   <Text
@@ -233,43 +291,115 @@ export function PlayerProfileModal() {
             )}
 
             {tab === 'skills' && player.attributes && (
-              <View style={{ gap: 16 }}>
-                {ATTRIBUTE_GROUPS.map((group) => (
-                  <View key={group.title} style={{ gap: 8 }}>
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
-                      {group.title}
+              isMasked ? (
+                <View style={[styles.statTile, { width: '100%', backgroundColor: theme.surface2, gap: 8 }]}>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
+                    Attributes hidden by Fog-of-War
+                  </Text>
+                  <Text style={{ fontSize: 13, color: theme.muted }}>
+                    Send a scout to evaluate {playerName(player)} and uncover their exact ratings.
+                  </Text>
+                  <Button
+                    kind="primary"
+                    label="Send Scout"
+                    onPress={() => scoutPlayerAction(player.id)}
+                    fullWidth
+                  />
+                </View>
+              ) : (
+                <View style={{ gap: 16 }}>
+                  <View style={{ padding: 12, borderRadius: 12, backgroundColor: theme.surface2, gap: 10 }}>
+                    <PickerButton
+                      label="Compare with"
+                      value={comparePlayerId}
+                      options={[
+                        { id: '', label: 'None (single player)' },
+                        ...compareCandidates.map((cand) => ({
+                          id: cand.id,
+                          label: `${playerName(cand)} (${cand.positions.primary}, ${calculatePlayerOverall(cand)})`,
+                        })),
+                      ]}
+                      onChange={setComparePlayerId}
+                    />
+                    <PlayerRadarChart player={player} comparePlayer={comparePlayer} size={196} />
+                  </View>
+
+                  {ATTRIBUTE_GROUPS.map((group) => (
+                    <View key={group.title} style={{ gap: 8 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
+                        {group.title}
+                      </Text>
+                      {group.keys.map((key) => {
+                        const val = player.attributes?.[key] ?? 0;
+                        const cmpVal = comparePlayer?.attributes?.[key];
+                        const diff = typeof cmpVal === 'number' ? val - cmpVal : null;
+                        return (
+                          <View key={key} style={styles.attrRow}>
+                            <Text
+                              style={{
+                                width: 100,
+                                fontSize: 12,
+                                color: theme.muted,
+                                textTransform: 'capitalize',
+                              }}
+                            >
+                              {key}
+                            </Text>
+                            <HairlineMeter value={val} tone="auto" />
+                            <Text
+                              style={{
+                                width: 52,
+                                textAlign: 'right',
+                                fontSize: 12,
+                                fontWeight: '700',
+                                color: theme.foreground,
+                              }}
+                            >
+                              {val}
+                              {diff !== null && diff !== 0 ? (
+                                <Text style={{ color: diff > 0 ? theme.accent : theme.warning, fontSize: 10 }}>
+                                  {diff > 0 ? ` +${diff}` : ` ${diff}`}
+                                </Text>
+                              ) : null}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              )
+            )}
+
+            {tab === 'history' && (
+              <View style={{ gap: 8 }}>
+                <Text style={{ fontSize: 12, color: theme.muted }}>Season-by-season career statistics.</Text>
+                {pState && pState.seasonStats.appearances > 0 ? (
+                  <View style={[styles.statTile, { width: '100%', backgroundColor: theme.surface2 }]}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: theme.foreground }}>
+                      {career.season}/{String((career.season + 1) % 100).padStart(2, '0')} · {club?.name ?? 'Free Agent'}
                     </Text>
-                    {group.keys.map((key) => {
-                      const val = player.attributes?.[key] ?? 0;
-                      return (
-                        <View key={key} style={styles.attrRow}>
-                          <Text
-                            style={{
-                              width: 100,
-                              fontSize: 12,
-                              color: theme.muted,
-                              textTransform: 'capitalize',
-                            }}
-                          >
-                            {key}
-                          </Text>
-                          <HairlineMeter value={val} tone="auto" />
-                          <Text
-                            style={{
-                              width: 28,
-                              textAlign: 'right',
-                              fontSize: 12,
-                              fontWeight: '700',
-                              color: theme.foreground,
-                            }}
-                          >
-                            {val}
-                          </Text>
-                        </View>
-                      );
-                    })}
+                    <Text style={{ fontSize: 12, color: theme.muted, marginTop: 2 }}>
+                      {pState.seasonStats.appearances} apps · {pState.seasonStats.goals} G · {pState.seasonStats.assists} A · Avg{' '}
+                      {(pState.seasonStats.ratingSum / pState.seasonStats.appearances).toFixed(2)}
+                    </Text>
+                  </View>
+                ) : null}
+                {[...careerHistory].reverse().map((row, idx) => (
+                  <View key={`${row.season}-${idx}`} style={[styles.statTile, { width: '100%', backgroundColor: theme.surface2 }]}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: theme.foreground }}>
+                      {row.season}/{String((row.season + 1) % 100).padStart(2, '0')} · {row.clubName}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: theme.muted, marginTop: 2 }}>
+                      {row.appearances} apps · {row.goals} G · {row.assists} A · Avg {row.avgRating.toFixed(2)}
+                    </Text>
                   </View>
                 ))}
+                {careerHistory.length === 0 && (!pState || pState.seasonStats.appearances === 0) ? (
+                  <Text style={{ fontSize: 13, color: theme.muted, paddingVertical: 12 }}>
+                    No senior appearances logged yet.
+                  </Text>
+                ) : null}
               </View>
             )}
 
@@ -348,7 +478,7 @@ export function PlayerProfileModal() {
                 </Text>
 
                 {scoutReport ? (
-                  <View style={[styles.statTile, { backgroundColor: theme.surface2 }]}>
+                  <View style={[styles.statTile, { width: '100%', backgroundColor: theme.surface2 }]}>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: theme.foreground }}>
                       Scout report
                     </Text>
@@ -359,19 +489,22 @@ export function PlayerProfileModal() {
                         : ''}
                       .
                     </Text>
+                    {scoutReport.estimatedAskingFeeEur != null ? (
+                      <Text style={{ fontSize: 12, color: theme.foreground, marginTop: 4, fontWeight: '700' }}>
+                        Est. asking fee: {formatMoney(scoutReport.estimatedAskingFeeEur)}
+                      </Text>
+                    ) : null}
                   </View>
                 ) : null}
 
                 {!inMatch ? (
                   <View style={{ gap: 10 }}>
                     <View style={{ flexDirection: 'row', gap: 10 }}>
-                      {!scoutReport ? (
-                        <Button
-                          label="Scout"
-                          onPress={() => scoutPlayerAction(player.id)}
-                          style={{ flex: 1 }}
-                        />
-                      ) : null}
+                      <Button
+                        label={scoutReport ? 'Scout again' : 'Scout'}
+                        onPress={() => scoutPlayerAction(player.id)}
+                        style={{ flex: 1 }}
+                      />
                       <Button
                         label={isShortlisted ? 'Watching' : 'Watch'}
                         onPress={() => toggleShortlistAction(player.id)}
@@ -380,7 +513,7 @@ export function PlayerProfileModal() {
                     </View>
                     <Button
                       kind="primary"
-                      label={player.clubId === null ? 'Sign free agent' : 'Make transfer offer'}
+                      label={player.clubId === null ? 'Sign free agent' : 'Negotiate transfer'}
                       onPress={() => setBidding(true)}
                       fullWidth
                     />

@@ -1,5 +1,6 @@
 import {
   FORMATIONS,
+  PLAYER_ROLES,
   type HighlightStep,
   type LiveMatchSession,
   type LiveTeamState,
@@ -105,14 +106,16 @@ export function teamTokens(
 
     const ballX = side === 'home' ? ball.x : 100 - ball.x;
     const ballY = side === 'home' ? ball.y : 100 - ball.y;
+    const roleDef = PLAYER_ROLES[team.tactics.playerRoles?.[playerId] ?? 'default'];
+    const inwardDir = base.y < 50 ? 1 : base.y > 50 ? -1 : 0;
     let x = base.x;
     let y = 50 + (base.y - 50) * widthScale;
     if (isGk) {
-      x = Math.max(3.5, Math.min(16, 6 + (ballX - 50) * 0.1 + (lineShift > 0 ? 2 : 0)));
+      x = Math.max(3.5, Math.min(16, 6 + (ballX - 50) * 0.1 + (lineShift > 0 ? 2 : 0) + (roleDef?.dx ?? 0) * 0.5));
       y = 50 + (ballY - 50) * 0.14;
     } else {
-      x = Math.max(9, Math.min(94, base.x + (ballX - 50) * 0.34 + lineShift + push));
-      y = Math.max(6, Math.min(94, y + (ballY - 50) * 0.22));
+      x = Math.max(9, Math.min(94, base.x + (ballX - 50) * 0.34 + lineShift + push + (roleDef?.dx ?? 0) * 0.65));
+      y = Math.max(6, Math.min(94, y + (ballY - 50) * 0.22 + inwardDir * (roleDef?.inward ?? 0) * 0.65));
     }
     tokens.push({
       playerId,

@@ -3,11 +3,12 @@ import type { IsoDate } from "../core/calendar";
 import type { ClubTactics } from "../core/tactics";
 import type { Fixture } from "../league/schedule";
 import type { LiveMatchSession, MatchResult } from "../match/types";
-import type { TransferState } from "../transfers/types";
+import type { SquadRole, TransferState } from "../transfers/types";
 import type { ClubOperationsState } from "../club/types";
-import type { CompetitionsState } from "../competitions/types";
+import type { CompetitionsState, JobOffer, SeasonAwardsRecord } from "../competitions/types";
 import type { SuspensionReason } from "../career/availability";
 import type { CareerPulse, NewsChoice, StoryTarget } from "../career/pulse";
+import type { AiManagerProfile, ManagerProfile } from "../career/managers";
 
 export interface PlayerSeasonStats {
   appearances: number;
@@ -17,6 +18,18 @@ export interface PlayerSeasonStats {
   yellowCards: number;
   redCards: number;
   ratingSum: number;
+}
+
+export interface PlayerSeasonHistoryEntry {
+  season: number;
+  clubId: string;
+  clubName: string;
+  appearances: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  avgRating: number;
+  trophies: string[];
 }
 
 export interface PlayerCareerState {
@@ -37,6 +50,36 @@ export interface PlayerCareerState {
   /** Days left during which a recent injury is twice as likely to return. */
   recurrenceRiskDays: number;
   seasonStats: PlayerSeasonStats;
+  /** v4 optional fields */
+  careerHistory?: PlayerSeasonHistoryEntry[];
+  squadRole?: SquadRole;
+}
+
+export interface MentoringPair {
+  mentorId: string;
+  menteeId: string;
+}
+
+export interface DressingRoomState {
+  /** 20..100 overall squad chemistry */
+  cohesion: number;
+  /** Top 3 senior / leader player IDs */
+  leaderIds: string[];
+  mentoringPairs: MentoringPair[];
+}
+
+export interface ClubRecordsState {
+  biggestWin?: { score: string; opponent: string; season: number };
+  longestUnbeatenRun: number;
+  currentUnbeatenRun: number;
+  recordSigning?: { playerName: string; feeEur: number; season: number };
+  topSeasonScorer?: { playerName: string; goals: number; season: number };
+}
+
+export interface LeaguePositionPoint {
+  round: number;
+  position: number;
+  points: number;
 }
 
 export interface NewsItem {
@@ -83,6 +126,15 @@ export interface GameState {
   news: NewsItem[];
   /** Promises, board reviews, cooldowns: the memory behind week-to-week stories. */
   pulse: CareerPulse;
+  /** v4 living world fields (all optional for full backwards compatibility with v1-v3 saves) */
+  aiManagersByClubId?: Record<string, AiManagerProfile>;
+  managerProfile?: ManagerProfile;
+  dressingRoom?: DressingRoomState;
+  clubRecords?: ClubRecordsState;
+  seasonAwardsHistory?: SeasonAwardsRecord[];
+  leaguePositionHistory?: LeaguePositionPoint[];
+  sacked?: boolean;
+  sackedJobOffers?: JobOffer[];
   /** Extensible bag for future phases (tutorials, mods). */
   extensions: Record<string, unknown>;
 }

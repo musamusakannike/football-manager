@@ -215,32 +215,90 @@ export function PreMatchView({
             </View>
           ))}
 
-        {tab === 'report' && (
-          <View style={{ gap: 12 }}>
-            <Text style={{ fontSize: 14, lineHeight: 20, color: theme.foreground }}>
-              {report.tacticalSummary}
-            </Text>
-            <View>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
-                Assistant suggests
-              </Text>
-              <Text style={{ fontSize: 13, lineHeight: 19, color: theme.muted, marginTop: 4 }}>
-                {report.assistantRecommendation}
-              </Text>
-              {report.recommendedPatch ? (
-                <Button
-                  disabled={applied}
-                  label={applied ? 'Done, tactics changed' : 'Use this advice'}
-                  onPress={() => {
-                    applyLiveTactics(report.recommendedPatch!);
-                    setApplied(true);
-                  }}
-                  style={{ marginTop: 10, alignSelf: 'flex-start' }}
-                />
+        {tab === 'report' && (() => {
+          const userTeam = userSide === 'home' ? session.home : session.away;
+          const oppInst = userTeam.tactics.oppositionInstructions ?? {};
+          return (
+            <View style={{ gap: 12 }}>
+              {report.opponentManagerName ? (
+                <View style={{ padding: 12, borderRadius: 10, backgroundColor: theme.surface2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: theme.muted, textTransform: 'uppercase' }}>
+                    Opposing Manager
+                  </Text>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground, marginTop: 2 }}>
+                    {report.opponentManagerName}
+                    {report.opponentArchetypeLabel ? ` · ${report.opponentArchetypeLabel}` : ''}
+                  </Text>
+                </View>
               ) : null}
+
+              <Text style={{ fontSize: 14, lineHeight: 20, color: theme.foreground }}>
+                {report.tacticalSummary}
+              </Text>
+              <View>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
+                  Assistant suggests
+                </Text>
+                <Text style={{ fontSize: 13, lineHeight: 19, color: theme.muted, marginTop: 4 }}>
+                  {report.assistantRecommendation}
+                </Text>
+                {report.recommendedPatch ? (
+                  <Button
+                    disabled={applied}
+                    label={applied ? 'Done, tactics changed' : 'Use this advice'}
+                    onPress={() => {
+                      applyLiveTactics(report.recommendedPatch!);
+                      setApplied(true);
+                    }}
+                    style={{ marginTop: 10, alignSelf: 'flex-start' }}
+                  />
+                ) : null}
+              </View>
+
+              <View style={{ padding: 12, borderRadius: 10, backgroundColor: theme.surface2, gap: 10 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: theme.foreground }}>
+                  OPPOSITION INSTRUCTIONS
+                </Text>
+                <PickerButton
+                  label="Tackle Intensity"
+                  value={oppInst.tackleIntensity ?? 'normal'}
+                  options={[
+                    { id: 'cautious', label: 'Stay on Feet (fewer cards)' },
+                    { id: 'normal', label: 'Normal Tackling' },
+                    { id: 'hard', label: 'Get Stuck In (+disruption)' },
+                  ]}
+                  onChange={(tackleIntensity) =>
+                    applyLiveTactics({
+                      oppositionInstructions: {
+                        ...oppInst,
+                        tackleIntensity: tackleIntensity as 'normal' | 'hard' | 'cautious',
+                      },
+                    })
+                  }
+                />
+                <PickerButton
+                  label="Tight-Mark Threat"
+                  value={oppInst.markPlayerId ?? ''}
+                  options={[
+                    { id: '', label: 'None (zonal)' },
+                    ...report.keyThreats.map((t) => ({
+                      id: t.playerId,
+                      label: `${t.name} (${t.position}, ${t.ovr})`,
+                    })),
+                  ]}
+                  onChange={(markPlayerId) =>
+                    applyLiveTactics({
+                      oppositionInstructions: {
+                        ...oppInst,
+                        markPlayerId: markPlayerId || undefined,
+                      },
+                    })
+                  }
+                />
+              </View>
             </View>
-          </View>
-        )}
+          );
+        })()}
 
         {tab === 'teams' && <Pitch2D session={session} mode="lineup" />}
 

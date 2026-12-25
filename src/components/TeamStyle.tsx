@@ -5,10 +5,14 @@ import {
   MENTALITIES,
   PASSING_STYLES,
   PLAYER_INSTRUCTIONS,
+  PLAYER_ROLES,
   PRESSING_LEVELS,
   TACTICAL_TRADE_OFFS,
   TEMPO_LEVELS,
   WIDTH_LEVELS,
+  getRolesForPosition,
+  type PlayerRole,
+  type Position,
   type TacticalChangePatch,
 } from "@/engine";
 import type { normalizeTactics, PlayerInstruction } from "@/engine";
@@ -88,7 +92,7 @@ export function TeamStyle({
   );
 }
 
-/** Give one player a job of their own. */
+/** Give one player a tactical role and instruction of their own. */
 export function PlayerJob({
   players,
   playerId,
@@ -97,7 +101,7 @@ export function PlayerJob({
   onPatch,
   disabled,
 }: {
-  players: ReadonlyArray<{ id: string; label: string }>;
+  players: ReadonlyArray<{ id: string; label: string; slot?: Position }>;
   playerId: string;
   onPick: (id: string) => void;
   tactics: Tactics;
@@ -106,22 +110,54 @@ export function PlayerJob({
 }) {
   const jobs = TACTICAL_TRADE_OFFS.playerInstructions;
   const current: PlayerInstruction = tactics.playerInstructions[playerId] ?? "balanced";
+  const currentRole: PlayerRole = tactics.playerRoles?.[playerId] ?? "default";
+  const pickedSlot = players.find((p) => p.id === playerId)?.slot;
+  const roleOptions = pickedSlot ? getRolesForPosition(pickedSlot) : Object.values(PLAYER_ROLES);
   const field = "mt-1.5 min-h-[48px] w-full bg-[var(--surface-2)] px-3 text-sm";
   return (
     <div className="space-y-4">
       <label className="block text-sm font-semibold">
         Player
         <select value={playerId} onChange={(e) => onPick(e.target.value)} className={field}>
-          {players.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-              {(tactics.playerInstructions[p.id] ?? "balanced") !== "balanced" ? ` (${jobs[tactics.playerInstructions[p.id]!].label})` : ""}
+          {players.map((p) => {
+            const roleTag = (tactics.playerRoles?.[p.id] ?? "default") !== "default"
+              ? PLAYER_ROLES[tactics.playerRoles![p.id]!].short
+              : null;
+            const jobTag = (tactics.playerInstructions[p.id] ?? "balanced") !== "balanced"
+              ? jobs[tactics.playerInstructions[p.id]!].label
+              : null;
+            const extra = [roleTag, jobTag].filter(Boolean).join(", ");
+            return (
+              <option key={p.id} value={p.id}>
+                {p.label}
+                {extra ? ` (${extra})` : ""}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+
+      <label className="block text-sm font-semibold">
+        Tactical Role
+        <select
+          value={currentRole}
+          disabled={disabled}
+          onChange={(e) => onPatch({ playerRole: { playerId, role: e.target.value as PlayerRole } })}
+          className={field}
+        >
+          {roleOptions.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
             </option>
           ))}
         </select>
       </label>
+      <p className="text-xs leading-relaxed text-[var(--muted)]">
+        {PLAYER_ROLES[currentRole].description}
+      </p>
+
       <label className="block text-sm font-semibold">
-        Job
+        Instruction
         <select
           value={current}
           disabled={disabled}

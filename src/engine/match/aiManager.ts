@@ -117,7 +117,8 @@ export function runAiManagerForSide(
   const menDown = t.sentOffIds.length;
   const oppMenDown = opp.sentOffIds.length;
 
-  // 2. Tactical reaction
+  const archetype = t.managerArchetype;
+  // 2. Tactical reaction (filtered through manager's tactical identity)
   const patch: TacticalChangePatch = {};
 
   if (menDown > oppMenDown) {
@@ -138,27 +139,30 @@ export function runAiManagerForSide(
   } else if (goalDiff <= -2 && minute >= 55) {
     // Chasing 2+ goals
     if (t.tactics.mentality !== "very_attacking") patch.mentality = "very_attacking";
-    if (t.tactics.pressing !== "high" && t.tactics.pressing !== "gegenpress") patch.pressing = "high";
-    if (t.tactics.tempo !== "fast") patch.tempo = "fast";
+    if (t.tactics.pressing !== "high" && t.tactics.pressing !== "gegenpress") {
+      patch.pressing = archetype === "gegenpress" ? "gegenpress" : "high";
+    }
+    if (t.tactics.tempo !== "fast" && archetype !== "possession") patch.tempo = "fast";
     if (t.tactics.defensiveLine !== "high") patch.defensiveLine = "high";
     if (minute >= 65 && t.tactics.formation === "5-3-2") patch.formation = "4-3-3";
   } else if (goalDiff === -1 && minute >= 62) {
     // Chasing 1 goal in final third of match
     const targetMentality = minute >= 78 ? "very_attacking" : "attacking";
     if (t.tactics.mentality !== targetMentality) patch.mentality = targetMentality;
-    if (t.tactics.tempo !== "fast") patch.tempo = "fast";
-    if (t.tactics.pressing === "low") patch.pressing = "high";
+    if (t.tactics.tempo !== "fast" && archetype !== "possession") patch.tempo = "fast";
+    if (t.tactics.pressing === "low") patch.pressing = archetype === "gegenpress" ? "gegenpress" : "high";
+    if (archetype === "wing_play" && t.tactics.width !== "wide") patch.width = "wide";
     if (minute >= 74 && (t.tactics.formation === "5-3-2" || t.tactics.formation === "4-1-4-1")) {
       patch.formation = "4-2-3-1" as FormationId;
     }
-  } else if (goalDiff === 1 && minute >= 74) {
-    // Protecting a 1-goal lead late
+  } else if (goalDiff === 1 && minute >= (archetype === "low_block" ? 66 : archetype === "gegenpress" ? 82 : 74)) {
+    // Protecting a 1-goal lead late (low_block shuts up shop earlier; gegenpress stays bold longer)
     const targetMentality = minute >= 83 ? "very_defensive" : "defensive";
     if (t.tactics.mentality !== targetMentality) patch.mentality = targetMentality;
-    if (t.tactics.defensiveLine !== "deep") patch.defensiveLine = "deep";
+    if (t.tactics.defensiveLine !== "deep" && archetype !== "possession") patch.defensiveLine = "deep";
     if (t.tactics.tempo !== "slow") patch.tempo = "slow";
     if (t.tactics.pressing === "gegenpress" || t.tactics.pressing === "high") {
-      patch.pressing = "low";
+      patch.pressing = archetype === "gegenpress" ? "balanced" : "low";
     }
   } else if (goalDiff >= 2 && minute >= 68) {
     // Comfortable lead: conserve energy & manage game

@@ -2,25 +2,35 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import {
+  CORNER_ROUTINES,
   FORMATION_IDS,
   FORMATIONS,
   calculatePlayerOverall,
+  getFormationFamiliarity,
   getPlayerAvailability,
   getPositionFit,
   normalizeTactics,
   playerName,
+  type CornerRoutine,
   type FormationId,
   type Player,
 } from '@/engine';
 import { inkOn } from '@shared-ui/color';
 import { POSITION_NAMES, readFitness } from '@shared-ui/readings';
-import { Button, Panel, PickerButton, SegmentedTabs } from '@/components/Primitives';
+import { Button, HairlineMeter, More, Panel, PickerButton, SegmentedTabs } from '@/components/Primitives';
 import { TeamStyle, PlayerJob } from '@/components/TeamStyle';
 import { triggerFeedback } from '@/lib/feedback';
 import { useGameStore } from '@/store/gameStore';
 import { useAppTheme } from '@/theme/tokens';
 
 type SideTab = 'bench' | 'style' | 'jobs';
+
+const CORNER_LABELS: Record<CornerRoutine, string> = {
+  mixed: 'Mixed delivery',
+  near_post: 'Near-post flick',
+  far_post: 'Far-post overload',
+  short: 'Short routine',
+};
 
 export function TacticsView() {
   const theme = useAppTheme();
@@ -47,6 +57,7 @@ export function TacticsView() {
   if (!rawTactics) return null;
 
   const tactics = normalizeTactics(rawTactics);
+  const familiarity = getFormationFamiliarity(tactics);
   const userClub = career.database.clubs.find((c) => c.id === career.userClubId);
   const clubPrimary = userClub?.colors.primary ?? '#17201b';
 
@@ -88,6 +99,11 @@ export function TacticsView() {
       a: getPlayerAvailability(career.playerStateById[id], career.currentDate),
     }))
     .filter((x) => x.p && !x.a.available);
+
+  const starterOpts = tactics.lineup.map((id, i) => ({
+    id,
+    label: `${slots[i]} · ${playerName(playersById.get(id))}`,
+  }));
 
   const renderBenchRow = (player: Player) => {
     const pid = player.id;
@@ -170,6 +186,13 @@ export function TacticsView() {
         />
       </View>
 
+      {/* Formation Familiarity */}
+      <Panel style={{ paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.muted }}>Familiarity</Text>
+        <HairlineMeter value={familiarity} tone="auto" />
+        <Text style={{ fontSize: 12, fontWeight: '800', color: theme.foreground }}>{familiarity}%</Text>
+      </Panel>
+
       {/* Interactive Pitch */}
       <View
         onLayout={(e) => {
@@ -214,6 +237,7 @@ export function TacticsView() {
                 ? `Not ${slotPos}`
                 : null;
           const isSelected = pid === swapSourceId;
+          const isCaptain = pid === tactics.captainId;
           const badgeBg = idx === 0 ? '#f0c419' : clubPrimary;
           const badgeFg = inkOn(badgeBg);
 
@@ -235,6 +259,23 @@ export function TacticsView() {
                 ]}
               >
                 <Text style={[styles.nodeOvr, { color: badgeFg }]}>{roleOvr}</Text>
+                {isCaptain ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      right: -4,
+                      top: -4,
+                      width: 15,
+                      height: 15,
+                      borderRadius: 8,
+                      backgroundColor: '#F59E0B',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 9, fontWeight: '900', color: '#000' }}>C</Text>
+                  </View>
+                ) : null}
               </View>
               <Text style={styles.nodeName} numberOfLines={1}>
                 {player ? player.lastName : slotPos}
@@ -263,9 +304,9 @@ export function TacticsView() {
         value={side}
         onChange={setSide}
         items={[
-          { id: 'bench', label: 'Bench & reserves' },
+          { id: 'bench', label: 'Bench' },
           { id: 'style', label: 'Style' },
-          { id: 'jobs', label: 'Player jobs' },
+          { id: 'jobs', label: 'Roles & Set Pieces' },
         ]}
       />
 
@@ -298,17 +339,53 @@ export function TacticsView() {
       )}
 
       {side === 'jobs' && (
-        <Panel style={{ padding: 16 }}>
+        <Panel style={{ padding: 16, gap: 16 }}>
           <PlayerJob
             players={tactics.lineup.map((id, i) => {
               const p = playersById.get(id);
-              return { id, label: `${slots[i]} · ${p ? playerName(p) : id}` };
+              return { id, slot: slots[i], label: `${slots[i]} · ${p ? playerName(p) : id}` };
             })}
             playerId={activeRolePlayerId}
             onPick={setRoleTargetId}
             tactics={tactics}
             onPatch={updateClubTacticsPatch}
           />
+          <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border, paddingTop: 8 }}>
+            <More label="Captain & Set Pieces" note={CORNER_LABELS[tactics.cornerRoutine ?? 'mixed']}>
+              <View style={{ gap: 10, paddingTop: 6 }}>
+                <PickerButton
+                  label="Captain"
+                  value={tactics.captainId ?? tactics.lineup[0] ?? ''}
+                  options={starterOpts}
+                  onChange={(captainId) => updateClubTacticsPatch({ captainId })}
+                />
+                <PickerButton
+                  label="Penalty Taker"
+                  value={tactics.setPieceTakers?.penalty ?? tactics.lineup[0] ?? ''}
+                  options={starterOpts}
+                  onChange={(penalty) => updateClubTacticsPatch({ setPieceTakers: { penalty } })}
+                />
+                <PickerButton
+                  label="Free Kick Taker"
+                  value={tactics.setPieceTakers?.freeKick ?? tactics.lineup[0] ?? ''}
+                  options={starterOpts}
+                  onChange={(freeKick) => updateClubTacticsPatch({ setPieceTakers: { freeKick } })}
+                />
+                <PickerButton
+                  label="Corner Taker"
+                  value={tactics.setPieceTakers?.corners ?? tactics.lineup[0] ?? ''}
+                  options={starterOpts}
+                  onChange={(corners) => updateClubTacticsPatch({ setPieceTakers: { corners } })}
+                />
+                <PickerButton
+                  label="Corner Routine"
+                  value={tactics.cornerRoutine ?? 'mixed'}
+                  options={CORNER_ROUTINES.map((r) => ({ id: r, label: CORNER_LABELS[r] }))}
+                  onChange={(cornerRoutine) => updateClubTacticsPatch({ cornerRoutine })}
+                />
+              </View>
+            </More>
+          </View>
         </Panel>
       )}
     </View>

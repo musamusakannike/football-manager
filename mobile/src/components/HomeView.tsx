@@ -112,6 +112,22 @@ export function HomeView() {
 
   return (
     <View style={{ gap: 14 }}>
+      {career.sacked ? (
+        <Panel style={{ padding: 14, gap: 8, borderWidth: 2, borderColor: theme.danger }}>
+          <Text style={{ fontSize: 14, fontWeight: '800', color: theme.danger }}>
+            You have been sacked by the board.
+          </Text>
+          <Text style={{ fontSize: 12, color: theme.muted }}>
+            Choose a new club from your job offers to continue your career.
+          </Text>
+          <Button
+            kind="primary"
+            label="Choose Next Club"
+            onPress={() => openTarget('board')}
+            fullWidth
+          />
+        </Panel>
+      ) : null}
       {guide === 3 ? (
         <Text style={{ fontSize: 14, lineHeight: 20, color: theme.foreground, paddingHorizontal: 4 }}>
           <Text style={{ fontWeight: '800' }}>Last step. </Text>

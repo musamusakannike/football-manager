@@ -483,6 +483,10 @@ export function generatePreMatchReport(
     tacticalSummary,
     assistantRecommendation,
     recommendedPatch,
+    opponentManagerName: opp.managerName,
+    opponentArchetypeLabel: opp.managerArchetype
+      ? opp.managerArchetype.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+      : undefined,
   };
 }
 
@@ -629,6 +633,15 @@ export function describeTacticalPatch(patch: TacticalChangePatch): string {
   if (patch.playerInstruction) {
     parts.push(`player instruction (${patch.playerInstruction.instruction.replace(/_/g, " ")})`);
   }
+  if (patch.playerRole) {
+    parts.push(`player role (${patch.playerRole.role.replace(/_/g, " ")})`);
+  }
+  if (patch.cornerRoutine) {
+    parts.push(`corners to ${patch.cornerRoutine.replace(/_/g, " ")}`);
+  }
+  if (patch.oppositionInstructions) {
+    parts.push("opposition instructions");
+  }
   return parts.length > 0 ? `Adjusted ${parts.join(", ")}` : "Updated tactics";
 }
 
@@ -640,6 +653,10 @@ export function applyPatchToTactics(
   if (patch.playerInstruction) {
     nextInstructions[patch.playerInstruction.playerId] = patch.playerInstruction.instruction;
   }
+  const nextRoles = { ...(current.playerRoles ?? {}) };
+  if (patch.playerRole) {
+    nextRoles[patch.playerRole.playerId] = patch.playerRole.role;
+  }
   return {
     ...current,
     formation: patch.formation ?? current.formation,
@@ -650,5 +667,14 @@ export function applyPatchToTactics(
     defensiveLine: patch.defensiveLine ?? current.defensiveLine,
     passingStyle: patch.passingStyle ?? current.passingStyle,
     playerInstructions: nextInstructions,
+    playerRoles: nextRoles,
+    captainId: patch.captainId ?? current.captainId,
+    setPieceTakers: patch.setPieceTakers
+      ? { ...(current.setPieceTakers ?? {}), ...patch.setPieceTakers }
+      : current.setPieceTakers,
+    cornerRoutine: patch.cornerRoutine ?? current.cornerRoutine,
+    oppositionInstructions: patch.oppositionInstructions
+      ? { ...(current.oppositionInstructions ?? {}), ...patch.oppositionInstructions }
+      : current.oppositionInstructions,
   };
 }

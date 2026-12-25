@@ -390,6 +390,9 @@ export function BoardView() {
   const review = career.pulse.boardReview;
   const mood = readBoard(board.confidence);
   const needed = review ? Math.max(0, review.pointsNeeded - review.points) : 0;
+  const profile = career.managerProfile;
+  const records = career.clubRecords;
+  const sackedOffers = career.sacked ? (career.sackedJobOffers ?? []) : [];
 
   const confirmJob = (offerId: string, clubName: string) => {
     Alert.alert(
@@ -404,6 +407,38 @@ export function BoardView() {
 
   return (
     <View style={{ gap: 14 }}>
+      {career.sacked ? (
+        <Panel style={{ padding: 16, gap: 10, borderWidth: 2, borderColor: theme.danger }}>
+          <Text style={{ fontSize: 11, fontWeight: '800', color: theme.danger, textTransform: 'uppercase' }}>
+            Board Decision
+          </Text>
+          <Text style={{ fontSize: 20, fontWeight: '900', color: theme.foreground }}>
+            You have been sacked
+          </Text>
+          <Text style={{ fontSize: 13, color: theme.muted }}>
+            Your managerial career continues. Pick your next club below to rebuild your reputation.
+          </Text>
+          {sackedOffers.map((offer) => (
+            <View key={offer.id} style={[styles.listRow, { borderTopColor: theme.border, paddingHorizontal: 0 }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
+                  {offer.clubName}
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.muted, marginTop: 2 }}>
+                  {offer.leagueName} · Rep {offer.reputation} · {formatMoney(offer.transferBudgetEur)}
+                </Text>
+              </View>
+              <Button
+                kind="primary"
+                label="Take job"
+                onPress={() => acceptJobOfferAction(offer.id)}
+                style={{ minHeight: 36, paddingVertical: 6 }}
+              />
+            </View>
+          ))}
+        </Panel>
+      ) : null}
+
       <Panel style={{ padding: 18, gap: 10 }}>
         <Text style={{ fontSize: 13, color: theme.muted }}>The board is</Text>
         <Text style={[styles.bigMoney, { color: toneColor(mood.tone, theme) }]}>
@@ -421,11 +456,79 @@ export function BoardView() {
             <Text style={{ fontSize: 13, lineHeight: 19, color: theme.foreground }}>
               <Text style={{ fontWeight: '800', color: theme.danger }}>They want points soon. </Text>
               Win {needed} more from the next {review.matchesLeft} league{' '}
-              {review.matchesLeft === 1 ? 'match' : 'matches'}, or they cut your transfer budget.
+              {review.matchesLeft === 1 ? 'match' : 'matches'}, or you risk the sack.
             </Text>
           </View>
         ) : null}
       </Panel>
+
+      {profile ? (
+        <Panel style={{ padding: 16, gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View>
+              <Text style={{ fontSize: 11, color: theme.muted, textTransform: 'uppercase' }}>
+                Manager Profile
+              </Text>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: theme.foreground }}>
+                {career.managerName}
+              </Text>
+            </View>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: theme.surface2 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: theme.foreground }}>
+                Rep {profile.reputation}/99
+              </Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {[
+              { k: 'Matches', v: String(profile.matchesManaged) },
+              { k: 'W-D-L', v: `${profile.wins}-${profile.draws}-${profile.losses}` },
+              {
+                k: 'Win %',
+                v: profile.matchesManaged > 0 ? `${Math.round((profile.wins / profile.matchesManaged) * 100)}%` : '—',
+              },
+              { k: 'Trophies', v: String(profile.trophiesWon.length) },
+            ].map((item) => (
+              <View
+                key={item.k}
+                style={{ width: '48%', flexGrow: 1, padding: 10, borderRadius: 8, backgroundColor: theme.surface2 }}
+              >
+                <Text style={{ fontSize: 11, color: theme.muted }}>{item.k}</Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: theme.foreground, marginTop: 2 }}>
+                  {item.v}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Panel>
+      ) : null}
+
+      {records ? (
+        <Panel style={{ padding: 16, gap: 8 }}>
+          <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>Club Records</Text>
+          <Text style={{ fontSize: 13, color: theme.muted }}>
+            Unbeaten run:{' '}
+            <Text style={{ fontWeight: '700', color: theme.foreground }}>
+              {records.longestUnbeatenRun}
+              {records.currentUnbeatenRun > 0 ? ` (active ${records.currentUnbeatenRun})` : ''}
+            </Text>
+          </Text>
+          <Text style={{ fontSize: 13, color: theme.muted }}>
+            Biggest win:{' '}
+            <Text style={{ fontWeight: '700', color: theme.foreground }}>
+              {records.biggestWin ? `${records.biggestWin.score} vs ${records.biggestWin.opponent}` : 'None yet'}
+            </Text>
+          </Text>
+          <Text style={{ fontSize: 13, color: theme.muted }}>
+            Top season scorer:{' '}
+            <Text style={{ fontWeight: '700', color: theme.foreground }}>
+              {records.topSeasonScorer
+                ? `${records.topSeasonScorer.playerName} (${records.topSeasonScorer.goals})`
+                : 'None yet'}
+            </Text>
+          </Text>
+        </Panel>
+      ) : null}
 
       <Panel>
         <SectionBar

@@ -8,7 +8,7 @@ import { useAppTheme } from '@/theme/tokens';
 
 export default function EntryGateScreen() {
   const theme = useAppTheme();
-  const ready = useGameStore((s) => s.baseDatabase !== null);
+  const ready = useGameStore((s) => s.appReady);
   const dbError = useGameStore((s) => s.dbError);
   const career = useGameStore((s) => s.career);
   const initApp = useGameStore((s) => s.initApp);

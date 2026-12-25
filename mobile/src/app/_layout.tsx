@@ -15,7 +15,7 @@ void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const initApp = useGameStore((s) => s.initApp);
-  const ready = useGameStore((s) => s.baseDatabase !== null || s.dbError !== null);
+  const ready = useGameStore((s) => s.appReady || s.dbError !== null);
   const theme = useAppTheme();
 
   useEffect(() => {

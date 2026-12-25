@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -42,7 +43,7 @@ function difficulty(rank: number, total: number): { level: string; detail: strin
 export function StartScreen() {
   const insets = useSafeAreaInsets();
   const theme = useAppTheme();
-  const db = useGameStore((s) => s.baseDatabase);
+  const catalog = useGameStore((s) => s.clubCatalog);
   const saveSlots = useGameStore((s) => s.saveSlots);
   const startNewCareer = useGameStore((s) => s.startNewCareer);
   const loadCareer = useGameStore((s) => s.loadCareer);
@@ -53,13 +54,16 @@ export function StartScreen() {
   const [leagueId, setLeagueId] = useState('');
   const [club, setClub] = useState<Club | null>(null);
   const [managerName, setManagerName] = useState('');
+  const [fogOfWar, setFogOfWar] = useState(false);
+  const [includeSecondTiers, setIncludeSecondTiers] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
-  const leagues = useMemo(() => [...(db?.leagues.values() ?? [])], [db]);
+  const leagues = catalog.leagues;
   const clubsOf = useMemo(() => {
-    const all = [...(db?.clubs.values() ?? [])].sort((a, b) => b.reputation - a.reputation);
+    const all = [...catalog.clubs].sort((a, b) => b.reputation - a.reputation);
     return (id: string) => all.filter((c) => c.leagueId === id);
-  }, [db]);
+  }, [catalog.clubs]);
 
   const featuredClubs = useMemo(
     () => leagues.flatMap((l) => clubsOf(l.id).slice(0, 2)).slice(0, 8),
@@ -100,8 +104,16 @@ export function StartScreen() {
   };
 
   const handleStart = async () => {
-    if (!club) return;
-    await startNewCareer(managerName.trim() || 'The Gaffer', club.id);
+    if (!club || isStarting) return;
+    setIsStarting(true);
+    try {
+      await startNewCareer(managerName.trim() || 'The Gaffer', club.id, {
+        fogOfWar,
+        includeSecondTiers,
+      });
+    } finally {
+      setIsStarting(false);
+    }
   };
 
   return (
@@ -244,7 +256,7 @@ export function StartScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.rowTitle, { color: theme.foreground }]}>{l.name}</Text>
                     <Text style={{ fontSize: 12, color: theme.muted, marginTop: 2 }}>
-                      {db?.nations.get(l.nationId)?.name}
+                      {clubsOf(l.id).length} clubs
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: 4 }}>
@@ -372,9 +384,35 @@ export function StartScreen() {
                     />
                   </View>
 
+                  <View style={{ gap: 10, paddingTop: 4 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: theme.foreground }}>
+                          Fog-of-War Scouting
+                        </Text>
+                        <Text style={{ fontSize: 11, color: theme.muted }}>
+                          Mask unscouted player attributes until scouts file a report
+                        </Text>
+                      </View>
+                      <Switch value={fogOfWar} onValueChange={setFogOfWar} />
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: theme.foreground }}>
+                          Include 2nd-Tier Divisions
+                        </Text>
+                        <Text style={{ fontSize: 11, color: theme.muted }}>
+                          Adds promotion &amp; relegation playoffs with lower-tier leagues
+                        </Text>
+                      </View>
+                      <Switch value={includeSecondTiers} onValueChange={setIncludeSecondTiers} />
+                    </View>
+                  </View>
+
                   <Button
                     kind="primary"
-                    label={`Start at ${club.name}`}
+                    label={isStarting ? 'Preparing squads…' : `Start at ${club.name}`}
+                    disabled={isStarting}
                     onPress={() => void handleStart()}
                     fullWidth
                     style={{ minHeight: 52 }}

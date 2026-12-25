@@ -110,6 +110,17 @@ export function HomeScreen() {
 
   return (
     <div className="space-y-4">
+      {career.sacked && (
+        <Panel className="flex flex-wrap items-center justify-between gap-3 border-2 border-[var(--danger)] p-4">
+          <div>
+            <p className="text-sm font-bold text-[var(--danger)]">You have been sacked by the board.</p>
+            <p className="text-xs text-[var(--muted)]">Review your emergency job offers to continue your career at a new club.</p>
+          </div>
+          <Button kind="primary" onClick={() => openTarget("board")}>
+            Choose Next Club
+          </Button>
+        </Panel>
+      )}
       {guide === 3 && (
         <p className="px-1 text-sm leading-relaxed">
           <strong>Last step.</strong> {GUIDE_STEPS[3].why}

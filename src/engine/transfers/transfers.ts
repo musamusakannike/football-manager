@@ -154,6 +154,12 @@ export function scoutPlayer(state: GameState, playerId: string): GameState {
     summary = "Below the current level of your first-team squad.";
   }
 
+  const marketVal = player.marketValueEur ?? 500_000;
+  const estimatedAskingFeeEur =
+    player.clubId === null
+      ? 0
+      : Math.round((marketVal * (0.95 + (rng.next() * 0.25))) / 50_000) * 50_000;
+
   const report: ScoutReport = {
     playerId,
     scoutedDate: state.currentDate,
@@ -163,6 +169,8 @@ export function scoutPlayer(state: GameState, playerId: string): GameState {
     estimatedPotMax,
     recommendation,
     summary,
+    estimatedAskingFeeEur,
+    attributesRevealed: true,
   };
 
   return {
@@ -181,7 +189,7 @@ export type TransferActionResult =
   | { ok: true; state: GameState; message: string }
   | { ok: false; state: GameState; message: string };
 
-function executeCompletedDeal(
+export function executeCompletedDeal(
   state: GameState,
   params: {
     player: Player;
@@ -191,6 +199,10 @@ function executeCompletedDeal(
     newWageEur: number;
     years: number;
     loanWageSharePct?: number;
+    loanOptionToBuyEur?: number;
+    loanObligation?: boolean;
+    swapPlayerId?: string;
+    squadRole?: "star" | "first_team" | "rotation" | "prospect";
   },
 ): GameState {
   const { player, type, toClubId, feeEur, newWageEur, years, loanWageSharePct } = params;
@@ -198,20 +210,28 @@ function executeCompletedDeal(
   const fromClub = fromClubId ? state.database.clubs.find((c) => c.id === fromClubId) : undefined;
   const toClub = state.database.clubs.find((c) => c.id === toClubId);
 
-  // Update player club & contract
+  // Update player club & contract (plus optional swap player going the other way)
   const updatedPlayers = state.database.players.map((p) => {
-    if (p.id !== player.id) return p;
-    return {
-      ...p,
-      clubId: toClubId,
-      contract:
-        type === "transfer"
-          ? {
-              expiresYear: state.season + years,
-              weeklyWageEur: newWageEur,
-            }
-          : p.contract,
-    };
+    if (p.id === player.id) {
+      return {
+        ...p,
+        clubId: toClubId,
+        contract:
+          type === "transfer"
+            ? {
+                expiresYear: state.season + years,
+                weeklyWageEur: newWageEur,
+              }
+            : p.contract,
+      };
+    }
+    if (params.swapPlayerId && fromClubId && p.id === params.swapPlayerId && p.clubId === toClubId) {
+      return {
+        ...p,
+        clubId: fromClubId,
+      };
+    }
+    return p;
   });
 
   // Update budgets
@@ -240,6 +260,8 @@ function executeCompletedDeal(
             loanClubId: toClubId,
             wageSharePct: loanWageSharePct ?? 70,
             expiresSeason: state.season,
+            ...(params.loanOptionToBuyEur ? { optionToBuyEur: params.loanOptionToBuyEur } : {}),
+            ...(params.loanObligation ? { obligationToBuy: true } : {}),
           },
         ]
       : state.transfers.activeLoans;

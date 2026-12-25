@@ -74,6 +74,7 @@ export function kickoff(p: {
 
 export function goal(p: {
   minute: number;
+  addedMinute?: number;
   shooter: Player;
   assister?: Player;
   club: string;
@@ -84,6 +85,11 @@ export function goal(p: {
   goalsFor: number;
   goalsAgainst: number;
   scoreLine: string;
+  /** Context callouts (computed without consuming RNG) */
+  matchGoalNumber?: number;
+  seasonGoalTotal?: number;
+  isDebut?: boolean;
+  isBigGamePlayer?: boolean;
 }): string {
   const key = `${p.minute}:${p.shooter.id}:${p.goalsFor}`;
   const name = full(p.shooter);
@@ -128,17 +134,22 @@ export function goal(p: {
 
   const { goalsFor: gf, goalsAgainst: ga, minute } = p;
   const late = minute >= 80;
+  const stoppage = Boolean(p.addedMinute && minute >= 90);
   const meaning =
     gf === ga
-      ? late
-        ? `Late drama: ${p.club} are level!`
-        : `${p.club} are back level.`
+      ? stoppage
+        ? `Stoppage-time drama: ${p.club} rescue it at the death!`
+        : late
+          ? `Late drama: ${p.club} are level!`
+          : `${p.club} are back level.`
       : gf === ga + 1
         ? ga === 0 && gf === 1
           ? `${p.club} lead.`
-          : late
-            ? `${p.club} hit the front late on!`
-            : `${p.club} are ahead.`
+          : stoppage
+            ? `STOPPAGE-TIME WINNER?! ${p.club} snatch the lead!`
+            : late
+              ? `${p.club} hit the front late on!`
+              : `${p.club} are ahead.`
         : gf > ga
           ? gf - ga >= 3
             ? `${p.club} are running away with this.`
@@ -146,7 +157,21 @@ export function goal(p: {
           : late
             ? `Surely too late, but ${p.club} have one back.`
             : `${p.club} have hope again.`;
-  return `GOAL! ${buildUp(p.situation, p.assister, key)}${finish} ${meaning} (${p.scoreLine})`;
+
+  let tag = "";
+  if (p.matchGoalNumber && p.matchGoalNumber >= 3) {
+    tag = " That completes the hat-trick!";
+  } else if (p.isDebut && p.matchGoalNumber === 1) {
+    tag = " A dream debut goal!";
+  } else if (p.seasonGoalTotal && (p.seasonGoalTotal === 10 || p.seasonGoalTotal === 15 || p.seasonGoalTotal === 20 || p.seasonGoalTotal === 25 || p.seasonGoalTotal === 30)) {
+    tag = ` Goal number ${p.seasonGoalTotal} of the season!`;
+  } else if (p.matchGoalNumber === 2) {
+    tag = " A second of the match!";
+  } else if (p.isBigGamePlayer) {
+    tag = " Built for the biggest stage.";
+  }
+
+  return `GOAL! ${buildUp(p.situation, p.assister, key)}${finish} ${meaning}${tag} (${p.scoreLine})`;
 }
 
 export function saved(p: {

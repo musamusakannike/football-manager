@@ -1,7 +1,7 @@
 import type { IsoDate } from "../core/calendar";
 import type { GameState } from "../game/types";
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 3;
+export const CURRENT_SAVE_SCHEMA_VERSION = 4;
 
 export interface SaveSlotMetadata {
   slotId: string;

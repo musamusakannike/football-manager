@@ -19,9 +19,37 @@ export function BoardHistoryScreen() {
   const review = career.pulse.boardReview;
   const mood = readBoard(board.confidence);
   const needed = review ? Math.max(0, review.pointsNeeded - review.points) : 0;
+  const profile = career.managerProfile;
+  const records = career.clubRecords;
+  const sackedOffers = career.sacked ? (career.sackedJobOffers ?? []) : [];
 
   return (
     <div className="space-y-4">
+      {career.sacked && (
+        <Panel className="border-2 border-[var(--danger)] p-5 sm:p-6 space-y-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--danger)]">Board Decision</p>
+          <h2 className="display text-2xl sm:text-3xl">You have been relieved of your duties</h2>
+          <p className="text-sm text-[var(--muted)]">
+            Your managerial career continues. Choose a new club from the offers below to rebuild your reputation.
+          </p>
+          <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
+            {sackedOffers.map((offer) => (
+              <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <span>
+                  <span className="block text-sm font-bold">{offer.clubName}</span>
+                  <span className="block text-xs text-[var(--muted)]">
+                    {offer.leagueName} · Rep {offer.reputation} · Budget {formatMoney(offer.transferBudgetEur)}
+                  </span>
+                </span>
+                <Button kind="primary" onClick={() => acceptJobOfferAction(offer.id)}>
+                  Take the job
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <Panel className="p-5 sm:p-7">
         <p className="text-sm text-[var(--muted)]">The board is</p>
         <p className={`display mt-1 text-3xl sm:text-4xl ${TONE_TEXT[mood.tone]}`}>{mood.label.toLowerCase()}</p>
@@ -35,10 +63,75 @@ export function BoardHistoryScreen() {
         {review && (
           <p className="mt-4 max-w-prose rounded-lg bg-[var(--surface-2)] p-4 text-sm leading-relaxed">
             <strong className="text-[var(--danger)]">They want points soon.</strong> Win {needed} more from the next{" "}
-            {review.matchesLeft} league {review.matchesLeft === 1 ? "match" : "matches"}, or they cut your transfer budget.
+            {review.matchesLeft} league {review.matchesLeft === 1 ? "match" : "matches"}, or you risk the sack.
           </p>
         )}
       </Panel>
+
+      {profile && (
+        <Panel className="p-5 sm:p-6 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Manager Profile</p>
+              <h3 className="text-lg font-bold">{career.managerName}</h3>
+            </div>
+            <span className="rounded bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold tabular-nums">
+              Reputation {profile.reputation}/99
+            </span>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm tabular-nums">
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-xs text-[var(--muted)]">Matches</dt>
+              <dd className="text-lg font-bold">{profile.matchesManaged}</dd>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-xs text-[var(--muted)]">Record (W-D-L)</dt>
+              <dd className="text-lg font-bold">
+                {profile.wins}-{profile.draws}-{profile.losses}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-xs text-[var(--muted)]">Win Rate</dt>
+              <dd className="text-lg font-bold">
+                {profile.matchesManaged > 0 ? `${Math.round((profile.wins / profile.matchesManaged) * 100)}%` : "—"}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-xs text-[var(--muted)]">Trophies</dt>
+              <dd className="text-lg font-bold">{profile.trophiesWon.length}</dd>
+            </div>
+          </dl>
+        </Panel>
+      )}
+
+      {records && (
+        <Panel className="p-5 sm:p-6 space-y-3">
+          <h3 className="text-sm font-bold">Club Records</h3>
+          <dl className="grid gap-3 sm:grid-cols-3 text-xs">
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-[var(--muted)]">Longest Unbeaten Run</dt>
+              <dd className="mt-0.5 text-sm font-bold tabular-nums">
+                {records.longestUnbeatenRun} match{records.longestUnbeatenRun === 1 ? "" : "es"}
+                {records.currentUnbeatenRun > 0 ? ` (now ${records.currentUnbeatenRun})` : ""}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-[var(--muted)]">Biggest Win</dt>
+              <dd className="mt-0.5 text-sm font-bold">
+                {records.biggestWin ? `${records.biggestWin.score} vs ${records.biggestWin.opponent}` : "None yet"}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <dt className="text-[var(--muted)]">Top Season Scorer</dt>
+              <dd className="mt-0.5 text-sm font-bold">
+                {records.topSeasonScorer
+                  ? `${records.topSeasonScorer.playerName} (${records.topSeasonScorer.goals})`
+                  : "None yet"}
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+      )}
 
       <Panel className="overflow-hidden">
         <SectionBar

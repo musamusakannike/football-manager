@@ -47,6 +47,8 @@ export function PreMatchView({
   );
   const env = session.environment;
   const strict = env.refereeStrictness;
+  const userTeam = userSide === "home" ? session.home : session.away;
+  const oppInst = userTeam.tactics.oppositionInstructions ?? {};
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -103,6 +105,19 @@ export function PreMatchView({
 
           {tab === "report" && (
             <div className="space-y-5 text-sm leading-relaxed">
+              {report.opponentManagerName && (
+                <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                  <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Opposing Manager</p>
+                  <p className="mt-0.5 font-bold">
+                    {report.opponentManagerName}
+                    {report.opponentArchetypeLabel ? (
+                      <span className="ml-2 rounded bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--accent)]">
+                        {report.opponentArchetypeLabel}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+              )}
               <p className="max-w-prose">{report.tacticalSummary}</p>
               <div>
                 <h2 className="font-bold">Your assistant suggests</h2>
@@ -120,6 +135,54 @@ export function PreMatchView({
                   </Button>
                 )}
               </div>
+
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3 space-y-3">
+                <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">Opposition Instructions</h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold">
+                    Tackle Intensity
+                    <select
+                      value={oppInst.tackleIntensity ?? "normal"}
+                      onChange={(e) =>
+                        applyLiveTactics({
+                          oppositionInstructions: {
+                            ...oppInst,
+                            tackleIntensity: e.target.value as "normal" | "hard" | "cautious",
+                          },
+                        })
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded bg-[var(--surface)] px-2.5 text-sm text-[var(--foreground)]"
+                    >
+                      <option value="cautious">Stay on Feet (fewer cards)</option>
+                      <option value="normal">Normal Tackling</option>
+                      <option value="hard">Get Stuck In (+disruption, +cards)</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Tight-Mark Threat
+                    <select
+                      value={oppInst.markPlayerId ?? ""}
+                      onChange={(e) =>
+                        applyLiveTactics({
+                          oppositionInstructions: {
+                            ...oppInst,
+                            markPlayerId: e.target.value || undefined,
+                          },
+                        })
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded bg-[var(--surface)] px-2.5 text-sm text-[var(--foreground)]"
+                    >
+                      <option value="">None (zonal)</option>
+                      {report.keyThreats.map((t) => (
+                        <option key={t.playerId} value={t.playerId}>
+                          {t.name} ({t.position}, {t.ovr})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
               <div>
                 <h2 className="font-bold">Watch these players</h2>
                 <ul className="mt-1 divide-y divide-[var(--border)]">

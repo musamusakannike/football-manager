@@ -38,6 +38,8 @@ export function StartScreen({ onMenu }: { onMenu: () => void }) {
   const [leagueId, setLeagueId] = useState("");
   const [club, setClub] = useState<Club | null>(null);
   const [managerName, setManagerName] = useState("");
+  const [fogOfWar, setFogOfWar] = useState(false);
+  const [includeSecondTiers, setIncludeSecondTiers] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -221,7 +223,10 @@ export function StartScreen({ onMenu }: { onMenu: () => void }) {
               style={{ "--club": clubColors(club.colors).bg, "--club-ink": clubColors(club.colors).ink } as CSSProperties}
               onSubmit={(e) => {
                 e.preventDefault();
-                startNewCareer(managerName.trim() || "The Gaffer", club.id);
+                startNewCareer(managerName.trim() || "The Gaffer", club.id, {
+                  fogOfWar,
+                  includeSecondTiers,
+                });
               }}
               className="overflow-hidden rounded-2xl bg-[var(--surface)]"
             >
@@ -257,6 +262,34 @@ export function StartScreen({ onMenu }: { onMenu: () => void }) {
                   placeholder="The Gaffer"
                   className="mt-1.5 min-h-[52px] w-full bg-[var(--surface-2)] px-4 text-base"
                 />
+
+                <div className="mt-4 space-y-2 rounded-lg bg-[var(--surface-2)] p-3 text-sm">
+                  <label className="flex cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={fogOfWar}
+                      onChange={(e) => setFogOfWar(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--foreground)]"
+                    />
+                    <span>
+                      <strong>Fog-of-War Scouting</strong>{" "}
+                      <span className="text-xs text-[var(--muted)]">(hide opponent attributes until scouted)</span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={includeSecondTiers}
+                      onChange={(e) => setIncludeSecondTiers(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--foreground)]"
+                    />
+                    <span>
+                      <strong>Include 2nd-Tier Divisions</strong>{" "}
+                      <span className="text-xs text-[var(--muted)]">(promotion/relegation pyramid &amp; playoffs)</span>
+                    </span>
+                  </label>
+                </div>
+
                 <Button kind="primary" type="submit" className="mt-4 min-h-[54px] w-full text-base">
                   Start at {club.name}
                 </Button>

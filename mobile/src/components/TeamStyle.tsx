@@ -5,12 +5,16 @@ import {
   MENTALITIES,
   PASSING_STYLES,
   PLAYER_INSTRUCTIONS,
+  PLAYER_ROLES,
   PRESSING_LEVELS,
   TACTICAL_TRADE_OFFS,
   TEMPO_LEVELS,
   WIDTH_LEVELS,
+  getRolesForPosition,
   type normalizeTactics,
   type PlayerInstruction,
+  type PlayerRole,
+  type Position,
   type TacticalChangePatch,
 } from '@/engine';
 import { Choice, More, PickerButton } from '@/components/Primitives';
@@ -139,7 +143,7 @@ export function PlayerJob({
   onPatch,
   disabled,
 }: {
-  players: ReadonlyArray<{ id: string; label: string }>;
+  players: ReadonlyArray<{ id: string; label: string; slot?: Position }>;
   playerId: string;
   onPick: (id: string) => void;
   tactics: Tactics;
@@ -149,6 +153,9 @@ export function PlayerJob({
   const theme = useAppTheme();
   const jobs = TACTICAL_TRADE_OFFS.playerInstructions;
   const current: PlayerInstruction = tactics.playerInstructions[playerId] ?? 'balanced';
+  const currentRole: PlayerRole = tactics.playerRoles?.[playerId] ?? 'default';
+  const pickedSlot = players.find((p) => p.id === playerId)?.slot;
+  const roleOptions = pickedSlot ? getRolesForPosition(pickedSlot) : Object.values(PLAYER_ROLES);
 
   return (
     <View style={{ gap: 12 }}>
@@ -156,28 +163,51 @@ export function PlayerJob({
         label="Player"
         value={playerId}
         options={players.map((p) => {
+          const role = tactics.playerRoles?.[p.id] ?? 'default';
           const job = tactics.playerInstructions[p.id] ?? 'balanced';
+          const extra = [
+            role !== 'default' ? PLAYER_ROLES[role].short : null,
+            job !== 'balanced' ? jobs[job].label : null,
+          ]
+            .filter(Boolean)
+            .join(', ');
           return {
             id: p.id,
-            label: job !== 'balanced' ? `${p.label} (${jobs[job].label})` : p.label,
+            label: extra ? `${p.label} (${extra})` : p.label,
           };
         })}
         onChange={onPick}
       />
 
       {!disabled ? (
-        <PickerButton
-          label="Job"
-          value={current}
-          options={PLAYER_INSTRUCTIONS.map((id) => ({
-            id,
-            label: id === 'balanced' ? 'Play as normal' : jobs[id].label,
-            subtitle: `${jobs[id].upside}.`,
-          }))}
-          onChange={(instruction) =>
-            onPatch({ playerInstruction: { playerId, instruction } })
-          }
-        />
+        <>
+          <PickerButton
+            label="Tactical Role"
+            value={currentRole}
+            options={roleOptions.map((r) => ({
+              id: r.id,
+              label: r.label,
+              subtitle: r.description,
+            }))}
+            onChange={(role) => onPatch({ playerRole: { playerId, role } })}
+          />
+          <Text style={{ fontSize: 12, lineHeight: 17, color: theme.muted }}>
+            {PLAYER_ROLES[currentRole].description}
+          </Text>
+
+          <PickerButton
+            label="Instruction"
+            value={current}
+            options={PLAYER_INSTRUCTIONS.map((id) => ({
+              id,
+              label: id === 'balanced' ? 'Play as normal' : jobs[id].label,
+              subtitle: `${jobs[id].upside}.`,
+            }))}
+            onChange={(instruction) =>
+              onPatch({ playerInstruction: { playerId, instruction } })
+            }
+          />
+        </>
       ) : null}
 
       <Text style={{ fontSize: 12, lineHeight: 18, color: theme.muted }}>

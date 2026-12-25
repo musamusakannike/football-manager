@@ -1,8 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { computeLeagueTable } from '@/engine';
+import {
+  computeCupLeaguePhaseTable,
+  computeExpectedLeagueTable,
+  computeLeagueTable,
+  computeSeasonAwards,
+} from '@/engine';
 import { formatDate } from '@shared-ui/readings';
-import { Button, Choice, FormStrip, Panel, PickerButton, SectionBar } from '@/components/Primitives';
+import { SeasonPositionChart } from '@/components/AnalyticsCharts';
+import { Button, Choice, FormStrip, Panel, PickerButton, SectionBar, SegmentedTabs } from '@/components/Primitives';
 import { Crest, TrophyGraphic } from '@/components/ProceduralAssets';
 import { useGameStore } from '@/store/gameStore';
 import { useAppTheme } from '@/theme/tokens';
@@ -27,14 +33,17 @@ export function LeagueTableView() {
   const theme = useAppTheme();
   const career = useGameStore((s) => s.career);
   const [picked, setPicked] = useState('');
+  const [mode, setMode] = useState<'standings' | 'xg' | 'awards'>('standings');
   const leagueId = picked || career?.userLeagueId || '';
 
-  const { table, clubsById } = useMemo(() => {
+  const { table, expectedTable, clubsById, awards } = useMemo(() => {
     const clubs = (career?.database.clubs ?? []).filter((c) => c.leagueId === leagueId);
     const fixtures = (career?.fixtures ?? []).filter((f) => f.competitionId === leagueId);
     return {
       table: career ? computeLeagueTable(clubs, fixtures, career.resultsByFixtureId) : [],
+      expectedTable: career ? computeExpectedLeagueTable(clubs, fixtures, career.resultsByFixtureId) : [],
       clubsById: new Map(clubs.map((c) => [c.id, c])),
+      awards: career && leagueId ? computeSeasonAwards(career, leagueId) : null,
     };
   }, [career, leagueId]);
 
@@ -49,67 +58,162 @@ export function LeagueTableView() {
   return (
     <View style={{ gap: 12 }}>
       <LeaguePicker value={leagueId} onChange={setPicked} />
-      <Panel>
-        <View style={[styles.tableHeader, { backgroundColor: theme.surface2 }]}>
-          <Text style={[styles.thPos, { color: theme.muted }]}>#</Text>
-          <Text style={[styles.thClub, { color: theme.muted }]}>Club</Text>
-          <Text style={[styles.thNum, { color: theme.muted }]}>P</Text>
-          <Text style={[styles.thNum, { color: theme.muted }]}>GD</Text>
-          <Text style={[styles.thPts, { color: theme.muted }]}>Pts</Text>
-        </View>
+      <SegmentedTabs
+        value={mode}
+        onChange={setMode}
+        items={[
+          { id: 'standings', label: 'Table' },
+          { id: 'xg', label: 'xG / xPts' },
+          { id: 'awards', label: 'Awards' },
+        ]}
+      />
 
-        {table.map((row) => {
-          const club = clubsById.get(row.clubId);
-          const mine = row.clubId === career.userClubId;
-          const dropLine = dropPlaces > 0 && row.position === table.length - dropPlaces + 1;
-          return (
-            <View
-              key={row.clubId}
-              style={[
-                styles.tableRow,
-                {
-                  borderTopColor: dropLine ? theme.danger : theme.border,
-                  borderTopWidth: dropLine ? 2 : StyleSheet.hairlineWidth,
-                  backgroundColor: mine ? theme.surfaceHover : 'transparent',
-                },
-              ]}
-            >
-              <Text style={[styles.tdPos, { color: theme.muted }]}>{row.position}</Text>
-              <View style={styles.tdClub}>
-                {club ? <Crest club={club} size={22} /> : null}
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: mine ? '800' : '600',
-                      color: theme.foreground,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {row.clubName}
-                  </Text>
-                  {row.form.length > 0 ? (
-                    <View style={{ marginTop: 3 }}>
-                      <FormStrip form={row.form} />
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-              <Text style={[styles.tdNum, { color: theme.muted }]}>{row.played}</Text>
-              <Text style={[styles.tdNum, { color: theme.muted }]}>
-                {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
-              </Text>
-              <Text style={[styles.tdPts, { color: theme.foreground }]}>{row.points}</Text>
+      {mode === 'standings' && (
+        <>
+          <Panel>
+            <View style={[styles.tableHeader, { backgroundColor: theme.surface2 }]}>
+              <Text style={[styles.thPos, { color: theme.muted }]}>#</Text>
+              <Text style={[styles.thClub, { color: theme.muted }]}>Club</Text>
+              <Text style={[styles.thNum, { color: theme.muted }]}>P</Text>
+              <Text style={[styles.thNum, { color: theme.muted }]}>GD</Text>
+              <Text style={[styles.thPts, { color: theme.muted }]}>Pts</Text>
             </View>
-          );
-        })}
-      </Panel>
-      <Text style={{ fontSize: 12, color: theme.muted, paddingHorizontal: 4 }}>
-        A win is worth 3 points, a draw 1.
-        {dropPlaces > 0
-          ? ` The ${dropPlaces} clubs below the red line are relegated.`
-          : ' Level clubs are split by goal difference.'}
-      </Text>
+
+            {table.map((row) => {
+              const club = clubsById.get(row.clubId);
+              const mine = row.clubId === career.userClubId;
+              const dropLine = dropPlaces > 0 && row.position === table.length - dropPlaces + 1;
+              return (
+                <View
+                  key={row.clubId}
+                  style={[
+                    styles.tableRow,
+                    {
+                      borderTopColor: dropLine ? theme.danger : theme.border,
+                      borderTopWidth: dropLine ? 2 : StyleSheet.hairlineWidth,
+                      backgroundColor: mine ? theme.surfaceHover : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.tdPos, { color: theme.muted }]}>{row.position}</Text>
+                  <View style={styles.tdClub}>
+                    {club ? <Crest club={club} size={22} /> : null}
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: mine ? '800' : '600',
+                          color: theme.foreground,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {row.clubName}
+                      </Text>
+                      {row.form.length > 0 ? (
+                        <View style={{ marginTop: 3 }}>
+                          <FormStrip form={row.form} />
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                  <Text style={[styles.tdNum, { color: theme.muted }]}>{row.played}</Text>
+                  <Text style={[styles.tdNum, { color: theme.muted }]}>
+                    {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
+                  </Text>
+                  <Text style={[styles.tdPts, { color: theme.foreground }]}>{row.points}</Text>
+                </View>
+              );
+            })}
+          </Panel>
+          <Text style={{ fontSize: 12, color: theme.muted, paddingHorizontal: 4 }}>
+            A win is worth 3 points, a draw 1.
+            {dropPlaces > 0
+              ? ` The ${dropPlaces} clubs below the red line are relegated.`
+              : ' Level clubs are split by goal difference.'}
+          </Text>
+
+          {leagueId === career.userLeagueId && (career.leaguePositionHistory?.length ?? 0) >= 2 ? (
+            <Panel style={{ padding: 14, gap: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: theme.muted, textTransform: 'uppercase' }}>
+                Your Position Trend
+              </Text>
+              <SeasonPositionChart points={career.leaguePositionHistory ?? []} clubCount={table.length} />
+            </Panel>
+          ) : null}
+        </>
+      )}
+
+      {mode === 'xg' && (
+        <Panel>
+          <View style={[styles.tableHeader, { backgroundColor: theme.surface2 }]}>
+            <Text style={[styles.thPos, { color: theme.muted }]}>#</Text>
+            <Text style={[styles.thClub, { color: theme.muted }]}>Club</Text>
+            <Text style={[styles.thNum, { color: theme.muted }]}>xG</Text>
+            <Text style={[styles.thNum, { color: theme.muted }]}>xPts</Text>
+            <Text style={[styles.thPts, { color: theme.muted }]}>+/-</Text>
+          </View>
+          {expectedTable.map((row, idx) => {
+            const mine = row.clubId === career.userClubId;
+            return (
+              <View
+                key={row.clubId}
+                style={[
+                  styles.tableRow,
+                  {
+                    borderTopColor: theme.border,
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    backgroundColor: mine ? theme.surfaceHover : 'transparent',
+                  },
+                ]}
+              >
+                <Text style={[styles.tdPos, { color: theme.muted }]}>{idx + 1}</Text>
+                <Text
+                  style={{ flex: 1, fontSize: 13, fontWeight: mine ? '800' : '600', color: theme.foreground }}
+                  numberOfLines={1}
+                >
+                  {row.clubName}
+                </Text>
+                <Text style={[styles.tdNum, { color: theme.muted }]}>{row.xgFor.toFixed(1)}</Text>
+                <Text style={[styles.tdNum, { color: theme.foreground, fontWeight: '700' }]}>
+                  {row.expectedPoints.toFixed(1)}
+                </Text>
+                <Text
+                  style={[
+                    styles.tdPts,
+                    { fontSize: 12, color: row.pointsDelta >= 0 ? theme.good : theme.warning },
+                  ]}
+                >
+                  {row.pointsDelta >= 0 ? `+${row.pointsDelta.toFixed(1)}` : row.pointsDelta.toFixed(1)}
+                </Text>
+              </View>
+            );
+          })}
+        </Panel>
+      )}
+
+      {mode === 'awards' && awards ? (
+        <Panel style={{ padding: 14, gap: 10 }}>
+          <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>
+            {league?.name} · Season {career.season}/{String((career.season + 1) % 100).padStart(2, '0')} Awards
+          </Text>
+          {[
+            { label: 'Golden Boot', winner: awards.goldenBoot },
+            { label: 'Playmaker', winner: awards.playmaker },
+            { label: 'Golden Glove', winner: awards.goldenGlove },
+            { label: 'Player of the Season', winner: awards.playerOfTheSeason },
+          ].map(({ label, winner }) => (
+            <View key={label} style={{ padding: 10, borderRadius: 8, backgroundColor: theme.surface2 }}>
+              <Text style={{ fontSize: 11, color: theme.muted }}>{label}</Text>
+              <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground, marginTop: 2 }}>
+                {winner ? winner.name : 'TBD'}
+              </Text>
+              <Text style={{ fontSize: 12, color: theme.muted }}>
+                {winner ? `${winner.clubName} · ${winner.statLabel}` : 'Play matches to unlock'}
+              </Text>
+            </View>
+          ))}
+        </Panel>
+      ) : null}
     </View>
   );
 }
@@ -240,7 +344,10 @@ export function CupsView() {
   const { cups } = career.competitions;
   const isMine = (t: { homeClubId: string; awayClubId: string }) =>
     t.homeClubId === career.userClubId || t.awayClubId === career.userClubId;
-  const cup = cups.find((c) => c.id === cupId) ?? cups.find((c) => c.ties.some(isMine)) ?? cups[0];
+  const cup =
+    cups.find((c) => c.id === cupId) ??
+    cups.find((c) => c.ties.some(isMine) || c.leaguePhaseClubIds?.includes(career.userClubId)) ??
+    cups[0];
   if (!cup) {
     return (
       <Panel style={{ padding: 18 }}>
@@ -257,6 +364,10 @@ export function CupsView() {
     .filter((t) => t.round === round)
     .sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
   const champion = cup.championClubId ? clubsById.get(cup.championClubId) : undefined;
+  const hasLeaguePhase = Boolean(cup.leaguePhaseClubIds && cup.leaguePhaseClubIds.length > 0);
+  const leaguePhaseTable = hasLeaguePhase
+    ? computeCupLeaguePhaseTable(cup, clubsById, career.fixtures, career.resultsByFixtureId)
+    : [];
 
   return (
     <View style={{ gap: 12 }}>
@@ -283,84 +394,144 @@ export function CupsView() {
         ) : null}
       </View>
 
-      <Panel>
-        <SectionBar
-          title={ties[0]?.roundName ?? 'Draw to come'}
-          subtitle={champion ? `Won by ${champion.name}` : ties[0] ? formatDate(ties[0].date) : undefined}
-          right={<TrophyGraphic kind={cup.kind} size={38} />}
-        />
-        {ties.map((tie) => {
-          const home = clubsById.get(tie.homeClubId);
-          const away = clubsById.get(tie.awayClubId);
-          const res = career.resultsByFixtureId[tie.fixtureId];
-          return (
-            <View
-              key={tie.id}
-              style={[
-                styles.cupTie,
-                {
-                  borderTopColor: theme.border,
-                  backgroundColor: isMine(tie) ? theme.surfaceHover : 'transparent',
-                },
-              ]}
-            >
-              <View style={styles.fixtureRowInner}>
-                <View style={styles.fixtureSideRight}>
-                  <Text
-                    style={{
-                      flex: 1,
-                      textAlign: 'right',
-                      fontSize: 13,
-                      fontWeight:
-                        tie.winnerClubId && tie.winnerClubId !== tie.homeClubId ? '400' : '700',
-                      color:
-                        tie.winnerClubId && tie.winnerClubId !== tie.homeClubId
-                          ? theme.muted
-                          : theme.foreground,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {home?.shortName ?? home?.name}
-                  </Text>
-                  {home ? <Crest club={home} size={22} /> : null}
-                </View>
-                <Text style={[styles.scoreCol, { color: res ? theme.foreground : theme.muted }]}>
-                  {res ? `${res.homeGoals}–${res.awayGoals}` : 'v'}
+      {hasLeaguePhase ? (
+        <Panel>
+          <SectionBar
+            title="League Phase Standings"
+            subtitle={cup.leaguePhaseComplete ? 'Top 8 qualified' : 'Top 8 reach two-legged QFs'}
+            right={<TrophyGraphic kind={cup.kind} size={34} />}
+          />
+          <View style={[styles.tableHeader, { backgroundColor: theme.surface2 }]}>
+            <Text style={[styles.thPos, { color: theme.muted }]}>#</Text>
+            <Text style={[styles.thClub, { color: theme.muted }]}>Club</Text>
+            <Text style={[styles.thNum, { color: theme.muted }]}>P</Text>
+            <Text style={[styles.thNum, { color: theme.muted }]}>GD</Text>
+            <Text style={[styles.thPts, { color: theme.muted }]}>Pts</Text>
+          </View>
+          {leaguePhaseTable.map((row, idx) => {
+            const mine = row.clubId === career.userClubId;
+            return (
+              <View
+                key={row.clubId}
+                style={[
+                  styles.tableRow,
+                  {
+                    borderTopColor: idx === 8 ? theme.accent : theme.border,
+                    borderTopWidth: idx === 8 ? 2 : StyleSheet.hairlineWidth,
+                    backgroundColor: mine ? theme.surfaceHover : 'transparent',
+                  },
+                ]}
+              >
+                <Text style={[styles.tdPos, { color: theme.muted }]}>{idx + 1}</Text>
+                <Text
+                  style={{ flex: 1, fontSize: 12, fontWeight: mine ? '800' : '600', color: theme.foreground }}
+                  numberOfLines={1}
+                >
+                  {row.clubName}
                 </Text>
-                <View style={styles.fixtureSideLeft}>
-                  {away ? <Crest club={away} size={22} /> : null}
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontSize: 13,
-                      fontWeight:
-                        tie.winnerClubId && tie.winnerClubId !== tie.awayClubId ? '400' : '700',
-                      color:
-                        tie.winnerClubId && tie.winnerClubId !== tie.awayClubId
-                          ? theme.muted
-                          : theme.foreground,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {away?.shortName ?? away?.name}
-                  </Text>
-                </View>
+                <Text style={[styles.tdNum, { color: theme.muted }]}>{row.played}</Text>
+                <Text style={[styles.tdNum, { color: theme.muted }]}>
+                  {row.gd > 0 ? `+${row.gd}` : row.gd}
+                </Text>
+                <Text style={[styles.tdPts, { color: theme.foreground }]}>{row.points}</Text>
               </View>
-              {tie.decidedByPenalties || tie.afterExtraTime ? (
-                <Text style={{ fontSize: 11, color: theme.muted, textAlign: 'center', marginTop: 4 }}>
-                  {tie.decidedByPenalties
-                    ? `${clubsById.get(tie.winnerClubId ?? '')?.name ?? 'Winner'} won${
-                        tie.penaltyScore
-                          ? ` ${Math.max(...tie.penaltyScore)}–${Math.min(...tie.penaltyScore)}`
-                          : ''
-                      } on penalties`
-                    : 'After extra time'}
-                </Text>
-              ) : null}
-            </View>
-          );
-        })}
-      </Panel>
+            );
+          })}
+        </Panel>
+      ) : null}
+
+      {ties.length > 0 ? (
+        <Panel>
+          <SectionBar
+            title={ties[0]?.roundName ?? 'Draw to come'}
+            subtitle={champion ? `Won by ${champion.name}` : ties[0] ? formatDate(ties[0].date) : undefined}
+            right={<TrophyGraphic kind={cup.kind} size={38} />}
+          />
+          {ties.map((tie) => {
+            const home = clubsById.get(tie.homeClubId);
+            const away = clubsById.get(tie.awayClubId);
+            const res = career.resultsByFixtureId[tie.fixtureId];
+            const res2 = tie.secondLegFixtureId ? career.resultsByFixtureId[tie.secondLegFixtureId] : undefined;
+            const isTwoLegged = Boolean(tie.secondLegFixtureId);
+            return (
+              <View
+                key={tie.id}
+                style={[
+                  styles.cupTie,
+                  {
+                    borderTopColor: theme.border,
+                    backgroundColor: isMine(tie) ? theme.surfaceHover : 'transparent',
+                  },
+                ]}
+              >
+                <View style={styles.fixtureRowInner}>
+                  <View style={styles.fixtureSideRight}>
+                    <Text
+                      style={{
+                        flex: 1,
+                        textAlign: 'right',
+                        fontSize: 13,
+                        fontWeight:
+                          tie.winnerClubId && tie.winnerClubId !== tie.homeClubId ? '400' : '700',
+                        color:
+                          tie.winnerClubId && tie.winnerClubId !== tie.homeClubId
+                            ? theme.muted
+                            : theme.foreground,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {home?.shortName ?? home?.name}
+                    </Text>
+                    {home ? <Crest club={home} size={22} /> : null}
+                  </View>
+                  <Text style={[styles.scoreCol, { color: res || tie.aggregateScore ? theme.foreground : theme.muted }]}>
+                    {tie.aggregateScore
+                      ? `${tie.aggregateScore[0]}–${tie.aggregateScore[1]}`
+                      : res
+                        ? `${res.homeGoals}–${res.awayGoals}`
+                        : 'v'}
+                  </Text>
+                  <View style={styles.fixtureSideLeft}>
+                    {away ? <Crest club={away} size={22} /> : null}
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 13,
+                        fontWeight:
+                          tie.winnerClubId && tie.winnerClubId !== tie.awayClubId ? '400' : '700',
+                        color:
+                          tie.winnerClubId && tie.winnerClubId !== tie.awayClubId
+                            ? theme.muted
+                            : theme.foreground,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {away?.shortName ?? away?.name}
+                    </Text>
+                  </View>
+                </View>
+                {isTwoLegged ? (
+                  <Text style={{ fontSize: 11, color: theme.muted, textAlign: 'center', marginTop: 4 }}>
+                    Leg 1: {res ? `${res.homeGoals}–${res.awayGoals}` : formatDate(tie.date)} · Leg 2:{' '}
+                    {res2 ? `${res2.awayGoals}–${res2.homeGoals}` : tie.secondLegDate ? formatDate(tie.secondLegDate) : 'TBD'}
+                  </Text>
+                ) : null}
+                {tie.decidedByPenalties || tie.afterExtraTime ? (
+                  <Text style={{ fontSize: 11, color: theme.muted, textAlign: 'center', marginTop: 4 }}>
+                    {tie.decidedByPenalties
+                      ? `${clubsById.get(tie.winnerClubId ?? '')?.name ?? 'Winner'} won${
+                          tie.penaltyScore
+                            ? ` ${Math.max(...tie.penaltyScore)}–${Math.min(...tie.penaltyScore)}`
+                            : ''
+                        } on penalties`
+                      : 'After extra time'}
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </Panel>
+      ) : null}
     </View>
   );
 }

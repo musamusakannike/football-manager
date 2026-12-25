@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import type { HighlightStep, LiveMatchSession, MatchEvent } from '@/engine';
 import { computePitchFrame, GK_AWAY, GK_HOME } from '@/components/match/pitchMath';
 
@@ -197,16 +197,37 @@ export function Pitch2D({
           strokeWidth={0.9}
         />
 
-        {/* Pass / shot trajectory trail */}
+        {/* Pass / shot trajectory trail (curved for crosses/shots/set pieces) */}
         {activeStep ? (
-          <Line
-            x1={px(activeStep.from.x)}
-            y1={py(activeStep.from.y)}
-            x2={px(frame.ball.x)}
-            y2={py(frame.ball.y)}
-            stroke="rgba(255,255,255,0.45)"
-            strokeWidth={1.1}
-          />
+          (() => {
+            const sx = px(activeStep.from.x);
+            const sy = py(activeStep.from.y);
+            const ex = px(frame.ball.x);
+            const ey = py(frame.ball.y);
+            const curved = ['cross', 'corner', 'free_kick', 'shot', 'through_ball'].includes(activeStep.action);
+            if (curved) {
+              const mx = (sx + ex) / 2;
+              const my = (sy + ey) / 2 + (activeStep.from.y < 50 ? 9 : -9);
+              return (
+                <Path
+                  d={`M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.68)"
+                  strokeWidth={1.3}
+                />
+              );
+            }
+            return (
+              <Line
+                x1={sx}
+                y1={sy}
+                x2={ex}
+                y2={ey}
+                stroke="rgba(255,255,255,0.48)"
+                strokeWidth={1.1}
+              />
+            );
+          })()
         ) : null}
 
         {/* Home team tokens */}
@@ -239,9 +260,20 @@ export function Pitch2D({
           </React.Fragment>
         ))}
 
-        {/* Match ball */}
+        {/* Match ball & goal ripple */}
         {mode === 'live' ? (
           <>
+            {activeStep && (activeStep.action === 'goal' || activeStep.action === 'own_goal') ? (
+              <Circle
+                cx={px(frame.ball.x)}
+                cy={py(frame.ball.y)}
+                r={5 + progress * 16}
+                fill="none"
+                stroke="#FACC15"
+                strokeOpacity={Math.max(0.1, 1 - progress)}
+                strokeWidth={1.8}
+              />
+            ) : null}
             <Circle cx={px(frame.ball.x) + 0.7} cy={py(frame.ball.y) + 1.1} r={2.5} fill="rgba(0,0,0,0.45)" />
             <Circle
               cx={px(frame.ball.x)}
@@ -251,6 +283,16 @@ export function Pitch2D({
               stroke="#0B0E14"
               strokeWidth={0.7}
             />
+          </>
+        ) : null}
+
+        {/* Floodlit night-match corner glow */}
+        {session.environment.nightMatch ? (
+          <>
+            <Circle cx={0} cy={0} r={42} fill="#E0F2FE" fillOpacity={0.07} />
+            <Circle cx={200} cy={0} r={42} fill="#E0F2FE" fillOpacity={0.07} />
+            <Circle cx={0} cy={124} r={42} fill="#E0F2FE" fillOpacity={0.07} />
+            <Circle cx={200} cy={124} r={42} fill="#E0F2FE" fillOpacity={0.07} />
           </>
         ) : null}
       </Svg>

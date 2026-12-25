@@ -262,11 +262,11 @@ export function TrophyGraphic({
   kind,
   size = 44,
 }: {
-  kind: "league" | "domestic_cup" | "continental";
+  kind: "league" | "domestic_cup" | "continental" | "continental_shield";
   size?: number;
 }) {
-  const metal = kind === "league" ? "#F59E0B" : kind === "continental" ? "#E2E8F0" : "#CBD5E1";
-  const accent = kind === "continental" ? "#4f7d62" : "#FDE68A";
+  const metal = kind === "league" ? "#F59E0B" : kind === "continental" ? "#E2E8F0" : kind === "continental_shield" ? "#D97706" : "#CBD5E1";
+  const accent = kind === "continental" || kind === "continental_shield" ? "#4f7d62" : "#FDE68A";
 
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`${kind} trophy`}>

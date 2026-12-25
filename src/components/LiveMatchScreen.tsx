@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   TEAM_TALK_DEFINITIONS,
+  computeLiveStandingsAtMinute,
+  getGoalFlashesAtMinute,
   type HighlightLevel,
   type LiveMatchSession,
   type MatchEvent,
@@ -10,7 +12,12 @@ import {
   type TeamTalkTone,
 } from "@/engine";
 import { useGameStore } from "@/store/gameStore";
-import { playMatchSound } from "@/ui/sound";
+import {
+  playMatchSound,
+  startCrowdAmbience,
+  stopCrowdAmbience,
+  updateCrowdIntensity,
+} from "@/ui/sound";
 import { ClubCrest } from "./assets/ProceduralAssets";
 import { ChoiceCard } from "./Guide";
 import { EventBanner } from "./match/EventBanner";
@@ -20,6 +27,7 @@ import { Pitch2D } from "./match/Pitch2D";
 import { PreMatchView } from "./match/PreMatchView";
 import { ShootoutBoard } from "./match/ShootoutBoard";
 import { TouchlinePanel } from "./match/TouchlinePanel";
+import { AveragePositionsMap } from "./ui/AnalyticsCharts";
 import { Choice, Panel, SegmentedTabs } from "./ui/BroadcastPrimitives";
 import { Button } from "./ui/Buttons";
 import { Sheet } from "./ui/Sheet";
@@ -103,8 +111,9 @@ export function LiveMatchScreen() {
   const [detail, setDetail] = useState<HighlightLevel>("key");
   const [pauseOnGoals, setPauseOnGoals] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
-  const [below, setBelow] = useState<"feed" | "stats">("feed");
+  const [below, setBelow] = useState<"feed" | "stats" | "live_table">("feed");
   const [feedAll, setFeedAll] = useState(false);
+  const [slowMoReplay, setSlowMoReplay] = useState(false);
   /** The move on the pitch. While a new one plays, its result stays hidden everywhere else. */
   const [shown, setShown] = useState<{ event: MatchEvent; replay: boolean } | null>(null);
   const [banner, setBanner] = useState<MatchEvent | null>(null);
@@ -114,11 +123,33 @@ export function LiveMatchScreen() {
   const match = career?.liveMatch ?? null;
   const userSide: MatchSide = match && match.away.clubId === career?.userClubId ? "away" : "home";
 
+  // Dynamic ambient stadium crowd bed synced to match momentum & late-game tension
+  useEffect(() => {
+    const active =
+      soundEnabled &&
+      match &&
+      ["first_half", "second_half", "extra_time", "penalties"].includes(match.status);
+    if (active) {
+      startCrowdAmbience(true);
+      const lateTension = match.minute >= 80 && Math.abs(match.homeGoals - match.awayGoals) <= 1 ? 0.35 : 0;
+      const intensity = Math.min(1, Math.abs(match.momentum) / 110 + lateTension + (match.status === "penalties" ? 0.5 : 0));
+      updateCrowdIntensity(intensity, true);
+    } else {
+      stopCrowdAmbience();
+    }
+    return () => {
+      if (!active) stopCrowdAmbience();
+    };
+  }, [soundEnabled, match?.status, match?.momentum, match?.minute, match?.homeGoals, match?.awayGoals, match]);
+
+  useEffect(() => () => stopCrowdAmbience(), []);
+
   const announce = useCallback(
     (event: MatchEvent) => {
       if (isGoal(event)) playMatchSound("goal", soundEnabled);
       else if (event.type === "red_card" || event.type === "yellow_card") playMatchSound("card", soundEnabled);
       else if (event.type === "woodwork") playMatchSound("woodwork", soundEnabled);
+      else if (event.type === "save" || event.type === "chance") playMatchSound("near_miss", soundEnabled);
       else if (event.type === "shootout_kick" && event.shotOutcome === "goal") playMatchSound("goal", soundEnabled);
       if (BANNER_MS[event.type]) setBanner(event);
     },
@@ -280,7 +311,7 @@ export function LiveMatchScreen() {
           session={match}
           playersById={playersById}
           highlight={shown?.event ?? null}
-          rate={shown?.replay ? 0.8 : HIGHLIGHT_RATE[speed]}
+          rate={shown?.replay ? (slowMoReplay ? 0.45 : 0.85) : HIGHLIGHT_RATE[speed]}
           onHighlightEnd={endHighlight}
         >
           {banner && (
@@ -293,11 +324,28 @@ export function LiveMatchScreen() {
             />
           )}
           {shown?.replay && (
-            <span className="absolute left-2 top-2 bg-[#0B0E14]/90 px-2 py-1 text-xs font-semibold text-white">
-              Replay
-            </span>
+            <button
+              type="button"
+              onClick={() => setSlowMoReplay((s) => !s)}
+              className="absolute left-2 top-2 rounded bg-[#0B0E14]/90 px-2.5 py-1 text-xs font-semibold text-white"
+            >
+              Replay · {slowMoReplay ? "0.5× Slow-Mo" : "1×"}
+            </button>
           )}
         </Pitch2D>
+
+        {match.aroundTheGrounds && match.aroundTheGrounds.length > 0 && (() => {
+          const flashes = getGoalFlashesAtMinute(match, match.minute);
+          if (flashes.length === 0) return null;
+          return (
+            <div className="mt-1.5 flex items-center gap-2 rounded-lg bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold">
+              <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                Elsewhere
+              </span>
+              <span className="truncate">{flashes.map((f) => f.headline).join("  ·  ")}</span>
+            </div>
+          );
+        })()}
 
         <p className="line-clamp-2 min-h-[48px] px-1 pt-2 text-sm leading-snug">
           {latest ? (
@@ -453,9 +501,44 @@ export function LiveMatchScreen() {
           items={[
             { id: "feed", label: "What has happened" },
             { id: "stats", label: "Numbers" },
+            ...(match.aroundTheGrounds && match.aroundTheGrounds.length > 0
+              ? [{ id: "live_table" as const, label: "Live Table" }]
+              : []),
           ]}
         />
-        {below === "stats" ? (
+        {below === "live_table" ? (
+          <div className="pt-3">
+            <p className="mb-2 text-xs text-[var(--muted)]">
+              As-it-stands table updating live with every goal around the league.
+            </p>
+            <div className="divide-y divide-[var(--border)] text-xs">
+              {computeLiveStandingsAtMinute(career, match, match.minute).map((row) => (
+                <div
+                  key={row.clubId}
+                  className={`flex items-center gap-2 py-2 ${row.isUserClub ? "font-bold text-[var(--foreground)]" : ""}`}
+                >
+                  <span className="w-5 tabular-nums text-[var(--muted)]">{row.position}</span>
+                  <span className="w-6 text-[10px] font-bold">
+                    {row.positionDelta > 0 ? (
+                      <span className="text-emerald-500">↑{row.positionDelta}</span>
+                    ) : row.positionDelta < 0 ? (
+                      <span className="text-rose-500">↓{Math.abs(row.positionDelta)}</span>
+                    ) : (
+                      <span className="text-[var(--muted)]">–</span>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{row.clubName}</span>
+                  {row.liveScore && (
+                    <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--muted)]">
+                      {row.liveScore} {row.liveOpponentShort}
+                    </span>
+                  )}
+                  <span className="w-7 text-right font-bold tabular-nums">{row.points}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : below === "stats" ? (
           <div className="space-y-5 pt-4">
             <MomentumGraph
               history={match.momentumHistory}
@@ -465,6 +548,12 @@ export function LiveMatchScreen() {
               homeShort={match.home.shortName ?? "Home"}
               awayShort={match.away.shortName ?? "Away"}
             />
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-[var(--muted)]">
+                Average Tactical Shape ({match[userSide].clubName})
+              </p>
+              <AveragePositionsMap team={match[userSide]} playersById={playersById} />
+            </div>
             <dl className="text-sm">
               {(
                 [

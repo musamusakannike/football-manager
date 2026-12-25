@@ -4,11 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect } from 'expo-router';
 import {
   TEAM_TALK_DEFINITIONS,
+  computeLiveStandingsAtMinute,
+  getGoalFlashesAtMinute,
   type LiveMatchSession,
   type MatchEvent,
   type MatchSide,
   type TeamTalkTone,
 } from '@/engine';
+import { AveragePositionsMap } from '@/components/AnalyticsCharts';
 import { Button, Choice, Panel, SegmentedTabs } from '@/components/Primitives';
 import { ClubCrest } from '@/components/ProceduralAssets';
 import { ChoiceCard } from '@/components/StoryCard';
@@ -86,7 +89,8 @@ export default function LiveMatchRoute() {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(2);
-  const [below, setBelow] = useState<'coach' | 'feed' | 'stats'>('coach');
+  const [below, setBelow] = useState<'coach' | 'feed' | 'stats' | 'live_table'>('coach');
+  const [slowMoReplay, setSlowMoReplay] = useState(false);
   const [shown, setShown] = useState<{ event: MatchEvent; replay: boolean } | null>(null);
   const [banner, setBanner] = useState<MatchEvent | null>(null);
 
@@ -308,7 +312,7 @@ export default function LiveMatchRoute() {
         <Pitch2D
           session={match}
           highlight={shown?.event ?? null}
-          rate={HIGHLIGHT_RATE[speed]}
+          rate={shown?.replay ? (slowMoReplay ? 0.45 : 0.85) : HIGHLIGHT_RATE[speed]}
           onHighlightEnd={endHighlight}
         >
           {banner ? (
@@ -342,6 +346,29 @@ export default function LiveMatchRoute() {
           ) : null}
         </Pitch2D>
 
+        {match.aroundTheGrounds && match.aroundTheGrounds.length > 0 && (() => {
+          const flashes = getGoalFlashesAtMinute(match, match.minute);
+          if (flashes.length === 0) return null;
+          return (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: theme.surface2,
+                borderRadius: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+              }}
+            >
+              <Text style={{ fontSize: 10, fontWeight: '900', color: theme.good }}>LIVE</Text>
+              <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: theme.foreground }} numberOfLines={1}>
+                {flashes.map((f) => f.headline).join('  ·  ')}
+              </Text>
+            </View>
+          );
+        })()}
+
         {/* Playback Controls */}
         <View style={styles.controlsRow}>
           <Button
@@ -350,7 +377,27 @@ export default function LiveMatchRoute() {
             onPress={mainAction.run}
             style={{ flex: 1, minHeight: 40 }}
           />
-          <View style={{ width: 126 }}>
+          {(() => {
+            const lastGoal = [...events].reverse().find((e) => isGoal(e) && e.sequence?.length);
+            if (!lastGoal || shown) return null;
+            return (
+              <Pressable
+                onPress={() => {
+                  setSlowMoReplay(true);
+                  setShown({ event: lastGoal, replay: true });
+                }}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  backgroundColor: theme.surface2,
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.foreground }}>0.5x Replay</Text>
+              </Pressable>
+            );
+          })()}
+          <View style={{ width: 112 }}>
             <Choice
               value={String(speed)}
               onChange={(v) => setSpeed(Number(v) as (typeof SPEEDS)[number])}
@@ -361,13 +408,13 @@ export default function LiveMatchRoute() {
               ]}
             />
           </View>
-          <Pressable onPress={skipToEnd} style={{ paddingHorizontal: 8, paddingVertical: 8 }}>
+          <Pressable onPress={skipToEnd} style={{ paddingHorizontal: 6, paddingVertical: 8 }}>
             <Text style={{ fontSize: 13, fontWeight: '700', color: theme.muted }}>Skip</Text>
           </Pressable>
         </View>
       </View>
 
-      {/* Scrollable Coaching / Commentary / Stats below pitch */}
+      {/* Scrollable Coaching / Commentary / Stats / Live Table below pitch */}
       <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 32 }}>
         {atBreak && !match.halfTimeTalkDone && match.status === 'halftime' ? (
           <Panel style={{ padding: 14, gap: 8 }}>
@@ -392,8 +439,11 @@ export default function LiveMatchRoute() {
           onChange={setBelow}
           items={[
             { id: 'coach', label: 'Touchline' },
-            { id: 'feed', label: 'Commentary' },
+            { id: 'feed', label: 'Feed' },
             { id: 'stats', label: 'Stats' },
+            ...(match.aroundTheGrounds && match.aroundTheGrounds.length > 0
+              ? [{ id: 'live_table' as const, label: 'Live Table' }]
+              : []),
           ]}
         />
 
@@ -407,6 +457,69 @@ export default function LiveMatchRoute() {
             onSendShout={sendLiveShout}
             onDismissNote={dismissAssistantNote}
           />
+        )}
+
+        {below === 'live_table' && (
+          <Panel style={{ padding: 12, gap: 6 }}>
+            <Text style={{ fontSize: 12, color: theme.muted, marginBottom: 4 }}>
+              As-it-stands league standings updating live with every goal.
+            </Text>
+            {computeLiveStandingsAtMinute(career, match, match.minute).map((row, idx) => (
+              <View
+                key={row.clubId}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingVertical: 7,
+                  borderTopWidth: idx > 0 ? StyleSheet.hairlineWidth : 0,
+                  borderTopColor: theme.border,
+                }}
+              >
+                <Text style={{ width: 20, fontSize: 12, fontWeight: '700', color: theme.muted }}>
+                  {row.position}
+                </Text>
+                <Text
+                  style={{
+                    width: 24,
+                    fontSize: 11,
+                    fontWeight: '800',
+                    color:
+                      row.positionDelta > 0
+                        ? theme.good
+                        : row.positionDelta < 0
+                          ? theme.danger
+                          : theme.muted,
+                  }}
+                >
+                  {row.positionDelta > 0
+                    ? `↑${row.positionDelta}`
+                    : row.positionDelta < 0
+                      ? `↓${Math.abs(row.positionDelta)}`
+                      : '–'}
+                </Text>
+                <Text
+                  style={{
+                    flex: 1,
+                    fontSize: 13,
+                    fontWeight: row.isUserClub ? '900' : '600',
+                    color: theme.foreground,
+                  }}
+                  numberOfLines={1}
+                >
+                  {row.clubName}
+                </Text>
+                {row.liveScore ? (
+                  <Text style={{ fontSize: 11, color: theme.muted }}>
+                    {row.liveScore} {row.liveOpponentShort}
+                  </Text>
+                ) : null}
+                <Text style={{ width: 28, textAlign: 'right', fontSize: 13, fontWeight: '800', color: theme.foreground }}>
+                  {row.points}
+                </Text>
+              </View>
+            ))}
+          </Panel>
         )}
 
         {below === 'feed' && (
@@ -454,6 +567,12 @@ export default function LiveMatchRoute() {
               homeShort={match.home.shortName ?? match.home.clubName.slice(0, 3)}
               awayShort={match.away.shortName ?? match.away.clubName.slice(0, 3)}
             />
+            <View style={{ gap: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: theme.muted }}>
+                Average Tactical Shape ({match[userSide].clubName})
+              </Text>
+              <AveragePositionsMap team={match[userSide]} playersById={playersById} />
+            </View>
             {stats.map(([label, h, a]) => (
               <View key={label} style={[styles.statRow, { borderTopColor: theme.border }]}>
                 <Text style={[styles.statNum, { color: theme.foreground }]}>{h}</Text>
