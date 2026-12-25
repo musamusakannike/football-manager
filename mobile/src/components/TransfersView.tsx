@@ -13,6 +13,7 @@ import {
 } from '@/engine';
 import { formatDate, formatMoney, POSITION_NAMES } from '@shared-ui/readings';
 import { BidModal } from '@/components/BidModal';
+import { PlayerBust } from '@/components/ModularArt';
 import { Button, More, Panel, PickerButton, SectionBar } from '@/components/Primitives';
 import { useGameStore } from '@/store/gameStore';
 import { useAppTheme } from '@/theme/tokens';
@@ -147,14 +148,22 @@ export function TransfersView({ view }: { view: MarketSub }) {
                       color={watched ? theme.warning : theme.muted}
                     />
                   </Pressable>
-                  <Pressable onPress={() => setSelectedPlayerId(p.id)} style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: theme.foreground }} numberOfLines={1}>
-                      {playerName(p)}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: theme.muted, marginTop: 2 }} numberOfLines={1}>
-                      {POSITION_NAMES[p.positions.primary]}, {getAgeOnDate(p.dateOfBirth, career.currentDate)} ·{' '}
-                      {club?.name ?? 'Free agent'}
-                    </Text>
+                  <Pressable onPress={() => setSelectedPlayerId(p.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <PlayerBust
+                      playerId={p.id}
+                      primary={club?.colors.primary}
+                      secondary={club?.colors.secondary}
+                      size={38}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }} numberOfLines={1}>
+                        {playerName(p)}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: theme.muted, marginTop: 2 }} numberOfLines={1}>
+                        {POSITION_NAMES[p.positions.primary]}, {getAgeOnDate(p.dateOfBirth, career.currentDate)} ·{' '}
+                        {club?.name ?? 'Free agent'}
+                      </Text>
+                    </View>
                   </Pressable>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={{ fontSize: 14, fontWeight: '800', color: theme.foreground }}>

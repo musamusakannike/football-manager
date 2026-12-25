@@ -15,6 +15,7 @@ import {
   playerName,
 } from '@/engine';
 import { daysAway, formatDate, readBoard, type Tone } from '@shared-ui/readings';
+import { StadiumBackdropImage } from '@/components/ModularArt';
 import { Button, Panel } from '@/components/Primitives';
 import { Crest } from '@/components/ProceduralAssets';
 import { GUIDE_STEPS, GuideCard, StoryBody, useGuideStep } from '@/components/StoryCard';
@@ -29,6 +30,7 @@ export function HomeView() {
   const continueOneDay = useGameStore((s) => s.continueOneDay);
   const rolloverSeasonAction = useGameStore((s) => s.rolloverSeasonAction);
   const openTarget = useGameStore((s) => s.openTarget);
+  const setSubTab = useGameStore((s) => s.setSubTab);
   const skipTutorial = useGameStore((s) => s.skipTutorial);
   const guide = useGuideStep();
 
@@ -94,7 +96,7 @@ export function HomeView() {
       label: 'League',
       value: played ? `${ordinal(row.position)} place` : 'Not started',
       note: played
-        ? `${row.points} points from ${row.played} ${row.played === 1 ? 'match' : 'matches'}`
+        ? `${row.points} ${row.points === 1 ? 'point' : 'points'} from ${row.played} ${row.played === 1 ? 'match' : 'matches'}`
         : `${table.length} clubs, all level`,
       tone: (played && row.position > table.length - 3 ? 'bad' : 'plain') as Tone | 'plain',
       target: 'table' as const,
@@ -114,8 +116,8 @@ export function HomeView() {
     <View style={{ gap: 14 }}>
       {career.sacked ? (
         <Panel style={{ padding: 14, gap: 8, borderWidth: 2, borderColor: theme.danger }}>
-          <Text style={{ fontSize: 14, fontWeight: '800', color: theme.danger }}>
-            You have been sacked by the board.
+          <Text style={{ fontSize: 14, fontWeight: '900', color: theme.danger }}>
+            YOU HAVE BEEN SACKED BY THE BOARD.
           </Text>
           <Text style={{ fontSize: 12, color: theme.muted }}>
             Choose a new club from your job offers to continue your career.
@@ -130,45 +132,57 @@ export function HomeView() {
       ) : null}
       {guide === 3 ? (
         <Text style={{ fontSize: 14, lineHeight: 20, color: theme.foreground, paddingHorizontal: 4 }}>
-          <Text style={{ fontWeight: '800' }}>Last step. </Text>
+          <Text style={{ fontWeight: '900', color: theme.accent }}>LAST STEP. </Text>
           {GUIDE_STEPS[3].why}
         </Text>
       ) : null}
 
-      {/* Club-coloured Next Match Hero */}
-      <View style={[styles.heroCard, { backgroundColor: theme.club }]}>
+      {/* Stadium-Backdrop Next Match Hero */}
+      <View
+        style={[
+          styles.heroCard,
+          {
+            backgroundColor: '#09142A',
+            borderWidth: 2,
+            borderColor: theme.borderStrong,
+            borderBottomWidth: 4,
+            overflow: 'hidden',
+          },
+        ]}
+      >
+        <StadiumBackdropImage variant="night" opacity={0.48} />
         <View style={styles.heroTop}>
           <View style={{ flex: 1 }}>
             {seasonDone ? (
               <>
-                <Text style={[styles.heroMeta, { color: theme.clubInk }]}>
-                  Season {career.season}/{career.season + 1} is over
+                <Text style={[styles.heroMeta, { color: '#FACC15' }]}>
+                  SEASON {career.season}/{career.season + 1} COMPLETE
                 </Text>
-                <Text style={[styles.heroOpponent, { color: theme.clubInk }]}>
+                <Text style={[styles.heroOpponent, { color: '#FFFFFF' }]}>
                   {row
-                    ? `Finished ${ordinal(row.position)} (${row.points} pts)`
-                    : 'Season complete'}
+                    ? `FINISHED ${ordinal(row.position).toUpperCase()} (${row.points} PTS)`
+                    : 'SEASON COMPLETE'}
                 </Text>
-                <Text style={[styles.heroDetail, { color: theme.clubInk }]}>
+                <Text style={[styles.heroDetail, { color: '#CBD5E1' }]}>
                   The next season brings a fresh budget and new youth players.
                 </Text>
               </>
             ) : fixture && opponent ? (
               <>
-                <Text style={[styles.heroMeta, { color: theme.clubInk }]}>
-                  {daysToMatch === 0 ? 'Matchday' : `Next match ${daysAway(daysToMatch)}`},{' '}
-                  {formatDate(fixture.date)}
+                <Text style={[styles.heroMeta, { color: '#FACC15' }]}>
+                  {(daysToMatch === 0 ? 'MATCHDAY' : `NEXT MATCH ${daysAway(daysToMatch)}`).toUpperCase()} ·{' '}
+                  {formatDate(fixture.date).toUpperCase()}
                 </Text>
-                <Text style={[styles.heroOpponent, { color: theme.clubInk }]}>
-                  {opponent.name}
+                <Text style={[styles.heroOpponent, { color: '#FFFFFF' }]}>
+                  {opponent.name.toUpperCase()}
                 </Text>
-                <Text style={[styles.heroDetail, { color: theme.clubInk }]}>
+                <Text style={[styles.heroDetail, { color: '#CBD5E1' }]}>
                   {isHome ? 'At home' : 'Away'} in the {competition}
                   {occasion ? `. ${occasion.label}.` : ''}
                 </Text>
               </>
             ) : (
-              <Text style={[styles.heroOpponent, { color: theme.clubInk }]}>{summary.detail}</Text>
+              <Text style={[styles.heroOpponent, { color: '#FFFFFF' }]}>{summary.detail.toUpperCase()}</Text>
             )}
           </View>
 
@@ -177,7 +191,7 @@ export function HomeView() {
 
         <View style={{ gap: 8 }}>
           <Button
-            kind="club"
+            kind="primary"
             disabled={isAdvancing}
             label={
               isAdvancing
@@ -188,10 +202,10 @@ export function HomeView() {
             }
             onPress={() => void (seasonDone ? rolloverSeasonAction() : continueDay())}
             fullWidth
-            style={{ minHeight: 52 }}
+            style={{ minHeight: 54 }}
             icon={
               !isAdvancing ? (
-                <Ionicons name="arrow-forward" size={18} color={theme.club} />
+                <Ionicons name="arrow-forward" size={18} color={theme.accentContrast} />
               ) : undefined
             }
           />
@@ -204,21 +218,52 @@ export function HomeView() {
             <Pressable
               disabled={isAdvancing}
               onPress={() => void continueOneDay()}
-              style={{ alignItems: 'center', paddingVertical: 8 }}
+              style={{ alignItems: 'center', paddingVertical: 6 }}
             >
-              <Text style={{ fontSize: 14, fontWeight: '600', color: theme.clubInk, textDecorationLine: 'underline' }}>
-                Move one day only
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#E2E8F0', letterSpacing: 0.5 }}>
+                MOVE ONE DAY ONLY →
               </Text>
             </Pressable>
           ) : null}
 
           {deadlineDay ? (
-            <Text style={{ fontSize: 13, color: theme.clubInk, opacity: 0.9 }}>
+            <Text style={{ fontSize: 12.5, color: '#FACC15', fontWeight: '700' }}>
               Deadline day: each press moves on a few hours.
             </Text>
           ) : null}
         </View>
       </View>
+
+      {/* Press Desk Quick Banner */}
+      <Pressable
+        onPress={() => setSubTab('home', 'press')}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          backgroundColor: theme.surface,
+          borderColor: theme.breakingRed,
+          borderWidth: 1.5,
+          borderBottomWidth: 3,
+          borderRadius: 14,
+          paddingHorizontal: 14,
+          paddingVertical: 12,
+          gap: 10,
+        }}
+      >
+        <View style={{ backgroundColor: theme.breakingRed, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+          <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>PRESS</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 13, fontWeight: '900', color: theme.foreground }}>
+            TODAY&apos;S BACK PAGES ARE OUT
+          </Text>
+          <Text style={{ fontSize: 11.5, color: theme.muted }}>
+            Read 4 newspapers, transfer wire &amp; share front pages
+          </Text>
+        </View>
+        <Ionicons name="newspaper-outline" size={20} color={theme.accent} />
+      </Pressable>
 
       {guide === 'done' ? (
         <Panel style={{ padding: 16 }}>

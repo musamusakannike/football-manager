@@ -19,26 +19,26 @@ export const GUIDE_STEPS: ReadonlyArray<{
   {
     key: 'pickTeam',
     short: 'Pick team',
-    title: 'First, pick your team',
-    why: 'Eleven players start the match. Your assistant can choose the strongest ones for you.',
+    title: 'First, pick your starting XI',
+    why: 'Your starting eleven walks out in the pre-match Line-up Reveal. Let your assistant pick the strongest XI or open Squad → Tactics.',
   },
   {
     key: 'setTactic',
-    short: 'Style',
-    title: 'How should they play?',
-    why: 'You can change this at any time, even during a match.',
+    short: 'Tactics',
+    title: 'Set your tactical blueprint',
+    why: 'Pick a starting mentality now, then explore Squad → Tactics for 5 live-arrow play selectors, Formation Creator, and Tactical Effectiveness.',
   },
   {
     key: 'decide',
     short: 'Board',
-    title: 'The board has a question',
-    why: 'How do you want to be judged this season?',
+    title: 'The board wants your vision',
+    why: 'Answer the welcome briefing below. Watch Hub → Press for 4 fictional newspapers reacting to your decisions.',
   },
   {
     key: 'playMatch',
     short: 'Matchday',
-    title: 'You are ready for your first match',
-    why: 'Press the button to move to matchday. It stops on the way if something needs you.',
+    title: 'Ready for kick-off!',
+    why: 'Press the yellow Continue button to reach matchday. You will see the Line-up Reveal before coaching live from the touchline.',
   },
 ];
 
@@ -69,14 +69,19 @@ export function ChoiceCard({
       }}
       style={({ pressed }) => [
         styles.choiceCard,
-        { backgroundColor: theme.surface2, opacity: pressed ? 0.8 : 1 },
+        {
+          backgroundColor: theme.surface2,
+          borderWidth: 1.5,
+          borderColor: theme.borderStrong,
+          opacity: pressed ? 0.85 : 1,
+        },
       ]}
     >
       <View style={{ flex: 1 }}>
-        <Text style={[styles.choiceTitle, { color: theme.foreground }]}>{label}</Text>
+        <Text style={[styles.choiceTitle, { color: theme.foreground }]}>{label.toUpperCase()}</Text>
         <Text style={[styles.choiceSub, { color: theme.muted }]}>{effect}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={theme.muted} />
+      <Ionicons name="chevron-forward" size={18} color={theme.accent} />
     </Pressable>
   );
 }
@@ -103,19 +108,19 @@ export function GuideCard({ step }: { step: 0 | 1 | 2 }) {
             key={g.key}
             style={[
               styles.progressBar,
-              { backgroundColor: i <= step ? theme.foreground : theme.surfaceHover },
+              { backgroundColor: i <= step ? theme.accent : theme.surfaceHover },
             ]}
           />
         ))}
       </View>
 
       {step === 0 && managerName ? (
-        <Text style={[styles.welcomeLabel, { color: theme.muted }]}>
-          Welcome, {managerName}.
+        <Text style={[styles.welcomeLabel, { color: theme.accent, fontWeight: '900' }]}>
+          WELCOME, {managerName.toUpperCase()}.
         </Text>
       ) : null}
 
-      <Text style={[styles.guideTitle, { color: theme.foreground }]}>{title}</Text>
+      <Text style={[styles.guideTitle, { color: theme.foreground }]}>{title.toUpperCase()}</Text>
       <Text style={[styles.guideWhy, { color: theme.muted }]}>
         {key === 'decide' && !question
           ? 'You have already answered. Nothing more to do here.'

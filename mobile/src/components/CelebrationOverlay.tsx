@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StadiumBackdropImage } from '@/components/ModularArt';
 import { Button } from '@/components/Primitives';
 import { ClubCrest, TrophyGraphic } from '@/components/ProceduralAssets';
 import { useGameStore } from '@/store/gameStore';
@@ -21,8 +22,18 @@ export function CelebrationOverlay() {
       <Pressable style={styles.backdrop} onPress={dismiss}>
         <Pressable
           onPress={(e) => e.stopPropagation()}
-          style={[styles.card, { backgroundColor: theme.club }]}
+          style={[
+            styles.card,
+            {
+              backgroundColor: '#0B162C',
+              borderWidth: 2,
+              borderColor: theme.accent,
+              borderBottomWidth: 5,
+              overflow: 'hidden',
+            },
+          ]}
         >
+          <StadiumBackdropImage variant="tunnel" opacity={0.4} />
           <View style={styles.iconsRow}>
             <ClubCrest
               clubId={club.id}
@@ -39,10 +50,10 @@ export function CelebrationOverlay() {
               />
             ) : null}
           </View>
-          <Text style={[styles.title, { color: theme.clubInk }]}>{celebration.title}</Text>
-          <Text style={[styles.detail, { color: theme.clubInk }]}>{celebration.detail}</Text>
+          <Text style={[styles.title, { color: '#FFFFFF' }]}>{celebration.title.toUpperCase()}</Text>
+          <Text style={[styles.detail, { color: '#CBD5E1' }]}>{celebration.detail}</Text>
           <Button
-            kind="club"
+            kind="primary"
             label="Carry on"
             onPress={dismiss}
             fullWidth

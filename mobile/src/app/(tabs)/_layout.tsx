@@ -47,18 +47,21 @@ export default function CareerTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.foreground,
+        tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.muted,
         tabBarStyle: {
           backgroundColor: theme.surface,
-          borderTopColor: theme.border,
-          height: 62,
-          paddingBottom: 8,
-          paddingTop: 6,
+          borderTopColor: theme.borderStrong,
+          borderTopWidth: 2,
+          height: 70,
+          paddingBottom: 10,
+          paddingTop: 8,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '700',
+          fontSize: 10,
+          fontWeight: '900',
+          letterSpacing: 0.6,
+          textTransform: 'uppercase',
         },
       }}
     >
@@ -67,9 +70,9 @@ export default function CareerTabsLayout() {
         options={{
           title: 'Hub',
           tabBarBadge: inboxAlerts > 0 ? inboxAlerts : undefined,
-          tabBarBadgeStyle: { backgroundColor: theme.danger, color: theme.onStatus },
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" size={size} color={String(color)} />
+          tabBarBadgeStyle: { backgroundColor: theme.breakingRed, color: '#FFFFFF', fontWeight: '900' },
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={String(color)} />
           ),
         }}
       />
@@ -77,8 +80,8 @@ export default function CareerTabsLayout() {
         name="squad"
         options={{
           title: 'Squad',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people-outline" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'people' : 'people-outline'} size={24} color={String(color)} />
           ),
         }}
       />
@@ -87,9 +90,9 @@ export default function CareerTabsLayout() {
         options={{
           title: 'Market',
           tabBarBadge: offerAlerts > 0 ? offerAlerts : undefined,
-          tabBarBadgeStyle: { backgroundColor: theme.danger, color: theme.onStatus },
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="swap-horizontal-outline" size={size} color={String(color)} />
+          tabBarBadgeStyle: { backgroundColor: theme.breakingRed, color: '#FFFFFF', fontWeight: '900' },
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'swap-horizontal' : 'swap-horizontal-outline'} size={24} color={String(color)} />
           ),
         }}
       />
@@ -97,8 +100,8 @@ export default function CareerTabsLayout() {
         name="league"
         options={{
           title: 'League',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="trophy-outline" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'trophy' : 'trophy-outline'} size={24} color={String(color)} />
           ),
         }}
       />
@@ -106,8 +109,8 @@ export default function CareerTabsLayout() {
         name="club"
         options={{
           title: 'Club',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="shield-outline" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'shield' : 'shield-outline'} size={24} color={String(color)} />
           ),
         }}
       />

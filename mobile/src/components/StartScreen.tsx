@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Club } from '@/engine';
 import { clubColors } from '@shared-ui/color';
 import { formatDate } from '@shared-ui/readings';
+import { StadiumBackdropImage } from '@/components/ModularArt';
 import { Button, Panel } from '@/components/Primitives';
 import { ClubKit, Crest } from '@/components/ProceduralAssets';
 import { useGameStore } from '@/store/gameStore';
@@ -121,14 +122,27 @@ export function StartScreen() {
       style={[styles.root, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      {step === 'welcome' ? <StadiumBackdropImage variant="night" opacity={0.48} /> : null}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
-        <Text style={[styles.brand, { color: theme.foreground }]}>Touchline</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ backgroundColor: theme.accent, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+            <Text style={{ fontSize: 11, fontWeight: '900', color: theme.accentContrast, letterSpacing: 1 }}>
+              FM 26
+            </Text>
+          </View>
+          <Text style={[styles.brand, { color: step === 'welcome' ? '#FFFFFF' : theme.foreground, letterSpacing: 1.2 }]}>
+            TOUCHLINE
+          </Text>
+        </View>
         <Pressable
           onPress={() => router.push('/menu')}
           accessibilityLabel="Menu"
-          style={[styles.menuBtn, { backgroundColor: theme.surface }]}
+          style={[
+            styles.menuBtn,
+            { backgroundColor: theme.secondary, borderBottomWidth: 3, borderBottomColor: theme.secondaryLip },
+          ]}
         >
-          <Ionicons name="menu" size={20} color={theme.foreground} />
+          <Ionicons name="menu" size={20} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -141,12 +155,15 @@ export function StartScreen() {
       >
         {step === 'welcome' && (
           <View style={{ gap: 20 }}>
-            <View style={{ paddingTop: 12 }}>
-              <Text style={[styles.heroTitle, { color: theme.foreground }]}>
-                Your club.{'\n'}Your decisions.
+            <View style={{ paddingTop: 14 }}>
+              <Text style={{ fontSize: 11, fontWeight: '900', color: theme.accent, letterSpacing: 1.4, marginBottom: 6 }}>
+                FOOTBALL MANAGEMENT SIMULATOR
               </Text>
-              <Text style={[styles.heroSub, { color: theme.muted }]}>
-                Pick the team, coach the match, and build a football club over many seasons.
+              <Text style={[styles.heroTitle, { color: '#FFFFFF' }]}>
+                YOUR CLUB.{'\n'}YOUR DECISIONS.
+              </Text>
+              <Text style={[styles.heroSub, { color: '#CBD5E1' }]}>
+                Build visual tactics, coach matchday from the touchline, dominate the back pages, and lift silverware.
               </Text>
 
               <View style={{ gap: 10, marginTop: 22 }}>
@@ -156,7 +173,7 @@ export function StartScreen() {
                     label={`Continue with ${saveSlots[0].clubName}`}
                     onPress={() => void loadCareer(saveSlots[0].slotId)}
                     fullWidth
-                    style={{ minHeight: 52 }}
+                    style={{ minHeight: 54 }}
                   />
                 ) : null}
                 <Button
@@ -164,7 +181,7 @@ export function StartScreen() {
                   label="New career"
                   onPress={() => setStep('league')}
                   fullWidth
-                  style={{ minHeight: 52 }}
+                  style={{ minHeight: 54 }}
                   icon={
                     !saveSlots[0] ? (
                       <Ionicons name="arrow-forward" size={18} color={theme.accentContrast} />

@@ -108,6 +108,7 @@ const TUTORIAL_KEY = 'fm-tutorial-state-v2';
 const ACTIVE_SLOT_KEY = 'fm-active-slot-v1';
 const THEME_KEY = 'fm-theme-v1';
 const HAPTICS_KEY = 'fm-haptics-enabled-v1';
+const DISMISSED_BREAKING_KEY = 'fm-dismissed-breaking-v1';
 
 let pendingPersistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -239,6 +240,9 @@ export interface GameStore {
   tutorialDismissed: boolean;
   tutorialSteps: TutorialSteps;
 
+  dismissedBreakingNewsIds: string[];
+  seenLineupRevealIds: string[];
+
   initApp: () => Promise<void>;
   refreshSaveSlots: () => Promise<void>;
   startNewCareer: (
@@ -259,6 +263,8 @@ export interface GameStore {
   readStory: (newsId: string) => void;
   openTarget: (target: StoryTarget) => void;
   dismissCelebration: () => void;
+  dismissBreakingNews: (id: string) => void;
+  markLineupRevealSeen: (fixtureId: string) => void;
 
   stepMatch: (minutes: number) => void;
   simMatchToEnd: () => void;
@@ -367,13 +373,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
   navRequest: null,
 
   isAdvancing: false,
-  themePreference: 'system',
+  themePreference: 'dark',
   hapticsEnabled: true,
   selectedPlayerId: null,
   toast: null,
 
   tutorialDismissed: false,
   tutorialSteps: FRESH_TUTORIAL,
+
+  dismissedBreakingNewsIds: [],
+  seenLineupRevealIds: [],
 
   initApp: async () => {
     if (get().appReady || get().isLoadingDb) return;
@@ -382,13 +391,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     try {
       // Fast cold-boot path: read tiny prefs & save slot index from SQLite FIRST without
       // parsing the 3.5 MB default.json! Returning players skip default.json completely.
-      const [savedTheme, rawTut, savedHaptics, persistedSlotId, slots] = await Promise.all([
-        getPref(THEME_KEY),
-        getPref(TUTORIAL_KEY),
-        getPref(HAPTICS_KEY),
-        getPref(ACTIVE_SLOT_KEY),
-        storage.listSlots().catch(() => [] as SaveSlotMetadata[]),
-      ]);
+      const [savedTheme, rawTut, savedHaptics, persistedSlotId, rawDismissedBreaking, slots] =
+        await Promise.all([
+          getPref(THEME_KEY),
+          getPref(TUTORIAL_KEY),
+          getPref(HAPTICS_KEY),
+          getPref(ACTIVE_SLOT_KEY),
+          getPref(DISMISSED_BREAKING_KEY),
+          storage.listSlots().catch(() => [] as SaveSlotMetadata[]),
+        ]);
 
       let parsedTut = { dismissed: false, steps: FRESH_TUTORIAL };
       if (rawTut) {
@@ -396,6 +407,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
           parsedTut = JSON.parse(rawTut) as { dismissed: boolean; steps: TutorialSteps };
         } catch {
           // Ignore malformed pref
+        }
+      }
+
+      let parsedDismissedBreaking: string[] = [];
+      if (rawDismissedBreaking) {
+        try {
+          const arr = JSON.parse(rawDismissedBreaking);
+          if (Array.isArray(arr)) parsedDismissedBreaking = arr.filter((x) => typeof x === 'string');
+        } catch {
+          // Ignore
         }
       }
 
@@ -416,10 +437,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
         themePreference:
           savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
             ? savedTheme
-            : 'system',
+            : 'dark',
         hapticsEnabled: savedHaptics === null ? true : savedHaptics === 'true',
         tutorialDismissed: parsedTut.dismissed,
         tutorialSteps: parsedTut.steps,
+        dismissedBreakingNewsIds: parsedDismissedBreaking,
         ...(restoredCareer
           ? {
               career: restoredCareer,
@@ -611,6 +633,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     schedulePersistCareer(get);
   },
 
+  dismissBreakingNews: (id) => {
+    const cur = get().dismissedBreakingNewsIds;
+    if (cur.includes(id)) return;
+    const next = [...cur.slice(-40), id];
+    void setPref(DISMISSED_BREAKING_KEY, JSON.stringify(next));
+    set({ dismissedBreakingNewsIds: next });
+  },
+
+  markLineupRevealSeen: (fixtureId) => {
+    const cur = get().seenLineupRevealIds;
+    if (cur.includes(fixtureId)) return;
+    set({ seenLineupRevealIds: [...cur.slice(-30), fixtureId] });
+  },
+
   stepMatch: (minutes) => {
     const career = get().career;
     if (!career?.liveMatch) return;
@@ -699,7 +735,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const career = get().career;
     if (!career?.liveMatch) return { ok: false, reason: 'No live match in progress.' };
     const side = career.liveMatch.home.clubId === career.userClubId ? 'home' : 'away';
-    const playersById = new Map(career.database.players.map((p) => [p.id, p]));
+    const { playersById } = getDatabaseIndexes(career.database);
     const res = applyMatchSubstitution(career.liveMatch, side, outPlayerId, inPlayerId, playersById);
     if (!res.ok) return res;
     set({ career: { ...career, liveMatch: res.session } });
@@ -725,7 +761,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!career) return;
     const current = career.tacticsByClubId[career.userClubId];
     if (!current) return;
-    set({ career: setUserTactics(career, normalizeTactics({ ...current, formation })) });
+    set({
+      career: setUserTactics(
+        career,
+        normalizeTactics({ ...current, formation, customFormation: null })
+      ),
+    });
     schedulePersistCareer(get);
   },
 
@@ -746,7 +787,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return;
     const updated = normalizeTactics(applyPatchToTactics(current, patch));
     set({ career: setUserTactics(career, updated) });
-    if (patch.mentality) get().completeTutorialStep('setTactic');
+    if (
+      patch.mentality ||
+      patch.buildUpPlay ||
+      patch.attackCreation ||
+      patch.attackArea ||
+      patch.finalThird ||
+      patch.shootingPolicy ||
+      patch.customFormation
+    ) {
+      get().completeTutorialStep('setTactic');
+    }
     schedulePersistCareer(get);
   },
 

@@ -283,4 +283,19 @@ Running log of foundational architectural and design decisions for the Football 
 - **Decision:** Extend `ClubTactics` with optional backwards-compatible fields (`buildUpPlay`, `attackCreation`, `attackArea`, `finalThird`, `shootingPolicy`, `customFormation`), wire all 5 into `computeEffectiveTacticalProfile()` and `simulator.ts` (`shotQualityMod`, `shotVolumeMod`, possession, crossing, tempo, fatigue), expose `computeTacticalEffectiveness()`, and build `src/engine/career/media.ts` for deterministic Breaking News cards and 4 original fictional newspapers (*The Touchline Chronicle*, *Goalpost Daily*, *Continental Football Gazette*, *The Backpage Wire*).
 - **Consequences:** All v1–v4 saves migrate cleanly with neutral defaults, every visual tactics selector is unit-tested to shift match statistics with a real trade-off, and newspapers + breaking news stay 100% deterministic and parody-safe.
 
+---
+
+## ADR 28: Mobile Expo SDK 58 UI Parity & Native Newspaper Image Capture
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The Expo SDK 58 app (`mobile/`) must share the same bold dark-navy mobile-game design language, modular WebP portraits, and all four signature screens as Web while staying fast on Hermes and Expo Go.
+- **Decision:**
+  1. Default `themePreference` to `'dark'` (`#071021` / `#0F1D36` / `#FACC15` yellow primary / `#2563EB` blue secondary / `#DC2626` breaking red) in `mobile/src/theme/tokens.ts` and `mobile/src/components/Primitives.tsx`, with a 70 px bottom icon dock (`mobile/src/app/(tabs)/_layout.tsx`).
+  2. Delegate `PlayerAvatar` in `mobile/src/components/ProceduralAssets.tsx` to `PlayerBust` (`expo-image` `memory-disk` cache + SVG club kit layer) so Squad, Market, Player Profile, Youth, and Match views share one consistent semi-3D art pipeline.
+  3. Install `react-native-view-shot` (SDK 58 / Expo Go built-in) via `npx @expo/agent-cli install` so `NewspapersView` captures any of the 4 fictional newspaper front pages to PNG and shares natively via `expo-sharing`.
+  4. Verify Android bundling via `npx expo export --platform android` (`7.9 MB` Hermes `.hbc`, `13 MB` total export including embedded DB, icon fonts, and `290.8 KB` WebP art). Note: no Android emulator binary or physical device was available in the remote Linux VM; runtime timings in `docs/PERFORMANCE.md` are explicitly labeled as Desktop Node.js.
+- **Consequences:** Full feature & visual parity across Web and Mobile with zero TypeScript errors and clean Android Hermes production export.
+
+
 

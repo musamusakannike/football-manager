@@ -26,7 +26,11 @@ export function Panel({
     <View
       style={[
         styles.panel,
-        { backgroundColor: theme.surface, borderColor: theme.border },
+        {
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
+          borderBottomColor: theme.borderStrong,
+        },
         style,
       ]}
     >
@@ -46,9 +50,9 @@ export function SectionBar({
 }) {
   const theme = useAppTheme();
   return (
-    <View style={styles.sectionBar}>
+    <View style={[styles.sectionBar, { borderBottomColor: theme.border }]}>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.sectionTitle, { color: theme.foreground }]}>{title}</Text>
+        <Text style={[styles.sectionTitle, { color: theme.foreground }]}>{title.toUpperCase()}</Text>
         {subtitle ? (
           <Text style={[styles.sectionSubtitle, { color: theme.muted }]}>{subtitle}</Text>
         ) : null}
@@ -81,24 +85,31 @@ export function Button({
   const hapticsEnabled = useGameStore((s) => s.hapticsEnabled);
 
   const bg =
-    kind === 'primary'
+    kind === 'primary' || kind === 'club'
       ? theme.accent
-      : kind === 'club'
-        ? theme.clubInk
+      : kind === 'secondary'
+        ? theme.secondary
         : kind === 'danger'
-          ? theme.danger
-          : kind === 'quiet'
-            ? 'transparent'
-            : theme.surface2;
+          ? theme.breakingRed
+          : 'transparent';
+
+  const lip =
+    kind === 'primary' || kind === 'club'
+      ? theme.accentLip
+      : kind === 'secondary'
+        ? theme.secondaryLip
+        : kind === 'danger'
+          ? '#991B1B'
+          : 'transparent';
 
   const fg =
-    kind === 'primary'
+    kind === 'primary' || kind === 'club'
       ? theme.accentContrast
-      : kind === 'club'
-        ? theme.club
-        : kind === 'danger'
-          ? theme.onStatus
-          : theme.foreground;
+      : kind === 'secondary' || kind === 'danger'
+        ? '#FFFFFF'
+        : theme.foreground;
+
+  const isBeveled = kind !== 'quiet';
 
   return (
     <Pressable
@@ -111,16 +122,19 @@ export function Button({
         styles.button,
         {
           backgroundColor: bg,
-          opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
-          borderWidth: kind === 'secondary' ? 1 : 0,
-          borderColor: theme.border,
+          opacity: disabled ? 0.45 : 1,
+          borderWidth: kind === 'quiet' ? 1.5 : 1,
+          borderColor: kind === 'quiet' ? theme.borderStrong : lip,
+          borderBottomWidth: isBeveled ? (pressed ? 1 : 4) : 1.5,
+          borderBottomColor: isBeveled ? lip : theme.borderStrong,
+          transform: [{ translateY: isBeveled && pressed ? 2 : 0 }],
         },
         fullWidth && { width: '100%' },
         style,
       ]}
     >
       <Text style={[styles.buttonText, { color: fg }]} numberOfLines={1}>
-        {label}
+        {label.toUpperCase()}
       </Text>
       {icon}
     </Pressable>
@@ -154,23 +168,27 @@ export function SegmentedTabs<T extends string>({
           styles.segItem,
           !scrollable && { flex: 1 },
           active && {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
+            backgroundColor: theme.accent,
+            borderColor: theme.accentLip,
+            borderBottomWidth: 3,
           },
         ]}
       >
         <Text
           style={[
             styles.segLabel,
-            { color: active ? theme.foreground : theme.muted, fontWeight: active ? '700' : '600' },
+            {
+              color: active ? theme.accentContrast : theme.muted,
+              fontWeight: active ? '900' : '700',
+            },
           ]}
           numberOfLines={1}
         >
-          {item.label}
+          {item.label.toUpperCase()}
         </Text>
         {item.badge ? (
-          <View style={[styles.badge, { backgroundColor: theme.danger }]}>
-            <Text style={[styles.badgeText, { color: theme.onStatus }]}>{item.badge}</Text>
+          <View style={[styles.badge, { backgroundColor: theme.breakingRed }]}>
+            <Text style={[styles.badgeText, { color: '#FFFFFF' }]}>{item.badge}</Text>
           </View>
         ) : null}
       </Pressable>
@@ -182,7 +200,7 @@ export function SegmentedTabs<T extends string>({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={[styles.segTrack, { backgroundColor: theme.surface2 }]}
+        style={[styles.segTrack, { backgroundColor: theme.surface, borderColor: theme.border }]}
         contentContainerStyle={styles.segScrollContent}
       >
         {content}
@@ -191,7 +209,13 @@ export function SegmentedTabs<T extends string>({
   }
 
   return (
-    <View style={[styles.segTrack, styles.segRow, { backgroundColor: theme.surface2 }]}>
+    <View
+      style={[
+        styles.segTrack,
+        styles.segRow,
+        { backgroundColor: theme.surface, borderColor: theme.border },
+      ]}
+    >
       {content}
     </View>
   );
@@ -212,7 +236,7 @@ export function Choice<T extends string>({
   const hapticsEnabled = useGameStore((s) => s.hapticsEnabled);
 
   return (
-    <View style={[styles.choiceWrap, { backgroundColor: theme.surface2 }]}>
+    <View style={[styles.choiceWrap, { backgroundColor: theme.surface2, borderColor: theme.border }]}>
       {options.map((opt) => {
         const active = opt.id === value;
         return (
@@ -225,18 +249,25 @@ export function Choice<T extends string>({
             }}
             style={[
               styles.choiceBtn,
-              active && { backgroundColor: theme.accent },
+              active && {
+                backgroundColor: theme.accent,
+                borderBottomWidth: 3,
+                borderBottomColor: theme.accentLip,
+              },
               disabled && { opacity: 0.5 },
             ]}
           >
             <Text
               style={[
                 styles.choiceLabel,
-                { color: active ? theme.accentContrast : theme.foreground },
+                {
+                  color: active ? theme.accentContrast : theme.foreground,
+                  fontWeight: active ? '900' : '700',
+                },
               ]}
               numberOfLines={1}
             >
-              {opt.label}
+              {opt.label.toUpperCase()}
             </Text>
           </Pressable>
         );
@@ -263,10 +294,10 @@ export function HairlineMeter({
         : pct >= 45
           ? theme.warning
           : theme.danger
-      : theme.foreground;
+      : theme.accent;
 
   return (
-    <View style={[styles.meterTrack, { backgroundColor: theme.border }]}>
+    <View style={[styles.meterTrack, { backgroundColor: theme.surface2 }]}>
       <View style={[styles.meterFill, { width: `${pct}%`, backgroundColor: fill }]} />
     </View>
   );
@@ -438,8 +469,9 @@ export function ToastBanner() {
 
 const styles = StyleSheet.create({
   panel: {
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     overflow: 'hidden',
   },
   sectionBar: {
@@ -450,32 +482,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.7,
   },
   sectionSubtitle: {
-    fontSize: 13,
+    fontSize: 12,
     marginTop: 2,
   },
   button: {
-    minHeight: 44,
+    minHeight: 46,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 9,
+    borderRadius: 11,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   buttonText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '900',
+    letterSpacing: 0.6,
   },
   segTrack: {
-    borderRadius: 10,
-    padding: 3,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    padding: 4,
   },
   segRow: {
     flexDirection: 'row',
@@ -487,9 +523,9 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   segItem: {
-    minHeight: 36,
+    minHeight: 38,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -498,7 +534,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   segLabel: {
-    fontSize: 13,
+    fontSize: 12,
+    letterSpacing: 0.5,
   },
   badge: {
     minWidth: 18,
@@ -509,48 +546,49 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 10,
+    fontWeight: '900',
   },
   choiceWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 4,
+    gap: 5,
     padding: 4,
-    borderRadius: 10,
+    borderRadius: 12,
+    borderWidth: 1,
   },
   choiceBtn: {
     flexGrow: 1,
-    minHeight: 38,
+    minHeight: 40,
     paddingHorizontal: 10,
-    borderRadius: 7,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   choiceLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    letterSpacing: 0.4,
   },
   meterTrack: {
     flex: 1,
-    height: 5,
-    borderRadius: 3,
+    height: 7,
+    borderRadius: 4,
     overflow: 'hidden',
   },
   meterFill: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 4,
   },
   formPill: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   formText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   moreHeader: {
     flexDirection: 'row',
@@ -561,16 +599,16 @@ const styles = StyleSheet.create({
   },
   moreLabel: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   moreNote: {
     fontSize: 12,
     marginTop: 1,
   },
   pickerBtn: {
-    minHeight: 46,
-    borderRadius: 10,
-    borderWidth: 1,
+    minHeight: 48,
+    borderRadius: 11,
+    borderWidth: 1.5,
     paddingHorizontal: 12,
     paddingVertical: 6,
     flexDirection: 'row',
@@ -579,21 +617,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   pickerCaption: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
   pickerVal: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(12,16,13,0.55)',
+    backgroundColor: 'rgba(5, 10, 22, 0.72)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     paddingBottom: 28,
   },
   modalHeader: {
@@ -606,7 +646,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '900',
+    letterSpacing: 0.5,
   },
   pickerRow: {
     flexDirection: 'row',
@@ -632,14 +673,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     maxWidth: 420,
     shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
   },
   toastText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '800',
     textAlign: 'center',
   },
 });

@@ -5,6 +5,7 @@ import { Redirect } from 'expo-router';
 import {
   TEAM_TALK_DEFINITIONS,
   computeLiveStandingsAtMinute,
+  getDatabaseIndexes,
   getGoalFlashesAtMinute,
   type LiveMatchSession,
   type MatchEvent,
@@ -15,6 +16,7 @@ import { AveragePositionsMap } from '@/components/AnalyticsCharts';
 import { Button, Choice, Panel, SegmentedTabs } from '@/components/Primitives';
 import { ClubCrest } from '@/components/ProceduralAssets';
 import { ChoiceCard } from '@/components/StoryCard';
+import { LineupReveal } from '@/components/match/LineupReveal';
 import {
   FullTimeView,
   PreMatchView,
@@ -79,6 +81,8 @@ export default function LiveMatchRoute() {
   const theme = useAppTheme();
   const career = useGameStore((s) => s.career);
   const hapticsEnabled = useGameStore((s) => s.hapticsEnabled);
+  const seenLineupRevealIds = useGameStore((s) => s.seenLineupRevealIds);
+  const markLineupRevealSeen = useGameStore((s) => s.markLineupRevealSeen);
   const stepMatch = useGameStore((s) => s.stepMatch);
   const simMatchToEnd = useGameStore((s) => s.simMatchToEnd);
   const applyLiveTactics = useGameStore((s) => s.applyLiveTactics);
@@ -95,8 +99,8 @@ export default function LiveMatchRoute() {
   const [banner, setBanner] = useState<MatchEvent | null>(null);
 
   const playersById = useMemo(
-    () => new Map((career?.database.players ?? []).map((p) => [p.id, p])),
-    [career?.database.players]
+    () => (career ? getDatabaseIndexes(career.database).playersById : new Map()),
+    [career]
   );
 
   const match = career?.liveMatch ?? null;
@@ -199,6 +203,17 @@ export default function LiveMatchRoute() {
   };
 
   if (match.status === 'pre_match') {
+    const showReveal = !seenLineupRevealIds.includes(match.fixtureId);
+    if (showReveal) {
+      return (
+        <LineupReveal
+          career={career}
+          match={match}
+          userSide={userSide}
+          onDone={() => markLineupRevealSeen(match.fixtureId)}
+        />
+      );
+    }
     return (
       <View style={[styles.root, { backgroundColor: theme.background, paddingTop: Math.max(insets.top, 12) }]}>
         <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 36 }}>
