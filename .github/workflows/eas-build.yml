@@ -1,0 +1,88 @@
+name: EAS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Target platform to build
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - android
+          - ios
+      profile:
+        description: EAS build profile (from mobile/eas.json)
+        type: choice
+        required: true
+        default: preview
+        options:
+          - development
+          - preview
+          - production
+      wait:
+        description: Wait for the EAS build to complete in GitHub Actions
+        type: boolean
+        required: false
+        default: false
+      clear_cache:
+        description: Clear EAS build cache before building
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: eas-build-${{ inputs.platform }}-${{ inputs.profile }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: EAS Build (${{ inputs.platform }} / ${{ inputs.profile }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Expo and EAS CLI
+        uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install mobile dependencies
+        run: npm ci
+
+      - name: Typecheck mobile app
+        run: npx tsc --noEmit
+
+      - name: Trigger EAS Build
+        env:
+          BUILD_PLATFORM: ${{ inputs.platform }}
+          BUILD_PROFILE: ${{ inputs.profile }}
+          BUILD_WAIT: ${{ inputs.wait }}
+          BUILD_CLEAR_CACHE: ${{ inputs.clear_cache }}
+        run: |
+          ARGS=(
+            --platform "$BUILD_PLATFORM"
+            --profile "$BUILD_PROFILE"
+            --non-interactive
+          )
+          if [ "$BUILD_WAIT" != "true" ]; then
+            ARGS+=(--no-wait)
+          fi
+          if [ "$BUILD_CLEAR_CACHE" = "true" ]; then
+            ARGS+=(--clear-cache)
+          fi
+          eas build "${ARGS[@]}"

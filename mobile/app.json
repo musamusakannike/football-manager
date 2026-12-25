@@ -1,0 +1,66 @@
+{
+  "expo": {
+    "name": "Touchline",
+    "slug": "touchline-football-manager",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "touchline",
+    "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/17cec742-c72f-4d4b-85a9-b84e599e8f10"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.touchline.footballmanager",
+      "icon": "./assets/expo.icon"
+    },
+    "android": {
+      "package": "com.touchline.footballmanager",
+      "adaptiveIcon": {
+        "backgroundColor": "#17201B",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#17201B",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ],
+      "expo-sqlite",
+      "expo-sharing"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "17cec742-c72f-4d4b-85a9-b84e599e8f10"
+      }
+    },
+    "owner": "musa-codiac"
+  }
+}
